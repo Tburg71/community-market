@@ -1,0 +1,1393 @@
+# Design Brief — Community Food Cooperative
+
+**Version:** 1.15
+**Status:** Approved for build
+**Last updated:** 2026-11-17
+**This file is the source of truth for system behavior. Do not modify without approval.**
+
+**Changes in v1.15:**
+- **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
+- **Batch modes:** `batch` (capped production run) and `made_to_order` (accepted continuously with optional cap).
+- **Multi-batch creation:** producers can create a week's (or two weeks') worth of batches in one flow; batches share a `creation_event_id`.
+- **Hybrid pickup model:** recurring pickup hours per `PickupLocation`, snapshotted per batch at creation, with per-batch override.
+- **Lot bidding (internal name `Auction`):** bids are for the whole lot; one winner per lot; user-facing term is "Bid."
+- **Bid visibility and rebidding:** inline rebid form on bid detail when outbid; minimum bid increment is $1.00.
+- **Order model:** one order per (member, producer, batch).
+- **Product grouping:** `food | livestock`. Grouping filter on browse and search.
+- **Livestock delivery allowed** (pickup defaulted).
+- **Settled amount:** `Order.settled_amount_cents` recorded by producer at pickup for accurate revenue records.
+- **Payment handles:** `PaymentQR.handle` shown on order detail and Support modal.
+- **Anti-gaming mitigations:** feedback vote rate limit, queue-cancel flags in Triage, buyer confirmation of receipt with auto-confirm, OTP rate limits.
+- **Keyword alerts** fire on batch opening (in addition to product creation and skills-wanted creation).
+- **`ProductSubscription`** ("notify me" on a specific product) distinct from `KeywordAlert`.
+- **Withdrawal** of in-app notification screen (SMS-only).
+- **Reviews** do not exist in v1.15 (removed; may return in a future release).
+
+**Changes carried from v1.14:**
+- Membership is free; producer plans are the primary paid feature.
+- Delivery: ZIP-only eligibility; no address storage.
+- Multi-skill trade orders (`OrderSkillWanted`).
+- Founder role (protected, transferable).
+- Feedback board (up-only, anonymous).
+- Support modal with funding goal.
+- No two-admin rule; vendor council planned for v1.1.
+
+---
+
+## 1. What this is
+
+A small, local marketplace for a specific geographic community — a neighborhood, village, or county — where producers list perishable, batch-made goods (raw milk, butter, eggs, bread, produce) and livestock, and neighbors buy, bid, trade, or queue for them. Producers can also **list skills or services they need**, so members with matching skillsets can offer to trade their labor or expertise for goods. The platform handles **discovery, queueing, bidding, keyword alerts, trade facilitation, pickup and delivery logistics, feedback collection, and coordination by SMS**. Payment and trade happen **offline, between people**.
+
+It is not a marketplace for vendors to scale a business. It is a tool for a community to feed itself and help each other.
+
+## 2. Who uses it
+
+- **Member** — a neighbor. Can browse, buy now, bid, join queues, trade, set keyword alerts, upload payment QR codes, offer skills in trade, set a ZIP for delivery eligibility, and submit/vote on feedback. **Membership is free.**
+- **Producer** — a member who lists products and batches. May have multiple pickup locations, offer delivery within a postal-code radius, list skills or services they need, and be on the free or paid plan. **Producer plans are the primary paid feature.**
+- **Admin** — a member who manages producer applications, users, batches, orders, bids, moderation, disputes, feedback, plans, media, QR codes, keyword alerts, skills wanted, audit log, and system config (founder only). Every admin action is logged.
+- **Founder** — the person who created the community. Has all admin powers, cannot be demoted, cannot remove their own account. Transferable by the founder, with reason, logged. Only the founder edits `SystemConfig`.
+
+**Roles are additive.** A person can be a member, a producer, an admin, and the founder at the same time.
+
+## 3. Core features (v1.15)
+
+1. **Products with two groupings** — `food` and `livestock`. A product may have buy-now, bid (lot auction), and/or trade channels.
+2. **Batches as first-class** — each product has batches. Batch modes: `batch` (capped run) and `made_to_order` (continuous with optional cap).
+3. **Multi-batch creation** — producers can create a week's (or two weeks') worth of batches in one flow.
+4. **Hybrid pickup** — recurring pickup hours per location, snapshotted per batch; per-batch override; "arrange directly" supported.
+5. **Media** — up to 6 photos and 1 video (60s) on free plan; 12 photos, 3 videos (180s) on paid plan.
+6. **Bids (internal `Auction`)** — lot-based, quantity ≥ 1, reserve optional, 24h confirmation window (configurable), minimum bid increment $1.00.
+7. **Trade** — product-level trades and multi-skill trades via `OrderSkillWanted`.
+8. **Queue** — FIFO per product; entries can target a specific date or "next available"; roll over between batches; 30-day expiry for specific-date entries.
+9. **Keyword alerts and product subscriptions** — grouped by transactional vs. marketing, with rate limits and digest.
+10. **Offline payment** — cash, trade, or QR codes. No payment processing.
+11. **Delivery** — ZIP-only eligibility; producer-level default ZIPs and fee with per-product override; full address exchanged offline.
+12. **SMS notifications** — outbound only, template-driven.
+13. **Admin tools** — producer approval, user management, batch and order management, moderation, disputes, feedback, plans, media removal, QR removal, keyword alert and skills demand views, audit log, `SystemConfig` (founder only), founder transfer, transparency panel.
+14. **Feedback board** — up-only, anonymous, 24h edit window, members-only.
+15. **Support the community** — public modal with funding goal and founder's QR codes.
+16. **Settled amount** — recorded by producer at pickup for accurate revenue records.
+17. **Producer plans** — free tier and paid tier; admin-managed offline.
+18. **Anti-gaming mitigations** — feedback vote rate limits, queue-cancel flags, buyer receipt confirmation with auto-confirm, OTP rate limits, bid collusion flags.
+
+## 4. What this is not (v1.15)
+
+- No online payments, Stripe, or payment processing.
+- No commission on offline transactions.
+- No membership fee (free).
+- No multi-store (a producer has one catalog).
+- No SMS command interface (SMS is notifications only).
+- No metrics, analytics, or CSV exports.
+- No AI features.
+- No public review system (removed in v1.15).
+- No waitlist re-confirmation or reminder cadences.
+- No anti-snipe bid extension.
+- No outbid SMS notifications.
+- No keyword matching on product description (name only).
+- No media moderation pre-publication.
+- No QR code verification.
+- No two-admin rule.
+- No automated account recovery.
+- No report/flag button (feedback board serves this role).
+- No donation receipts or automated tracking.
+- No geocoding — delivery eligibility uses a postal-code list.
+- No real-time delivery tracking.
+- No mixed fulfillment (pickup + delivery in one order).
+- No scheduled downgrade.
+- No self-service producer plan signup or payment.
+- No delivery address storage anywhere.
+- No checkout address entry.
+- No cross-producer trade orders.
+- No free-form multi-skill trades (must reference at least one skills-wanted entry).
+- No downvotes on feedback (up-only).
+- No comment threads on feedback.
+- No SMS for feedback.
+- Feedback board visible only to logged-in members.
+- No "Recommended" sort (deferred until recommendations engine exists).
+- No "Other" product grouping (deferred).
+- No in-app notifications (SMS-only).
+- No public bid reliability metric (internal admin flags only).
+- No discount promotions (v1.17+; requires discount engine).
+- No featured placement (v1.16).
+
+## 5. Data model
+
+### 5.1 Entities
+
+| Entity | Key fields |
+|---|---|
+| **Person** | id, email, password_hash, display_name, phone_e164, sms_opt_in, postal_code (nullable, 5-digit US), created_ts |
+| **Role** | person_id, role (`member \| producer \| admin \| founder`), granted_ts |
+| **PickupLocation** | id, producer_id, label (nullable), street_address, city, state (2-letter US), postal_code, notes (nullable), pickup_hours (JSON array of `{day_of_week, start_time, end_time}` in producer timezone), status (`active \| removed`), created_ts |
+| **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), notes (nullable), updated_ts |
+| **ProducerDeliveryConfig** | producer_id (unique), delivery_available_default (boolean), delivery_radius_zips (JSON array, nullable), delivery_fee_cents (nullable) |
+| **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`active \| paused`), created_ts |
+| **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
+| **ProductChannel** | product_id, channel (`buy_now \| auction \| trade`), enabled, config (JSON) |
+| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), open_ts, close_ts, ready_ts, effective_pickup_window (JSON, snapshot at creation), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts |
+| **Auction** (internal name; user-facing "Bid") | id, batch_id, quantity (integer ≥ 1), reserve_cents (nullable), starts_ts, ends_ts, confirm_window_hours (integer, default 24), status (`open \| closed \| cancelled`), winning_bid_id (nullable), created_ts, closed_ts |
+| **Bid** | id, auction_id, member_id, amount_cents, placed_ts, status (`active \| won \| lost \| withdrawn \| provisional`) |
+| **Order** | id, member_id, producer_id, batch_id, status (`ordered \| ready \| picked_up \| cancelled`), payment_preference (`cash \| trade \| either \| qr`), member_note (nullable), sale_channel (`buy_now \| auction \| trade \| queue`), winning_bid_id (nullable), fulfillment_method (`pickup \| delivery`), pickup_location_snapshot (JSON), delivery_fee_cents (nullable), settled_amount_cents (nullable), settled_notes (nullable), picked_up_source (`producer \| buyer \| auto`, nullable), requested_ts, ready_ts, picked_up_ts |
+| **OrderItem** | id, order_id, product_id, quantity, unit_price_cents |
+| **OrderSkillWanted** | order_id, skill_wanted_id (composite PK) |
+| **QueueEntry** | id, member_id, product_id, batch_id (nullable; set if target date specified), quantity, position (FIFO per product), joined_ts, target_date (nullable), status (`waiting \| notified \| fulfilled \| cancelled \| expired`), notified_ts |
+| **SkillWanted** | id, producer_id, skill (short text), description (nullable, up to 300 chars), status (`active \| removed`), created_ts |
+| **KeywordAlert** | id, member_id, keyword (lowercase, trimmed), status (`active \| paused`), created_ts, last_notified_ts (nullable) |
+| **ProductSubscription** | id, member_id, product_id, status (`active \| paused`), created_ts, last_notified_ts (nullable) |
+| **PaymentQR** | id, person_id, platform (`venmo \| cashapp \| paypal \| monero \| bitcoin \| other`), label (nullable), handle (nullable, up to 100 chars), qr_image_url, note (nullable), status (`active \| removed`), created_ts |
+| **MediaUpload** | id, person_id, product_id (nullable), kind (`image \| video \| qr`), status (`pending \| processing \| ready \| failed \| orphaned`), source_url, processed_url, poster_url, bytes, content_type, created_ts, ready_ts |
+| **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable), created_ts, updated_ts |
+| **FeedbackVote** | id, feedback_id, person_id, created_ts — unique (feedback_id, person_id) |
+| **SystemConfig** | single row: home_country, feedback_vote_daily_limit, keyword_rate_limit_per_day, keyword_digest_threshold, auction_confirm_window_hours_default, auction_min_confirm_window_hours, auction_bid_minimum_cents, auction_close_job_interval_seconds, cart_hold_minutes, order_auto_confirm_days, max_qrs_per_person, media_free_max_images, media_free_max_videos, media_free_max_video_seconds, media_paid_max_images, media_paid_max_videos, media_paid_max_video_seconds, max_processed_image_bytes, max_processed_qr_bytes, support_modal_enabled, support_modal_text, support_funding_enabled, support_funding_target_cents, support_funding_raised_cents, support_funding_period_label, home_banner_text, invite_code_required, invite_code, bid_collusion_threshold_wins, bid_collusion_threshold_cancellations, queue_cancel_flag_threshold, queue_cancel_flag_window_days, otp_max_per_hour_per_phone, otp_max_attempts_per_code, updated_ts |
+| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| feedback \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
+
+### 5.2 Rules
+
+- A **Product** belongs to exactly one producer. Grouping is `food` or `livestock`.
+- A **Product** must have at least one channel enabled (buy_now, auction, trade).
+- A **Product** size: `size_unit "each"` for livestock; food uses standard units (`g, kg, oz, lb, ml, l, fl_oz, gal, half_gallon, pint, quart, each, dozen, half_dozen, other`).
+- A **Batch** belongs to one product, references one pickup location, has a `creation_event_id` (unique per creation event; single-batch = one per event, multi-batch = shared across the group).
+- A **Batch** in `batch` mode requires `production_quantity`; `available_quantity` starts at that value and decrements on orders, queue promotions, and auction reservations.
+- A **Batch** in `made_to_order` mode: `production_quantity` is optional (safety cap); `available_quantity = null` if no cap, else starts at the cap.
+- A **Batch** `mode` is **immutable after open**. To change, cancel and recreate.
+- A **Batch** `status` transitions: `scheduled → open → closed → ready → picked_up`, with `cancelled` reachable from any state.
+- A **Batch** cancel cascade: cancels `ordered` and `ready` orders, cancels queue entries targeting it, cancels open bids on it (notifies bidders), releases reserved stock, notifies members.
+- An **Auction** (Bid) requires `batch.mode = batch`. `ends_ts + confirm_window_hours ≤ batch.close_ts`. `quantity ≥ 1`. Auction open reserves `quantity` from `available_quantity`.
+- A **Bid** must be ≥ `current_high + auction_bid_minimum_cents` ($1.00 default) or, if first bid, ≥ reserve (or any amount if no reserve). Bids after `ends_ts` are rejected at API.
+- A **Bid** is binding; cannot be withdrawn by the bidder.
+- An **Order** is scoped to one member, one producer, **one batch**. Different batches = different orders.
+- An **Order** from a batch has `fulfillment_method` (pickup or delivery) chosen by the buyer.
+- An **Order** from queue promotion: `sale_channel = queue`, `batch_id` set to the promoted batch.
+- An **Order** from bid win: `sale_channel = auction`, one `OrderItem`, `winning_bid_id` set, `batch_id` = auction's batch.
+- An **Order** from skills-wanted trade: `sale_channel = trade`, one or more `OrderSkillWanted` rows (same producer), `batch_id` nullable (the actual goods are negotiated offline).
+- A **QueueEntry** references one product; `batch_id` set only if the member specified a target date (and that date matches an open batch). Position is FIFO per product. Entries roll over between batches when not promoted. Specific-date entries expire after 30 days if no matching batch is created.
+- A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on product creation, batch opening, and skills-wanted creation. Grouping-agnostic; SMS includes grouping label.
+- A **ProductSubscription** fires on every new batch of that product.
+- A **PaymentQR** is user-uploaded; not generated or verified by the platform. Handle is optional (up to 100 chars).
+- A **ProducerPlan** `tier` is the plan the producer is on; effective tier is `paid if (tier == paid AND paid_through_ts > now) else free`.
+- **Delivery** eligibility: buyer has `postal_code` set, ZIP is in the product's effective ZIP list, and all order items are delivery-eligible. No address is stored.
+- **`SystemConfig`** is a single row. Founder-editable fields listed above; media caps apply to new uploads only.
+- **`AdminAction`** is append-only. Every admin write operation creates one row with a reason.
+- **Reviews** do not exist in v1.15.
+- **No in-app notification screen**; SMS is the notification channel.
+- **Feedback** is up-only, anonymous, 24h edit window while `open`, members-only.
+- **Founder** cannot be demoted; only founder edits `SystemConfig`; only founder transfers the founder role.
+
+### 5.3 Batch lifecycle and stock
+
+| From | To | Trigger |
+|---|---|---|
+| — | scheduled | Batch created with `open_ts > now` |
+| — | open | Batch created with `open_ts ≤ now` |
+| scheduled | open | Background job at `open_ts` (fires keyword alerts and ProductSubscription notifications) |
+| open | closed | Background job at `close_ts` |
+| open / closed | ready | Producer marks ready (manual). Sets `ready_actual_ts`. Notifies members with orders. |
+| ready | picked_up | Producer marks picked up (manual) OR auto-confirm after `order_auto_confirm_days` (for orders not marked picked up) OR buyer confirms receipt. Sets `picked_up_source`. |
+| any | cancelled | Producer or admin cancels with reason. Cascades. |
+
+**Stock:**
+- `batch.available_quantity` starts at `production_quantity` (or null for uncapped made_to_order).
+- Decrements on: order creation (buy_now / trade / queue-promoted), auction open (reserves `quantity`).
+- Releases on: order cancellation, auction cancellation (or no-winner close), queue entry cancellation.
+- Sold out when `available_quantity = 0` (for capped batches).
+- Uncapped made_to_order: `available_quantity = null` (always available until producer pauses or batch closes).
+
+### 5.4 Bid (internal `Auction`) lifecycle
+
+1. **Open** — created with `starts_ts ≤ now`, `ends_ts + confirm_window_hours ≤ batch.close_ts`. Stock reserved.
+2. **Bidding** — bids ≥ `current_high + $1.00` accepted. Bids after `ends_ts` rejected at API.
+3. **Close** — at `ends_ts` (background job): no bids → `closed`, no winner, stock released; highest below reserve → `closed`, no winner, stock released; highest ≥ reserve (or no reserve) → provisional winner, SMS with confirm link.
+4. **Winner confirmation** — within `confirm_window_hours` (default 24, configurable per auction): confirmed → `won`, order created, stock committed; not confirmed → win lapses, next-highest bidder notified, stock remains reserved.
+5. **Producer cancels** — before close; bids `lost`; bidders notified; stock released.
+6. **Batch pause/cancel** — cancels auction; bids `lost`; stock released.
+
+### 5.5 Queue lifecycle
+
+1. Member joins queue for a product. `target_date` optional.
+2. Position assigned FIFO per product.
+3. When a new batch opens (for that product):
+   - Queue entries with no `target_date` promote FIFO up to batch `production_quantity`.
+   - Queue entries with `target_date` matching the batch's pickup date promote FIFO up to `production_quantity`.
+4. Promoted entries become orders (`sale_channel = queue`); stock reserved; member notified (transactional SMS).
+5. Non-promoted entries remain `waiting` and roll to the next batch.
+6. Specific-date entries with no matching batch created within 30 days → `expired`; member notified.
+7. Member can leave queue anytime (`cancelled`).
+
+### 5.6 Keyword alerts and product subscriptions
+
+**KeywordAlert lifecycle:**
+1. Member creates a keyword (e.g., "milk").
+2. Fires on:
+   - Product creation (new active product with keyword in name).
+   - Batch opening (any new open batch for a product with keyword in name).
+   - Skills-wanted creation (new active entry with keyword in skill).
+3. One SMS per product per event per member. Rate limit: 5/day sub-limit; 10/day global marketing limit; digest beyond.
+
+**ProductSubscription lifecycle:**
+1. Member taps "Notify me" on a product.
+2. Fires on every new batch of that product (batch opening).
+3. Counts toward 10/day marketing limit; digest beyond.
+
+### 5.7 Order and batch relationship
+
+- Every order has a `batch_id` (nullable only for skills-wanted trades with no product).
+- A member can have multiple orders with the same producer (one per batch).
+- The order's `ready_ts` mirrors the batch's `ready_actual_ts`.
+- Order cancellation releases stock back to the batch.
+
+### 5.8 Media constraints
+
+Caps depend on producer effective tier (from `SystemConfig`).
+
+**Images:**
+- Free: 6 per product; Paid: 12 per product.
+- Client-side preprocessing required: resize to max 2400px, WebP q80, strip EXIF.
+- Server-side: Sharp variants (thumb, card, hero) + AVIF fallback.
+- Max processed image bytes: 8 MB (from `SystemConfig`).
+
+**Video:**
+- Free: 1 per product, 60s max; Paid: 3 per product, 180s max.
+- No file size cap — Mux Direct Upload (`@mux/upchunk`).
+- Duration enforced after Mux ingest; rejected if exceeded.
+
+**Failure handling:** `failed` status; retry; 3 consecutive failures on same file → support nudge. Orphan cleanup after 24h.
+
+**Graceful degradation on plan expiry:** existing media preserved; producer can't add beyond free caps until renewed; no media deleted.
+
+### 5.9 Payment QR codes
+
+- Uploaded image (PNG/JPEG, max 2 MB processed), stored in R2 via `MediaUpload` (`kind = qr`).
+- Platforms: `venmo | cashapp | paypal | monero | bitcoin | other`.
+- Optional `handle` (up to 100 chars) — account identifier shown below QR on order detail and Support modal.
+- **Display:** product page shows platform labels only (no QR, no handle). Order detail shows QR + handle + copy. Support modal shows QR + handle + copy. No QRs on browse.
+- Disclaimer everywhere QRs are shown: "This QR code was uploaded by [name]. [Platform] does not verify payment destinations. Confirm the recipient before paying."
+- Admin can remove with reason (logged).
+
+### 5.10 Pickup locations
+
+- Structured US address (street, city, state, ZIP).
+- Optional label and notes.
+- `pickup_hours` — recurring weekly windows (JSON array of `{day_of_week, start_time, end_time}` in producer timezone).
+- Soft-delete blocked if any active batches reference the location.
+- Batch snapshots effective pickup window at creation.
+- Display: browse/product detail shows city + ZIP only. Order detail, SMS, producer dashboard show full address (for pickup).
+
+### 5.11 Delivery
+
+**Producer-level defaults (`ProducerDeliveryConfig`):**
+- `delivery_available_default` — applies to new products.
+- `delivery_radius_zips` — default ZIP list (JSON array of 5-digit strings).
+- `delivery_fee_cents` — default per-order fee (null = free).
+
+**Per-product overrides (`Product`):**
+- `delivery_available` — boolean.
+- `delivery_radius_zips_override` — JSON array, nullable.
+- `delivery_fee_cents_override` — nullable.
+
+**Effective resolution:**
+```
+effective_zips = product.delivery_radius_zips_override ?? producer.delivery_radius_zips
+effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_cents
+```
+
+**Order fee aggregation:** `Order.delivery_fee_cents` = max of effective fees across items in the order.
+
+**Eligibility:** buyer `postal_code` set AND in `effective_zips` for all items AND `fulfillment_method = delivery` chosen.
+
+**No address storage.** Full address exchanged offline between buyer and producer. Producer sees buyer ZIP on delivery orders.
+
+**Livestock:** delivery allowed; pickup defaulted at checkout.
+
+**Display:** product page shows "Delivery available" (no fee) unless the product has a fee override (then "Delivery — $X.XX"). Checkout always shows the fee next to the delivery radio ("Delivery — $5.00" or "Delivery — Free"). Order total updates live.
+
+### 5.12 Producer plans
+
+**Fields:** `tier` (`free | paid`), `paid_through_ts` (nullable), `notes`.
+
+**Effective tier:** `paid if (tier == paid AND paid_through_ts > now) else free`.
+
+**Behavior:** free caps vs. paid caps from `SystemConfig`. On expiry, effective tier reverts to free; existing media preserved. No scheduled downgrade; cancelling is not extending `paid_through_ts`. Immediate downgrade (rare): admin sets `tier = free` with reason.
+
+**Admin actions:** set paid-through date; set tier to paid (first-time upgrade); set tier to free (immediate).
+
+### 5.13 Skills wanted
+
+**Fields:** `skill` (required), `description` (optional, ≤300 chars), `status` (`active | removed`), `created_ts`.
+
+**Rules:**
+- Producer-level (independent of products).
+- Any logged-in member can browse and offer to trade.
+- Removing sets `status = removed`; hidden from browse; preserved for existing orders.
+- Trade order requires at least one skills-wanted entry (no free-form multi-skill trades).
+- Multi-skill trade: one order can reference multiple entries from the **same producer** (via `OrderSkillWanted`).
+
+**Display:**
+- Producer profile page (logged-in): full list of active skills with descriptions.
+- Product detail: "This producer is looking for: [top 3 skills]" (logged-in).
+- "Skills wanted" browse screen: all active entries across producers, grouped by producer.
+- Not shown to logged-out visitors.
+
+**Keyword alerts:** fire on skills-wanted creation (producer-created only; not on member actions or trade offers).
+
+**Admin view:** read-only demand signal (no edit/remove by admin).
+
+### 5.14 Feedback
+
+**Fields:** `title` (required), `description` (optional), `status` (`open | planned | in_progress | done | declined`), `admin_note` (nullable, visible to members), `created_ts`, `updated_ts`.
+
+**Rules:**
+- Any logged-in member can submit.
+- Up-only votes (no downvotes). Anonymous scores.
+- Vote rate limit: 20/day per member (from `SystemConfig.feedback_vote_daily_limit`).
+- Submitter can edit/delete own feedback within 24h and only while `open`.
+- Admin can change status and edit `admin_note`. Cannot delete feedback.
+- Not visible to logged-out visitors.
+- No SMS notifications.
+- Submit screen includes a note: "This feedback is for platform improvements and feature requests. If you have a question or request for a specific producer, please contact them directly (their contact info is on your order detail)."
+
+### 5.15 Settled amount
+
+`Order.settled_amount_cents` (nullable) — recorded by producer at pickup:
+- "As confirmed" (default) → null → reporting uses confirmed total.
+- "Different amount" → producer enters amount, optionally with `settled_notes`.
+- Editable later via order detail.
+- **Not visible to the member.** Admin can see it.
+- Producer dashboard revenue uses settled amount if set, else confirmed total.
+
+### 5.16 Anti-gaming mitigations
+
+- **Feedback vote rate limit:** 20/day per member.
+- **Queue-cancel flag:** member joins/cancels same product's queue ≥3 times in 30 days → Triage "Signals" card.
+- **Bid collusion flag:** bidder wins ≥3 bids from same producer with ≥2 resulting orders cancelled or never picked up → Triage "Signals" card.
+- **Buyer receipt confirmation:** buyer can confirm receipt independently; auto-confirm after `order_auto_confirm_days` (default 7) if neither party acts; `picked_up_source` records who marked it.
+- **OTP rate limits:** 5 sends/hour/phone; 10 verification attempts/code; uniform error responses (don't reveal phone registration status).
+- **No public bid reliability metric** (gameable); internal admin flags only.
+- **No device/IP logging** in v1.15 (v1.16 consideration).
+- **Terms of Service** prohibit shill bidding; admin removal is enforcement.
+
+### 5.17 Data model notes
+
+- **No `ProductCapacity`** — dropped; batch creation replaces it.
+- **No `Product.lead_time_days`** — dropped; batch `close_ts`/`ready_ts` define lead time.
+- **`Product.batch_size`** → `Product.default_batch_quantity` (nullable; pre-fills batch creation).
+- **`Order.skill_wanted_id`** removed; replaced by `OrderSkillWanted` join table (multi-skill).
+- **`Order.delivery_address`** removed; address never stored.
+- **`SavedAddress`** never existed in v1.15.
+- **`Order.payment_honored`** removed (no review system).
+- **`Store` entity** — the v1.14 `Store` entity is not present; producer fields live on `Person` (role) and `PickupLocation` / `Product`. No separate store table.
+- **`Customer list / regulars`** — deferred to v1.16.
+- **`Batch.notes`** — deferred to v1.16; not in v1.15 schema.
+
+---
+
+**End of Sections 1–5.**
+
+Sections 6–8 (Producer flows, Member flows, SMS notifications) follow in the next message.
+## 6. Producer flows
+
+### 6.1 Become a producer (approval)
+
+1. Member requests producer role from settings.
+2. Admin reviews the request in Triage → Producer requests.
+3. Admin approves or denies with a required reason. The decision is logged in `AdminAction`.
+4. **Approval:** member gains the `producer` role. Welcome email. On next login, the getting-started wizard appears (P1).
+5. **Denial:** member receives an email with the reason and a path to appeal (contact the founder). The founder sees the denial in the admin log.
+6. **Self-approval:** if the founder is the only admin, they can approve themselves as a producer. Logged in `AdminAction`.
+7. **Vendor council (planned for v1.1):** once the community has ≥5 active producers, a vendor council may review applications instead of the single admin. Documented as a v1.1 planned feature; not built in v1.15.
+
+### 6.2 Producer getting-started wizard
+
+Shown on first login as a producer if the producer hasn't completed setup. Skippable; reappears on next login until complete.
+
+**Steps:**
+1. **Pickup location** — label (optional), structured address, pickup hours (weekly recurring).
+2. **First product** — name, description, grouping (Food/Livestock), size, price and/or trade acceptance, one photo.
+3. **First batch** — mode (batch / made_to_order), quantity, close time (explicit or pattern), pickup date, pickup location.
+
+After step 3, navigate to producer dashboard with success toast.
+
+The wizard is skippable at any step. If skipped, the wizard state is saved and the wizard reappears on next login until the producer has at least one active product with an open batch.
+
+### 6.3 Create a product
+
+Products are created in two layers, presented as a single form with an expandable "More options" section.
+
+**Layer 1 (core, always visible):**
+- Grouping (`food` | `livestock`) — required. Radio.
+- Name — required. Max 120 chars.
+- Description — optional. Free text.
+- Size value + unit — required. Unit from the enum (Food: standard units; Livestock: `each` recommended).
+- Price — optional (blank = trade only). Numeric, cents.
+- Accept trade — checkbox. Must have at least one of price or accept-trade.
+- One photo — optional.
+
+**Layer 2 ("More options," expanded on demand):**
+- Additional photos (up to plan cap) and video (1 free / 3 paid, duration cap per tier).
+- Delivery settings for this product: override availability, ZIPs, fee (all optional; inherit from producer defaults).
+- Default batch quantity — optional; pre-fills batch creation.
+
+**Validation:**
+- At least one channel enabled (buy_now via price, auction via product channel, or trade).
+- Size value > 0.
+- Unit in enum; `other` requires note.
+- Livestock grouping: unit recommended `each`; delivery allowed but pickup defaulted.
+
+**Actions after save:**
+- If no batches exist for the product, prompt: "Product created. Create your first batch to make it available." → P9.
+- Else, navigate to product detail (producer view, P7).
+
+### 6.4 Edit a product
+
+- Same form as creation, pre-populated.
+- **Price locked** if any batch has an open bid (auction). Changing price affects new orders only.
+- **Mode locked** — batch mode is immutable after open; product mode is not a field.
+- **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them.
+- **Delete:** not available from edit. Delete is available from product detail (P7) with strong confirmation. Deleting a product with active batches is blocked; must cancel batches first.
+
+### 6.5 Manage batches
+
+**Creating a single batch (P9):**
+- Product select (from producer's active products).
+- Mode radio (Batch / Made to order). Warning: mode cannot be changed after open.
+- Quantity — required for `batch` mode; optional for `made_to_order` (safety cap).
+- Pickup location — select from producer's active locations.
+- Pickup date — date picker.
+- Pickup hours — inherited from location; override option (`"arrange_directly"` or specific `{start, end}`).
+- Close-time pattern — 24h before pickup (default), 12h before pickup, or explicit.
+- Derived close time shown live.
+- Batch notes — v1.16; greyed in v1.15.
+- Save → validates, creates batch, navigates to batch management (P11) with success toast.
+
+**Creating multiple batches (P10):**
+- Same fields, but with a **date range** (From / To) and **frequency** (Daily / Weekdays / Specific days).
+- Live preview shows all batches that will be created, each validated individually.
+- Batches with derived close in the past (or pickup in the past) show warnings and are skipped on creation.
+- CTA label shows valid count: "Create 6 batches."
+- Save → creates valid batches, groups them under a single `creation_event_id`, navigates to batch group management (P12).
+
+**Duplicate a batch:**
+- From a batch's detail (P11), "Duplicate" copies settings but prompts for a new pickup date (default: same day next week).
+
+**Pausing a batch:**
+- Producer can pause any batch. New orders blocked. Existing orders unaffected. If auction is open, auction is cancelled (bids lost, bidders notified).
+
+**Closing a batch early:**
+- Producer can close a batch before `close_ts`. Existing orders unaffected; new orders blocked. Bids after close are rejected.
+
+**Cancelling a batch:**
+- Producer can cancel any batch. Cascade: orders in `ordered` or `ready` are cancelled; queue entries targeting the batch are cancelled; open bids are cancelled (bidders notified); stock released; all affected members notified.
+
+**Marking a batch ready:**
+- Producer clicks "Mark ready" (manual action). Sets `ready_actual_ts`. Notifies members with orders. Reminders fire per order at pickup morning.
+
+**Marking picked up:**
+- Producer marks individual orders picked up (from order detail, P14) with an optional settled-amount input (radio: "As confirmed" / "Different amount" with numeric input). Sets `picked_up_source = producer`.
+- The batch auto-transitions to `picked_up` when all its orders are picked up, or via auto-confirm after `order_auto_confirm_days`.
+
+### 6.6 Manage pickup locations
+
+- List of active and removed locations.
+- Add: label, street address, city, state (2-letter), ZIP, notes.
+- Edit: changes affect future products; existing batches keep their pickup window snapshot.
+- Delete: soft-delete. Blocked if any active batches reference the location.
+
+### 6.7 Manage delivery defaults
+
+- Default availability for new products (checkbox).
+- Default ZIP list (tag input, add/remove 5-digit ZIPs).
+- Default delivery fee (optional; blank = free).
+- Save → defaults apply immediately to products without overrides.
+
+### 6.8 Manage skills wanted
+
+- List of active and removed entries.
+- Add: skill (required, short text), description (optional, ≤300 chars).
+- Edit: same form.
+- Remove: sets `status = removed`. Hidden from browse; preserved for existing orders.
+- Adding a new entry triggers keyword alerts for matching members.
+
+### 6.9 Manage bids (auction) per batch
+
+**Create a bid lot:**
+- Available only for `batch` mode batches (not `made_to_order`).
+- Quantity — required, ≤ batch `available_quantity`.
+- Reserve price — optional (blank = no reserve).
+- Ends at — required, must satisfy `ends_ts + confirm_window_hours ≤ batch.close_ts`.
+- Confirm window — default 24h, producer can shorten (min 1h).
+- Create → reserves stock from batch, opens bid, members can place bids.
+
+**Cancel a bid:**
+- Before close. Reason required. Bids → `lost`. Bidders notified. Stock released.
+
+**After close:**
+- No winner → stock released; batch `available_quantity` restored.
+- Provisional winner → awaiting confirmation within the window.
+- Confirmed → order created; stock committed.
+- Not confirmed within window → win lapses; next-highest bidder notified; stock stays reserved.
+
+### 6.10 View orders (producer view)
+
+- Orders list grouped by batch pickup date (Today / Next / Later / Past).
+- Filter by status.
+- Tap order → order detail (producer view) with buyer first name, contact phone, pickup address, payment preference, note, event timeline.
+- Actions: mark picked up (with settled amount), cancel order.
+
+### 6.11 View producer dashboard
+
+At-a-glance operational view:
+- **Needs attention** (only shown when present): batches closing today, orders pending, bids ending soon.
+- **Today:** today's pickup window and order count.
+- **This week:** open batches, batches ready, orders this week, revenue this week (settled amount if set, else confirmed total).
+- **Quick actions:** Create batch, Create product, Create batches for the week.
+
+### 6.12 View my plan
+
+- Read-only view of the producer's plan (free or paid).
+- Current effective tier, paid-through date.
+- Plan comparison (free caps vs. paid caps).
+- Renewal prompt if `paid_through_ts` is in the past or within 14 days.
+- No self-service signup or payment; admin-managed offline.
+
+## 7. Member flows
+
+### 7.1 Browse
+
+**Grouping filter:** `[All] [Food] [Livestock]` at the top of Home and Browse.
+
+- Default on first visit: Food. Last selection remembered.
+- Search scoped to selected grouping. "All" searches both.
+- Results in "All" mode show a grouping label on each product card.
+- Products sorted by the selected sort option (Soonest pickup / Newest / Price low-high / Price high-low / Most ordered).
+- Sort choice remembered per member.
+
+**Product card:**
+- Primary image thumbnail (1:1).
+- Name, size, price.
+- Availability: "Available [date]" (soonest open batch), "Sold out" (all open batches sold out), or "No batches open" (no open batches).
+- Delivery label: "Pickup only" / "Delivery available" / "Delivery available — $X.XX" (if fee override).
+- Tapping a card → product detail.
+
+**Keyword search:**
+- Scoped to selected grouping.
+- Debounced client-side filter (v1.15: simple text match; server-side search is v1.16).
+
+**Skills wanted tab** (bottom nav): opens M12.
+
+**Feedback tab** (bottom nav): opens M15.
+
+**Support the community banner** (Home): opens M22 modal.
+
+**Empty states:**
+- No products at all: "No products available yet."
+- No results in current filter: "No products match your filters." + "Clear filters" link.
+
+### 7.2 View product detail
+
+- Image carousel (plan-capped) + video (poster + tap-to-play).
+- Name, description, producer name (link to producer's products).
+- Size, price, trade-accepted label.
+- Pickup section: city + ZIP (not full address).
+- Delivery section:
+  - No ZIP set: "Set your ZIP in settings to check delivery. [Update ZIP]"
+  - ZIP set, doesn't match: "✗ Pickup only — no delivery to your ZIP [zip]. [Update ZIP]"
+  - ZIP set, matches: "✓ Delivery available — $X.XX" (or "Free")
+- Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch."
+- No open batches: "No batches open right now. [Notify me when available]" (creates ProductSubscription).
+- "No date works? [Notify me instead]" link below the batch list.
+- About producer section: name, description, top 3 skills wanted + "See all" link (opens M12 filtered to producer).
+- Sticky CTA: "Buy now — [selected batch date] · [price]" with quantity stepper.
+
+### 7.3 Buy now
+
+- Taps "Buy now." Disabled if the batch's bid has active bids (§5.4).
+- Checkout flow (M6):
+  - Quantity selector (bounded by available quantity).
+  - Fulfillment: Pickup or Delivery.
+    - If Delivery selected, fee shown next to the radio ("Delivery — $5.00" or "Delivery — Free"). Order total updates live.
+    - Delivery eligibility checked against member ZIP and batch's effective ZIP list.
+  - Payment preference: Cash / Trade / Either. Trade-only products show Trade only.
+  - Note (optional; required for trade).
+  - Total display (items + delivery fee).
+- Confirm → order created with `sale_channel = buy_now`, `batch_id` set, stock reserved, producer notified.
+- Order confirmation screen (M7) shows what happens next.
+
+### 7.4 Place a bid
+
+- Taps "Place bid" on product detail (or from bid detail screen).
+- Enters amount (≥ current high + $1.00, or ≥ reserve if first bid).
+- If reserve set and amount below → warning.
+- If valid and before `ends_ts` → bid placed. Producer notified if new high bid.
+- Bid is binding. Cannot be withdrawn.
+- If winning bid at close → SMS with confirmation link. Bid detail shows "Winning."
+
+### 7.5 Confirm bid win
+
+- SMS with link → bid detail screen.
+- Chooses Pickup or Delivery (if eligible).
+- Confirms within `confirm_window_hours` (default 24h) → order created with `sale_channel = auction`, `winning_bid_id` set, `batch_id` = auction's batch.
+- If not confirmed in window → win lapses; next-highest bidder notified; stock stays reserved.
+- If someone else outbids them between bid placement and close → bid detail shows "Outbid"; inline rebid form available.
+
+### 7.6 Trade (for a product)
+
+- Taps "Trade" on product detail. Disabled if bid has active bids.
+- Places order with `sale_channel = trade`, optional note, chooses fulfillment (pickup or delivery if eligible).
+- Producer accepts or declines offline.
+- Order detail shows QR codes for both parties if uploaded.
+
+### 7.7 Skills wanted (M12)
+
+- Opens "Skills wanted" from bottom nav.
+- Sees all active entries across producers, grouped by producer.
+- Each entry shows skill, description, producer name, link to producer's profile.
+- Filter by keyword (client-side).
+- Select one or more entries from the same producer.
+- If one selected, tap "Offer to trade" directly. If multiple from the same producer, "Offer trade with selected skills."
+- Tapping "See all" from a product page opens M12 filtered to that producer.
+
+### 7.8 Offer trade flow (M14)
+
+- From one or more skills-wanted entries (same producer).
+- Selected skills shown (removable with ×).
+- Optional "Add another skill from [producer]" link (opens modal picker of that producer's other skills).
+- Note required — describes what the member offers.
+- Fulfillment choice (pickup or delivery if eligible).
+- Optional "This offer is for: [product]" dropdown (which product the trade is for).
+- Submit → order created with `sale_channel = trade`, `OrderSkillWanted` rows (all same producer), `payment_preference = trade`. Order may have zero OrderItems.
+- Producer notified by SMS listing all skills.
+
+### 7.9 Join the queue
+
+- From product detail (sold-out batch or "no batches open" state) or from "No date works?" link.
+- Taps "Join queue."
+- If product has an open batch with availability, queue is not available (order directly).
+- If specific date desired: pick date → creates queue entry with `target_date`. `batch_id` set if that date matches an open batch.
+- If "next available" desired: creates queue entry without `target_date`.
+- Position assigned FIFO per product.
+- SMS confirming position.
+- Entries roll over between batches; specific-date entries expire after 30 days if no matching batch opens.
+
+### 7.10 Cancel queue entry
+
+- From My activity → Queue tab.
+- Leaves the queue → status `cancelled`.
+- If already promoted to an order, cancel the order instead.
+
+### 7.11 My activity (M8)
+
+- Tabs: Orders, Bids, Queue.
+- **Orders:** Active and Past sections. Each row shows product, producer, quantity, status, pickup date. Tap → order detail.
+- **Bids:** Active and Past. Each row shows product, bid amount, current high, status (winning/outbid/won/lost). Tap → bid detail.
+- **Queue:** Active entries with position and target date. Tap → queue detail.
+
+### 7.12 Order detail (M9)
+
+- Order status badge (Ordered / Ready / Picked up / Cancelled).
+- Items with images.
+- Fulfillment:
+  - Pickup: full pickup address + "Call when you arrive" note if set. Copy address to clipboard button. Producer phone (tappable).
+  - Delivery: "Delivery to buyer in ZIP [zip]. Arrange directly with producer."
+- Payment: preference (cash / trade / either / qr). Amount (confirmed total).
+- Pay the producer: QR codes with platform name, QR image, handle (if set), copy handle button. Disclaimer.
+- Note from buyer (if any).
+- Timeline of events.
+- Actions:
+  - "Cancel order" (if `status = ordered` and before batch close).
+  - "Confirm receipt" (if `status = ready`).
+
+### 7.13 Bid detail (M11)
+
+- Product name, producer.
+- Status badge (Winning / Outbid / Won / Lost / Cancelled).
+- Countdown if active.
+- Your bid amount.
+- Current high bid.
+- Lot details (quantity, pickup date, pickup window).
+- **When outbid and bid is open:** inline bid form:
+  - "Current high: $X.XX" heading.
+  - Amount input, min = current high + $1.00.
+  - "Place bid" button.
+- After placing a bid: screen refreshes in place. Success toast "Bid placed." Form hides if now winning; stays visible if still outbid (race).
+- Race condition error: "Someone placed a higher bid. Current high is $X.XX. Try again."
+- When auction closed: no bid form. Shows outcome.
+- "View auction" link stays for viewing full bid context.
+
+### 7.14 Manage SMS preferences
+
+- Toggle categories:
+  - Order updates (locked on — transactional).
+  - Bid updates (locked on — transactional).
+  - Pickup reminders (toggleable).
+  - Keyword alerts (toggleable; 5/day sub-limit).
+  - Product subscriptions (toggleable).
+  - Marketing (toggleable; future batch openings from favorites).
+
+### 7.15 Manage keyword alerts (M20)
+
+- List of keywords with status (active/paused), match count last 30 days.
+- Add new (max 20 keywords per member; configurable).
+- Toggle active/paused.
+- Delete.
+- Tap for match history.
+
+### 7.16 Manage payment QR codes (M21)
+
+- List of uploaded QRs with platform, handle, label.
+- Add: select platform, upload image (client-resized), optional label, optional handle (≤100 chars).
+- Preview before save.
+- Delete (soft-delete).
+- Max 10 QRs per person.
+
+### 7.17 Manage ZIP code
+
+- Settings → Profile → ZIP field.
+- Optional, 5-digit US format.
+- Changing ZIP affects delivery eligibility immediately.
+
+### 7.18 Feedback board (M15)
+
+- List sorted by upvote count, then created_ts descending.
+- Filter by status.
+- Each item: upvote button + count, title, description snippet, status badge, admin note (if any), date.
+- Upvote rate limit: 20/day.
+- Tap + New → submit feedback (M16).
+- Tap card → inline expand with full description and admin note.
+
+### 7.19 Submit feedback (M16)
+
+- Note above the title field: "This feedback is for platform improvements and feature requests. If you have a question or request for a specific producer, please contact them directly (their contact info is on your order detail)."
+- Title required (≤140 chars).
+- Description optional.
+- Submit → creates Feedback with `status = open`.
+- Submitter can edit/delete within 24h while `open`.
+
+### 7.20 Appeal a denied producer application
+
+- If a producer application is denied, the member receives an email with the reason and a link to contact the founder.
+- The email includes: the denial reason from the admin log, and instructions to reply to the founder or use the Feedback board.
+- No dedicated appeal screen in v1.15; the appeal happens via email or the Feedback board.
+
+### 7.21 View community transparency panel
+
+- Accessible from the public footer or Home banner.
+- Shows: last 90 days, application count, approval rate (approved / (approved + denied)), median time-to-decision.
+- Does not show individual applicants (privacy).
+- Available to all visitors (logged-in or not).
+
+## 8. SMS notifications
+
+All SMS are outbound only. No inbound commands or reply parsing (except `STOP` / `HELP` / `START` compliance keywords).
+
+### 8.1 Notification taxonomy
+
+**Transactional** (no rate limit; always sent):
+- Order created → producer.
+- Order accepted / ready / picked up / cancelled → member.
+- Bid won (provisional) → member.
+- Bid lost → member.
+- Queue position confirmed → member.
+- Queue promoted to order → member.
+- Pickup reminder (morning of pickup) → member.
+- Batch ready → member.
+- Batch cancelled → member.
+- Plan expiring soon (T-14) → producer.
+- Plan expired → producer.
+- Producer application approved/denied → applicant.
+- Admin action affecting user (removal, suspension) → user.
+
+**Marketing** (10/day cap per member; digest beyond):
+- New product matches keyword → member.
+- New batch opens matching keyword → member.
+- New skills-wanted matches keyword → member.
+- New batch of subscribed product → member.
+- Batch opening from favorites (v1.16).
+
+**Keyword sub-limit:** keyword alerts (product + batch + skills) are capped at 5/day per member within the 10/day marketing cap.
+
+### 8.2 Template list
+
+| Trigger | Recipient | Template |
+|---|---|---|
+| Order created | Producer | "New order from [member first name] ([channel]): [N items], [pickup/delivery]. [link]" |
+| Trade offer from skills-wanted | Producer | "New trade offer from [member] for [skills list]: '[short note]'. [link]" |
+| Member joins queue | Member | "You're #N in line for [product]. We'll text you when it's ready. [link]" |
+| Queue promoted to order | Member | "Your queue entry was promoted to an order! [product] from [producer], ready [date]. [link]" |
+| Batch ready (pickup) | Member | "Your order from [producer] is ready. Pick up at [full pickup address]. Pay by [cash/trade/QR]. [link]" |
+| Batch ready (delivery) | Member | "Your order from [producer] is ready for delivery to your ZIP. [Producer] will contact you to arrange. Pay by [cash/trade/QR] at handoff. [link]" |
+| Pickup reminder | Member | "Your order from [producer] is ready for pickup today at [pickup window]. [link]" |
+| New high bid | Producer | "New bid on [product]: $[amount] from [member]. [link]" |
+| Bid closed — provisional winner | Member | "You won the bid for [product] at $[amount]! Confirm within [N]h: [link]" |
+| Bid closed — next bidder | Member | "The previous winner didn't confirm. You're the provisional winner for [product] at $[amount]. Confirm within [N]h: [link]" |
+| Bid closed — no winner | Producer | "Your bid for [product] ended with no winner. [link]" |
+| Buy-now or trade closed an open bid | Producer | "Your bid for [product] was closed by a [Buy Now / Trade] purchase. [link]" |
+| Bid cancelled | Active bidders | "The bid for [product] was cancelled. [link]" |
+| New product matches keyword | Member | "New in [grouping]: [Product name] from [producer] ([city, ZIP]). [link]" |
+| New batch matches keyword | Member | "New batch in [grouping]: [Product name] from [producer]. Ready [date]. [link]" |
+| New skills-wanted matches keyword | Member | "New skill wanted: [skill] from [producer]. [link]" |
+| New batch of subscribed product | Member | "New batch of [Product name] from [producer]. Ready [date]. [link]" |
+| Keyword digest | Member | "N new items match your keywords: [short list]. [link]" |
+| Plan expiring soon (T-14) | Producer | "Your paid plan expires on [date]. Contact admin to renew. [link]" |
+| Plan expired | Producer | "Your paid plan has expired. Existing media preserved, but you can't add new media beyond free-plan limits until renewed. [link]" |
+| Batch cancelled | Affected members | "The batch for [product] on [date] was cancelled. [link]" |
+| Producer application approved | Applicant | "Welcome! Your producer application was approved. [link]" |
+| Producer application denied | Applicant | "Your producer application was not approved. Reason: [reason]. Contact the founder to appeal. [link]" |
+
+### 8.3 Compliance
+
+- `STOP` opt-out from marketing SMS. Transactional still sent.
+- `HELP` returns contact info and app link.
+- `START` re-subscribes.
+- A2P 10DLC registration required (US).
+- All templates respect quiet hours (default 9pm–8am local time; configurable per member).
+- All templates respect the 10/day marketing cap and 5/day keyword sub-limit.
+
+### 8.4 Rate limits
+
+- **Marketing SMS:** 10/day per member.
+- **Keyword alert sub-limit:** 5/day per member.
+- **Digest:** when over a limit, one SMS lists count + first 3 items + link.
+- **OTP:** 5 sends/hour/phone; 10 verification attempts/code (security; see §5.16).
+
+### 8.5 No outbid SMS in v1.15
+
+Members are not notified when they're outbid. They see the outbid state when they check their bid detail or via the app. Outbid SMS is deferred to v1.16.
+
+### 8.6 No SMS for feedback, disputes, or admin actions beyond the ones listed
+
+Feedback has no SMS. Disputes have no SMS (admin-mediated). Admin actions that affect a user (removal, suspension) do notify the user, but routine admin actions (status changes, config updates) do not.
+
+---
+
+**End of Sections 6–8.**
+
+Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Screens, Build plan, Configuration, Omissions, Planned future releases) follow in the next message.
+## 9. Admin flows
+
+### 9.1 Approve or deny a producer application
+
+1. Admin opens Triage → Producer requests.
+2. Sees pending applications with member name and note.
+3. Approves or denies with a required reason.
+4. `AdminAction` logged.
+5. Applicant is notified by email (approval with welcome link, denial with reason and appeal path).
+6. On approval, the producer gains the `producer` role and the getting-started wizard appears on next login.
+
+### 9.2 Remove a member or producer
+
+1. Admin opens Users, selects a person, clicks "Remove."
+2. Enters required reason.
+3. **If removing a member:**
+   - Active orders cancelled.
+   - Queue entries cancelled.
+   - Active bids → `lost`.
+   - If they were a provisional bid winner, the win lapses; next-highest bidder notified.
+   - Keyword alerts deleted.
+   - Product subscriptions deleted.
+   - Payment QR codes soft-deleted.
+   - Feedback submissions retained; author anonymized ("Removed member").
+   - Feedback votes retained.
+   - Email notice.
+4. **If removing a producer:**
+   - All their open batches cancelled (cascades per §5.3).
+   - Active products paused.
+   - Open bids cancelled (bidders notified).
+   - Queue entries targeting their products cancelled.
+   - Active orders from them cancelled (buyers notified).
+   - Pickup locations soft-deleted.
+   - Skills-wanted entries soft-deleted.
+   - Payment QR codes soft-deleted.
+   - Keyword alerts and product subscriptions for their products removed from members' lists (or retained but no longer fire — v1.15: retained but no longer fire).
+   - Email notice.
+5. `AdminAction` logged.
+
+### 9.3 Promote or demote an admin
+
+1. Admin opens the member list, selects a target.
+2. Promotes or demotes with required reason.
+3. `AdminAction` logged.
+4. The last remaining admin cannot be demoted.
+5. The founder cannot be demoted.
+6. Demotion does not remove; a separate Remove action is required.
+7. **No two-admin rule.** Denials and removals are single-admin decisions. The admin log and transparency panel provide accountability.
+
+### 9.3.1 Transfer founder role
+
+1. Founder opens Admin → Settings → Transfer founder role.
+2. Selects an admin target (must already be an admin).
+3. Enters required reason.
+4. Confirms via a second confirmation step.
+5. Founder role moves; target becomes founder; founder becomes admin.
+6. `AdminAction` logged. Email to both parties.
+
+### 9.4 View all orders, batches, bids, queues, and keyword alerts
+
+1. Admin opens "All orders", "All batches", "All bids", "All queues", "Keyword alerts" — read-only views.
+2. Full producer pickup addresses visible on any order.
+3. Buyer ZIP visible on delivery orders (no street address — never stored).
+4. Skills-wanted entries visible (read-only, §9.11).
+5. Keyword alerts visible as demand signals.
+
+### 9.5 View the admin log
+
+1. Append-only list of every admin action.
+2. Filterable by admin, action type, target, date range.
+3. Not editable or deletable.
+
+### 9.6 Cancel a batch (admin override)
+
+1. Admin opens a batch from the admin batches view.
+2. Clicks "Cancel batch"; enters required reason.
+3. Batch is cancelled per §5.3 cascade (orders cancelled, queue entries cancelled, bids cancelled, stock released).
+4. All affected members and the producer notified.
+5. `AdminAction` logged.
+
+### 9.7 Remove product media
+
+1. Admin opens a product from the admin products view.
+2. Views images and video.
+3. Clicks "Remove media" on a specific item; enters required reason.
+4. Media removed from the product; `AdminAction` logged.
+
+### 9.8 Remove a payment QR code
+
+1. Admin opens a person's profile.
+2. Views their QR codes.
+3. Clicks "Remove QR"; enters required reason.
+4. QR soft-deleted; `AdminAction` logged.
+
+### 9.9 Manage producer plan
+
+1. Admin opens a producer's profile → Plan.
+2. Sees current tier, paid-through date, effective tier.
+3. Actions (each requires reason, logged):
+   - **Set paid-through date** (default renewal).
+   - **Set tier to paid** (first-time upgrade).
+   - **Set tier to free** (immediate downgrade, rare).
+4. SMS notification to producer on any plan change.
+
+### 9.10 Edit SystemConfig (founder only)
+
+1. Founder opens Admin → Settings.
+2. Edits founder-configurable fields:
+   - Home banner text.
+   - Support modal enabled + text.
+   - Support funding enabled, target, raised-so-far, period label.
+   - Invite code required + code.
+   - Feedback vote daily limit (default 20).
+   - Keyword alert rate limit (default 5/day) + digest threshold.
+   - Media caps: free tier (images, videos, duration); paid tier (images, videos, duration).
+   - Auction confirm window default (24h) and minimum (1h).
+   - Minimum bid increment ($1.00).
+   - Cart hold duration (30 min).
+   - Order auto-confirm days (7).
+   - Max QR codes per person (10).
+   - Bid collusion thresholds (wins = 3, cancellations = 2).
+   - Queue cancel flag thresholds (3 in 30 days).
+   - OTP rate limits (5/hour/phone; 10 attempts/code).
+3. Saves; changes apply immediately (media caps apply to new uploads only).
+4. `AdminAction` logged.
+
+### 9.11 View all skills wanted (admin, read-only)
+
+1. Admin opens "Skills wanted" from admin nav — read-only.
+2. Sees all active and removed entries across producers, grouped by producer.
+3. Useful as a demand signal.
+4. Admin cannot edit or remove skills-wanted entries (producer-owned).
+
+### 9.12 Manage feedback
+
+1. Admin opens "Feedback" from admin nav.
+2. Sees all feedback sorted by score descending, filterable by status.
+3. Per item:
+   - Changes status (`open | planned | in_progress | done | declined`) — reason required.
+   - Edits `admin_note` (visible to members).
+4. Cannot delete feedback; only mark `declined` with a note.
+5. Every change logs `AdminAction`.
+
+### 9.13 Manage disputes
+
+1. Admin opens "Disputes" — list of open and resolved disputes.
+2. Filters by status.
+3. Opens a dispute:
+   - Views reporter, counterparty, order refs, free-text note.
+   - Actions (each with required reason/note):
+     - **Set investigating** — marks as under review.
+     - **Resolve** — with resolution note.
+     - **Dismiss** — with reason.
+     - **Mark no-show** — marks buyer or producer as no-show for the order.
+     - **Cancel order** — cancels the referenced order.
+4. Resolved disputes cannot be reopened.
+5. `AdminAction` logged for every action.
+
+### 9.14 Manage moderation (flagged reviews — deferred to v1.16)
+
+Reviews do not exist in v1.15. Moderation queue is not active in v1.15. The admin moderation screen exists but shows "No reviews to moderate."
+
+### 9.15 View transparency metrics
+
+1. Admin (and public) opens the transparency panel.
+2. Shows last 90 days:
+   - Application count.
+   - Approval rate (approved / (approved + denied)).
+   - Median time-to-decision.
+   - Approved / denied / pending counts.
+3. Does not show individual applicants.
+
+### 9.16 Triage signals
+
+Triage aggregates open items and signals:
+- Producer requests awaiting review.
+- Open disputes (sorted by age, oldest first).
+- Flagged reviews (v1.16 — none in v1.15).
+- Producers past due on plan.
+- Trials ending in next 7 days.
+- **Bid collusion flags** (bidder won ≥3 bids from same producer with ≥2 resulting orders cancelled or never picked up).
+- **Queue cancel flags** (member joined/cancelled same product's queue ≥3 times in 30 days).
+- Aggregation job failures.
+- SMS delivery failure rate alerts.
+
+Each item links to the relevant management screen.
+
+## 10. Admin model
+
+### 10.1 Roles are additive
+A person can be a member, a producer, an admin, and the founder.
+
+### 10.2 Admin log is the trust mechanism
+Every admin action is logged with a required reason. Append-only. Visible to all admins.
+
+### 10.3 Self-approval and self-actions are allowed
+Admins can approve their own producer application, bid, buy from producers they approved, and promote themselves (no-op). Every self-action is logged.
+
+### 10.4 The founder role
+- First account gets `admin` + `founder`.
+- Founder cannot be demoted or self-removed.
+- Founder transferable to another admin with reason, logged.
+- Only the founder edits `SystemConfig`.
+
+### 10.5 Recovery backup
+The founder should have a recovery backup (a second person who knows the recovery procedure). Automated account recovery is a v1.16+ consideration.
+
+### 10.6 Bootstrap rule
+First admin seeded with `admin` + `founder`. Last admin cannot be demoted. Founder cannot be demoted.
+
+### 10.7 Vendor council (planned for v1.1)
+Once the community has ≥5 active producers, a vendor council may review producer applications and producer removals. Council decisions are logged with `actor_type = "council"`. Admin retains emergency veto with logged reason. Not built in v1.15; documented for the roadmap.
+
+## 11. Payments and trade (offline)
+
+### 11.1 Sale channels and pricing
+- **Buy now:** `buy_now.price_cents` (required if channel enabled).
+- **Bid (internal `Auction`):** `auction.reserve_cents` (optional). Lot quantity ≥ 1. Whole-lot bids.
+- **Trade:** no pricing; member's offer described in the order note.
+
+**Coexistence:** if a bid is open and has active bids, buy-now and trade are unavailable for that batch.
+
+### 11.2 Delivery fee
+- Producer-level default (`ProducerDeliveryConfig.delivery_fee_cents`).
+- Per-product override (`Product.delivery_fee_cents_override`).
+- Effective fee = `override ?? producer default`.
+- **Order fee = max of effective fees across items.**
+- Applied per order when fulfillment = delivery.
+- Shown at checkout next to the Delivery radio ("Delivery — $5.00" or "Delivery — Free").
+- Paid at handoff.
+
+### 11.3 Payment preference
+Each order has `payment_preference ∈ cash | trade | either | qr`. Auction wins default to `cash`. Trade orders use `trade`. Buy-now reflects the buyer's choice.
+
+### 11.4 Trade notes
+Member describes their trade in the order note. Producer reads and responds offline.
+
+### 11.5 Bids are in dollars
+Bids are `amount_cents`. Winning bid becomes the order's agreed price. Payment happens offline per the payment preference.
+
+### 11.6 Payment QR codes
+- Platform does not process or verify payments.
+- QR codes are user-uploaded images; handle (optional) is text.
+- Shown on order detail and Support modal. Not on product pages.
+- Disclaimer everywhere.
+- Admin can remove with reason.
+
+### 11.7 Skills wanted trades
+- Order references one or more `OrderSkillWanted` rows (same producer).
+- No specific product may be attached (order may have zero OrderItems).
+- No automated matching or escrow.
+- At least one skills-wanted entry required.
+
+### 11.8 Settled amount
+- `Order.settled_amount_cents` (nullable) records what was actually settled offline.
+- Set by producer at pickup: "As confirmed" (null) or "Different amount" (producer enters amount + optional note).
+- Producer revenue reporting uses settled amount if set, else confirmed total.
+- **Not visible to the member.** Admin can see it.
+
+### 11.9 Delivery — no address storage
+- Platform stores buyer ZIP only.
+- Full address exchanged offline between buyer and producer.
+- Admin sees buyer ZIP on delivery orders, not street address.
+
+### 11.10 No commission
+The platform takes no commission.
+
+## 12. Producer plans
+
+### 12.1 Membership is free
+No membership fee. All members can browse, buy, bid, trade, queue, set keyword alerts, submit feedback, and set a ZIP without payment.
+
+### 12.2 Producer plans
+- Free tier: default.
+- Paid tier: higher media caps.
+- Admin-managed offline (no Stripe, no automated billing).
+- Effective tier computed from `tier` and `paid_through_ts`.
+- Expiry is automatic; existing media preserved.
+- Producer sees "My plan" in settings; no self-service.
+
+### 12.3 Producer plan fees are the primary revenue
+- Paid producer plans are the only "pay to use" feature.
+- Donations (Support modal) are voluntary and supplement the founder's costs.
+- Membership is free.
+
+### 12.4 Suggested economics
+- Producer paid plan: **$10–$20/month** suggested.
+- At 10 paid producers × $15/month = **$150/month** from plans.
+- System costs: ~$40–$60/month base (plus media/SMS usage).
+- Break-even: ~4–6 paid producers.
+- Donations via Support modal supplement and cover the management stipend.
+
+## 13. Tech stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | Next.js (App Router, TypeScript, Tailwind CSS) |
+| Backend | Next.js route handlers |
+| Database | PostgreSQL (Neon or Supabase) |
+| ORM | Prisma |
+| Auth | NextAuth (email + password) |
+| SMS | Twilio (A2P 10DLC) |
+| Hosting | Vercel + managed Postgres |
+| Image storage | Cloudflare R2 |
+| Image processing | Sharp (server) + client-side Canvas resize |
+| Video | Mux (`@mux/upchunk`; HLS delivery; poster) |
+
+**No geocoding. No Redis. No queue service. No Stripe.**
+
+### 13.1 Tech Stack Rationale
+
+The stack was chosen for **a solo founder building a small community app**, prioritizing low operational overhead, simple deployment, and a short path from idea to working software.
+
+**Next.js (App Router, TypeScript, Tailwind CSS)** — one codebase for buyer, producer, and admin surfaces. App Router reduces client JavaScript for mobile users on slower connections. Tailwind makes mobile-first styling fast.
+
+**PostgreSQL (Neon or Supabase)** — relational, transactional data with ACID guarantees. JSONB for semi-structured fields (ZIP lists, pickup hours, snapshots). Managed hosting removes ops burden.
+
+**Prisma** — declarative schema as a single source of truth, generated type-safe client, mature tooling and documentation. Less forgiving than writing raw SQL, which is good when an AI agent is implementing most of the code.
+
+**NextAuth** — standard auth for Next.js. Rolling your own is a mistake; NextAuth is free, self-hosted, and mature.
+
+**Vercel + Cloudflare R2** — zero-config deployment for Next.js; R2 has zero egress fees so product photos don't incur bandwidth bills.
+
+**Mux** — managed video with duration-based pricing. The duration caps (60s free / 180s paid) are the cost control, not file size.
+
+**Twilio** — mature SMS API with the best A2P 10DLC registration documentation.
+
+**Deliberately omitted:** Redis/queue (background jobs are simple and infrequent; Vercel Cron handles them), Stripe (payments are offline by design; avoids PCI scope).
+
+**Guiding principle:** every choice favors one person being able to build, deploy, and operate this without a dedicated DevOps engineer.
+
+## 14. Background jobs
+
+| Job | Interval | Purpose |
+|---|---|---|
+| Batch open | Every minute | Transition `scheduled` batches to `open` at `open_ts`; fire keyword alerts and product subscription notifications |
+| Batch close | Every minute | Transition `open` batches to `closed` at `close_ts` |
+| Bid close | Every minute | Close open bids at `ends_ts`; determine winner, notify provisional winner or no-winner |
+| Bid winner confirmation expiry | Every 5 minutes | Lapse unconfirmed provisional winners after `confirm_window_hours`; notify next bidder |
+| Pickup reminder | Daily, 8am per batch's timezone | Send pickup reminders on the morning of each batch's pickup window start |
+| Order auto-confirm | Daily | Auto-confirm orders past `order_auto_confirm_days` after batch `ready_actual_ts` if neither party acted; set `picked_up_source = auto` |
+| Queue expiry | Daily | Expire specific-date queue entries with no matching batch after 30 days; notify member |
+| Keyword alert rate-limit reset | Daily, midnight | Reset per-member daily keyword alert counters |
+| Media orphan cleanup | Daily | Delete `MediaUpload` rows not attached within 24h |
+| Producer plan expiry check | Daily, midnight | Recompute effective tier; send "plan expired" and "plan expiring soon" (T-14) SMS |
+| Bid collusion + queue cancel flag computation | Daily | Compute flags for Triage |
+
+Video transcoding is handled asynchronously by Mux.
+
+## 15. Screens (summary)
+
+Full UI specification is in `docs/ui.md`.
+
+**Member screens (M1–M22):** sign up, sign in, Home, Browse, product detail, checkout, order confirmation, My activity, order detail, queue detail, bid detail, skills wanted browse, skill entry detail, offer trade, feedback board, submit feedback, settings hub, settings screens (profile, SMS, keyword alerts, payment QR codes, ZIP), Support the community modal.
+
+**Producer screens (P1–P21):** getting started wizard, dashboard, products list, product creation (Layer 1 and Layer 2), product edit, product detail, batches list, batch creation single, batch creation multi, batch management, batch group management, orders list, order detail, settings hub, pickup locations, pickup location edit, delivery defaults, my plan, skills wanted management, bid management per batch.
+
+**Admin screens (A1–A22):** sign in, Triage, users list, user detail, products, batches, orders, order detail, bids, moderation, disputes, dispute detail, feedback, subscriptions/plans, media, keyword alerts, skills wanted, audit log, system config, transparency panel, founder transfer.
+
+## 16. Build plan
+
+Roughly **9–12 weeks part-time** with AI assistance.
+
+| Phase | Deliverable | Est. |
+|---|---|---|
+| 1 | Auth + Person/Role model + app shell + `SystemConfig` seed + seed founder | 1 wk |
+| 2 | Pickup locations (with recurring hours) + producer getting-started wizard + product model (Layer 1 and 2 + grouping + media pipeline) + delivery defaults + product detail (member view, batch list) | 2.5 wks |
+| 3 | Batch refactor: `Batch` entity, batch creation (single + multi), batch management, batch lifecycle jobs (open, close, ready) + hybrid pickup windows + stock reservation | 2 wks |
+| 4 | Order model (per batch) + checkout flow + settled amount + buyer receipt confirmation + order detail (member + producer + admin) | 1.5 wks |
+| 5 | Bid system (internal `Auction`): lot bid creation, bidding, close jobs, confirm window, rebid form, bid detail | 1.5 wks |
+| 6 | Queue system: join, targeting, promotion, expiry + trade flows (product-level + multi-skill) | 1 wk |
+| 7 | SMS: notification taxonomy, all templates, rate limits, digest, compliance + A2P 10DLC + keyword alerts + product subscriptions + OTP rate limits | 1 wk |
+| 8 | Admin: Triage (with signals), user management, producer approval, batch/order/bid management, feedback, disputes, plans, media, QR removal, audit log, transparency panel, `SystemConfig`, founder transfer | 1.5 wks |
+| 9 | Feedback board + Support modal (with funding goal) + payment QR codes (with handle) + skills wanted + member settings + anti-gaming flags | 1 wk |
+| 10 | Polish, mobile testing, accessibility, launch | 1 wk |
+
+## 17. Configuration surface
+
+**Founder-editable (Admin → Settings):**
+- Home banner text
+- Support modal enabled + text
+- Support funding enabled, target, raised-so-far, period label
+- Invite code required + code
+- Feedback vote daily limit (20)
+- Keyword alert rate limit (5) + digest threshold (5)
+- Media caps: free tier (images, videos, duration); paid tier (images, videos, duration)
+- Auction confirm window default (24h) + minimum (1h)
+- Minimum bid increment ($1.00)
+- Cart hold duration (30 min)
+- Order auto-confirm days (7)
+- Max QR codes per person (10)
+- Bid collusion thresholds (wins = 3, cancellations = 2)
+- Queue cancel flag thresholds (3 in 30 days)
+- OTP rate limits (5/hour/phone; 10 attempts/code)
+
+**Environment-level (not UI-editable):**
+- SMS / R2 / Mux / Postgres credentials
+- `home_country` (US)
+- Job intervals
+
+**Producer-level (data, in-app):**
+- Pickup locations (with hours)
+- Delivery defaults (availability, ZIPs, fee)
+- Per-product overrides (ZIPs, fee)
+- Sale channels and pricing
+- Media (plan-capped)
+- Payment QR codes (with handle)
+- Skills wanted entries
+
+**Member-level (data, in-app):**
+- SMS opt-in
+- Keyword alerts
+- Product subscriptions
+- Payment QR codes (with handle)
+- Profile fields
+- ZIP code
+- Feedback submissions and votes
+
+**Hardcoded (not configurable):**
+- Batch mode immutability after open
+- Bid/ buy-now coexistence rules
+- Bid withdrawal disallowed
+- `ends_ts` as bid cutoff
+- Founder cannot be demoted
+- Last admin cannot be demoted
+- Removal effects
+- Producer plan expiry automatic
+- Payment QRs not verified
+- No commission
+- No automated skill matching
+- Delivery fee aggregation = max across items
+- No address storage
+- No checkout address entry
+- Feedback up-only, anonymous, 24h edit window, members-only
+- Trade orders must reference at least one skills-wanted entry
+- Trade orders scoped to one producer
+- Skills wanted keyword alerts fire only on producer-created entries
+- No public bid reliability metric
+
+## 18. What this design intentionally omits
+
+- Online payments, Stripe, commission tracking
+- Membership fee (free)
+- Self-service producer plan signup or payment
+- Multi-store
+- Anti-snipe bid extension
+- Outbid SMS notifications
+- Keyword matching on product description
+- Waitlist re-confirmation, reminder cadences, expiry (queue has its own expiry)
+- Metrics/analytics/CSV exports beyond dashboard basics
+- SMS commands and reply parsing
+- AI features
+- Two-admin co-approval rule
+- Automated account recovery
+- Report/flag button (feedback board serves this role)
+- QR code verification
+- Donation tracking/receipts (funding raised-so-far is manual)
+- Popup/dialog fundraising
+- Pre-publication media moderation
+- Geocoding / computed delivery distance
+- Real-time delivery tracking
+- Mixed fulfillment
+- Scheduled downgrade concept
+- Per-product delivery fee override (done: per-product override is supported; but no per-item fee splitting — order fee = max)
+- Automated skill matching
+- Skill taxonomy, verification, ratings
+- Escrow or trade completion tracking
+- Public reviews (removed in v1.15)
+- In-app notifications (SMS-only)
+- "Recommended" sort (deferred until recommendations engine)
+- "Other" product grouping (deferred)
+- Public bid reliability metric (internal flags only)
+- Device/IP logging for collusion detection (v1.16+)
+- Discount promotions (v1.17+; requires discount engine)
+- Featured placement (v1.16)
+- Audit log retention policy (kept indefinitely in v1)
+
+## 19. Planned future releases
+
+### v1.16
+
+- **`BatchSchedule`** — recurring automatic batch creation (producers set a schedule once; system creates batches).
+- **Batch-wide notes** — producer announces to all members of a batch (e.g., "this week's butter is salted").
+- **Manual order adjustments** — producer proposes quantity change → member approves → order updates.
+- **Pickup slots** — within a batch's pickup window, members sign up for specific 30-min slots.
+- **Print-friendly pickup list** — printable view of orders for pickup day.
+- **Scheduled SMS time** — producer schedules when the "batch ready" SMS fires.
+- **Customer list / regulars** — producer sees first name, last order date, order count (no contact info).
+- **`BatchSubscription`** — precise "notify me when this batch opens" (complements `ProductSubscription`).
+- **Order history re-order** — re-order creates a new order if a batch is open, else a product subscription.
+- **Saved producer favorites** — members star producers; home page surfaces new batches first.
+- **"What's coming" view** — upcoming scheduled batches with open dates.
+- **Member-to-producer contact form** — structured contact form (email only; no SMS).
+- **Order status timeline UI** — richer UI over `OrderEvent`.
+- **ZIP badge on home** — prominent one-tap edit.
+- **Featured placement** — producer pays a fee (admin-marked offline) to feature a product on the home page, targeted by ZIP and/or keyword match. Auto-expires; admin can extend/cancel with reason. Metrics: impressions, clicks. `SystemConfig` gains `max_active_featured_placements`, `featured_placement_fee_cents`, `featured_placement_max_duration_days`. Admin actions: `create_featured_placement`, `extend_featured_placement`, `cancel_featured_placement`.
+- **Outbid SMS** — notify members when they're outbid.
+- **Device/IP logging** — for collusion detection.
+- **Reviews** — reinstated with the verified-purchase model (order-scoped, 48h edit window, product-level rating, derived store sentiment).
+- **Moderation queue** — flagged reviews.
+- **Recommendations engine** — introduces the "Recommended" sort option as a new addition alongside existing sorts.
+- **Multi-batch bulk edit** — edit shared fields across a batch group.
+- **Automated account recovery.**
+- **Vendor council** (v1.1 per §10.7).
+- **"Other" product grouping** — if community demand via Feedback.
+
+### v1.17+
+
+- **Discount promotions** — producer-defined discount rules (quantity thresholds "buy 5, save 10%", order-total thresholds "free delivery over $X", item pairing "buy 1 get 1 at 50%"). Requires a discount evaluation engine, order-level price snapshot, and explicit stacking rules. Until then, producers can approximate discounts by creating separate bundle product listings at reduced prices.
+- **Multi-winner bids** — multiple winners per lot, clearing at a uniform price.
+- **CSA shares** — seasonal share subscriptions.
+- **Producer-to-producer trades.**
+- **Member-to-member barter.**
+- **Community board** — members post "looking for" / "have extra" (moderated).
+- **Delivery tracking** — simple out-for-delivery status.
+- **Push notifications** — via PWA.
+- **Tax/record CSV export** — producer exports orders for bookkeeping.
+- **2FA for producers.**
+- **Substitution/swap flow** — for out-of-stock items.
+- **Bulk pricing tiers.**
+- **Household/group orders.**
+- **Preferred pickup person.**
+- **Notify on producer availability.**
+- **Purchase history summary.**
+
+---
+
+**Document status: v1.15 — APPROVED for build.**
+
+Sections 1–19 complete. This document is the source of truth for system behavior. Changes require approval and version increment.

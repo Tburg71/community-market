@@ -1,0 +1,2293 @@
+# Use Case Inventory — Community Food Cooperative v1.15
+
+**Version:** 1.0
+**Source spec:** Design Brief v1.15
+**Document structure:**
+- **Part 1 (this message):** Actor use cases — what members, producers, admins, and the system do.
+- **Part 2a (next message):** System constraint use cases — data integrity, state transitions, business logic, validation.
+- **Part 2b (following message):** System constraint use cases — authorization, concurrency, rate limit, time-based.
+
+Every use case ID is stable and should be referenced from task tickets, test cases, PR descriptions, and change logs.
+
+---
+
+## Part 1: Actor Use Cases
+
+## Traceability table
+
+| ID | Actor | Category | Title | Spec sections | Status |
+|---|---|---|---|---|---|
+| UC-B-01 | Member | Account | Sign up as member | §2, §7.17, §13 | Approved |
+| UC-B-02 | Member | Account | Log in | §13 | Approved |
+| UC-B-03 | Member | Browse | Browse products (with grouping filter and sort) | §7.1, §5.1 | Approved |
+| UC-B-04 | Member | Browse | View product detail (batch list, delivery, media) | §7.2, §5.6, §5.9–5.11 | Approved |
+| UC-B-05 | Member | Buy now | Buy product (pickup or delivery) | §7.3, §5.11, §11.2 | Approved |
+| UC-B-06 | Member | Bid | Place a bid on a bid lot | §7.4, §5.4, §11.5 | Approved |
+| UC-B-07 | Member | Bid | Rebid after being outbid (inline form) | §7.13 | Approved |
+| UC-B-08 | Member | Bid | Confirm bid win | §7.5, §5.4 | Approved |
+| UC-B-09 | Member | Trade | Place a product trade offer | §7.6, §11.4 | Approved |
+| UC-B-10 | Member | Queue | Join the queue | §7.9, §5.5 | Approved |
+| UC-B-11 | Member | Queue | Cancel a queue entry | §7.10 | Approved |
+| UC-B-12 | Member | Orders | View my activity | §7.11 | Approved |
+| UC-B-13 | Member | Orders | View order detail (address, QR, handle, settled amount context) | §7.12, §5.9, §11.8 | Approved |
+| UC-B-14 | Member | Orders | Cancel an order | §7.12 | Approved |
+| UC-B-15 | Member | Orders | Confirm receipt of order | §7.12, §5.16 | Approved |
+| UC-B-16 | Member | Orders | Copy pickup address | §7.12 | Approved |
+| UC-B-17 | Member | Orders | Copy payment handle | §7.12, §5.9 | Approved |
+| UC-B-18 | Member | Preferences | Manage SMS preferences | §7.14 | Approved |
+| UC-B-19 | Member | Alerts | Add a keyword alert | §7.15, §5.6 | Approved |
+| UC-B-20 | Member | Alerts | Pause or delete a keyword alert | §7.15 | Approved |
+| UC-B-21 | Member | Alerts | View keyword match history | §7.15 | Approved |
+| UC-B-22 | Member | Subscriptions | Subscribe to a product ("Notify me") | §7.2, §5.6 | Approved |
+| UC-B-23 | Member | Subscriptions | Unsubscribe from a product | §7.2 | Approved |
+| UC-B-24 | Member | Producer | Request producer role | §6.1, §9.1 | Approved |
+| UC-B-25 | Member | Payment | Upload a payment QR code (with handle) | §7.16, §5.9 | Approved |
+| UC-B-26 | Member | Payment | Remove a payment QR code | §7.16 | Approved |
+| UC-B-27 | Any visitor | Support | Support the community (donation) | §7.11 (previous), §11.6 | Approved |
+| UC-B-28 | Member | Skills | Browse skills wanted | §7.7, §5.13 | Approved |
+| UC-B-29 | Member | Skills | Offer trade (one or more skills) | §7.8, §5.13 | Approved |
+| UC-B-30 | Member | Feedback | Submit a feedback suggestion | §7.19, §5.14 | Approved |
+| UC-B-31 | Member | Feedback | Upvote or remove vote | §7.18, §5.14 | Approved |
+| UC-B-32 | Member | Feedback | Edit or delete own feedback | §7.18, §5.14 | Approved |
+| UC-B-33 | Member | Feedback | Browse feedback | §7.18 | Approved |
+| UC-B-34 | Member | Profile | Manage my ZIP code | §7.17, §5.11 | Approved |
+| UC-B-35 | Member | Appeal | Appeal a denied producer application | §7.20 | Approved |
+| UC-B-36 | Any visitor | Transparency | View community transparency panel | §7.21, §9.15 | Approved |
+| UC-P-01 | Producer | Setup | Complete getting-started wizard | §6.2 | Approved |
+| UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
+| UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
+| UC-P-04 | Producer | Media | Manage product photos and video | §5.8 | Approved |
+| UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3 | Approved |
+| UC-P-06 | Producer | Batches | Create multiple batches (week or two) | §6.5, §5.3 | Approved |
+| UC-P-07 | Producer | Batches | Duplicate a batch | §6.5 | Approved |
+| UC-P-08 | Producer | Batches | Pause, close early, cancel a batch | §6.5, §5.3 | Approved |
+| UC-P-09 | Producer | Batches | Mark a batch ready | §6.5 | Approved |
+| UC-P-10 | Producer | Batches | Manage batch group | §6.5 | Approved |
+| UC-P-11 | Producer | Pickup | Manage pickup locations | §6.6, §5.10 | Approved |
+| UC-P-12 | Producer | Delivery | Manage delivery defaults | §6.7, §5.11 | Approved |
+| UC-P-13 | Producer | Skills | Manage skills wanted | §6.8, §5.13 | Approved |
+| UC-P-14 | Producer | Bids | Create a bid lot on a batch | §6.9, §5.4 | Approved |
+| UC-P-15 | Producer | Bids | Cancel a bid | §6.9, §5.4 | Approved |
+| UC-P-16 | Producer | Bids | View bid status and bids | §6.9 | Approved |
+| UC-P-17 | Producer | Orders | View orders (grouped by batch date) | §6.10 | Approved |
+| UC-P-18 | Producer | Orders | View order detail (producer view) | §6.10, §11.8 | Approved |
+| UC-P-19 | Producer | Orders | Mark order picked up (with settled amount) | §6.5, §11.8 | Approved |
+| UC-P-20 | Producer | Orders | Edit settled amount after pickup | §11.8 | Approved |
+| UC-P-21 | Producer | Orders | Cancel an order | §6.10 | Approved |
+| UC-P-22 | Producer | Dashboard | View producer dashboard | §6.11 | Approved |
+| UC-P-23 | Producer | Plan | View my plan | §6.12, §12.2 | Approved |
+| UC-A-01 | Admin | Auth | Admin sign in | §10, §13 | Approved |
+| UC-A-02 | Admin | Triage | Review Triage (open items + signals) | §9.16 | Approved |
+| UC-A-03 | Admin | Producers | Approve or deny a producer application | §9.1, §6.1 | Approved |
+| UC-A-04 | Admin | Members | Remove a member or producer | §9.2 | Approved |
+| UC-A-05 | Admin | Admins | Promote or demote an admin | §9.3, §10.6 | Approved |
+| UC-A-06 | Founder | Admins | Transfer founder role | §9.3.1, §10.4 | Approved |
+| UC-A-07 | Admin | Visibility | View all orders, batches, bids, queues, keyword alerts | §9.4 | Approved |
+| UC-A-08 | Admin | Log | View the admin log | §9.5 | Approved |
+| UC-A-09 | Admin | Batches | Cancel a batch (admin override) | §9.6, §5.3 | Approved |
+| UC-A-10 | Admin | Media | Remove product media | §9.7, §5.8 | Approved |
+| UC-A-11 | Admin | Payment | Remove a payment QR code | §9.8, §5.9 | Approved |
+| UC-A-12 | Admin | Plans | Manage producer plan | §9.9, §5.12 | Approved |
+| UC-A-13 | Founder | Config | Edit SystemConfig | §9.10, §17 | Approved |
+| UC-A-14 | Admin | Skills | View all skills wanted | §9.11, §5.13 | Approved |
+| UC-A-15 | Admin | Feedback | Manage feedback | §9.12, §5.14 | Approved |
+| UC-A-16 | Admin | Disputes | Manage a dispute | §9.13 | Approved |
+| UC-A-17 | Admin | Moderation | Moderation queue (deferred to v1.16) | §9.14, §18 | Deferred |
+| UC-A-18 | Admin | Transparency | View transparency metrics | §9.15 | Approved |
+| UC-A-19 | Admin | Triage | Review bid collusion and queue cancel flags | §9.16, §5.16 | Approved |
+| UC-S-01 | System | Batch | Open scheduled batches (batch open job) | §14, §5.3 | Approved |
+| UC-S-02 | System | Batch | Close open batches (batch close job) | §14, §5.3 | Approved |
+| UC-S-03 | System | Bid | Close bids at end time | §14, §5.4 | Approved |
+| UC-S-04 | System | Bid | Expire unconfirmed bid wins | §14, §5.4 | Approved |
+| UC-S-05 | System | Queue | Promote queue entries on batch open | §14, §5.5 | Approved |
+| UC-S-06 | System | Queue | Expire specific-date queue entries (30 days) | §14, §5.5 | Approved |
+| UC-S-07 | System | Orders | Auto-confirm picked-up orders (7 days) | §14, §5.16 | Approved |
+| UC-S-08 | System | Alerts | Match and send keyword alerts (product, batch, skills) | §14, §5.6 | Approved |
+| UC-S-09 | System | Alerts | Match and send product subscription notifications | §14, §5.6 | Approved |
+| UC-S-10 | System | Reminders | Send pickup reminders | §14, §8.2 | Approved |
+| UC-S-11 | System | SMS | Send SMS notifications | §8 | Approved |
+| UC-S-12 | System | Media | Process image upload | §5.8, §14 | Approved |
+| UC-S-13 | System | Media | Process video upload (Mux) | §5.8, §14 | Approved |
+| UC-S-14 | System | Media | Clean up orphaned uploads | §5.8, §14 | Approved |
+| UC-S-15 | System | Plans | Check producer plan expiry | §5.12, §14 | Approved |
+| UC-S-16 | System | Signals | Compute bid collusion and queue cancel flags | §14, §5.16 | Approved |
+| UC-S-17 | System | Rate limits | Reset keyword alert daily counters | §14, §8.4 | Approved |
+
+---
+
+## Format for detailed entries
+
+- **Actor** — primary actor
+- **Preconditions** — what must be true
+- **Main flow** — numbered happy path
+- **Alternates** — numbered deviations
+- **Postconditions** — what's true after success
+- **Traces to** — spec sections
+
+---
+
+## Member use cases
+
+### UC-B-01 — Sign up as member
+- **Actor:** Member
+- **Preconditions:** None (or invite code, if `SystemConfig.invite_code_required = true`)
+- **Main flow:**
+  1. Opens signup page.
+  2. Enters email, password, display name, phone.
+  3. Optionally enters a 5-digit US ZIP.
+  4. Verifies via email link or SMS code.
+  5. Account created with `member` role.
+  6. Logged in; redirected to Home.
+- **Alternates:**
+  - A1: Email already registered → prompt to sign in.
+  - A2: Phone already registered → block; require support.
+  - A3: Verification not completed in 24h → can re-request.
+  - A4: Invite code required and not provided → blocked.
+  - A5: ZIP invalid format (not 5 digits) → validation error; field optional.
+  - A6: OTP rate limit exceeded → wait; error message with retry time.
+- **Postconditions:** Person exists with `member` role; `postal_code` set or null.
+- **Traces to:** §2, §7.17, §13, §5.16
+
+### UC-B-02 — Log in
+- **Actor:** Member
+- **Preconditions:** Account exists.
+- **Main flow:**
+  1. Opens login page.
+  2. Enters email and password.
+  3. Authenticated; session created; redirected to Home.
+- **Alternates:**
+  - A1: Wrong credentials → error message.
+  - A2: Removed account → block with reason.
+- **Postconditions:** Session active.
+- **Traces to:** §13
+
+### UC-B-03 — Browse products (with grouping filter and sort)
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Home.
+  2. Grouping filter shows `[All] [Food] [Livestock]`. Default: Food (first visit) or last selection (remembered).
+  3. Sort dropdown shows: Soonest pickup (default), Newest, Price low-high, Price high-low, Most ordered.
+  4. Sees products grouped by producer, each card showing image, name, size, price, availability, delivery label.
+  5. Search (debounced) filters within selected grouping.
+  6. Taps a product → product detail.
+- **Alternates:**
+  - A1: No products at all → empty state.
+  - A2: No results in filter → empty state with "Clear filters."
+  - A3: Grouping = All → results show grouping label per card.
+- **Postconditions:** None.
+- **Traces to:** §7.1
+
+### UC-B-04 — View product detail
+- **Actor:** Member
+- **Preconditions:** Product active.
+- **Main flow:**
+  1. Opens product detail.
+  2. Sees image carousel (plan-capped), video (poster + play).
+  3. Name, description, producer name (link).
+  4. Size, price, trade-accepted label.
+  5. Pickup section: city + ZIP only.
+  6. Delivery section based on member ZIP and product delivery eligibility.
+  7. Available dates: up to 5 batch rows shown (sorted by pickup date), "Show all N dates" expands, "Show fewer" collapses.
+  8. Sold-out rows show Queue button. No batches open shows "Notify me."
+  9. About producer section with top 3 skills + "See all."
+  10. Sticky CTA reflects selected batch.
+- **Alternates:**
+  - A1: No ZIP set → "Set your ZIP in settings."
+  - A2: All batches sold out → section shows "All open batches are sold out."
+  - A3: Bid has active bids → buy-now and trade disabled.
+- **Postconditions:** None.
+- **Traces to:** §7.2, §5.11
+
+### UC-B-05 — Buy product (pickup or delivery)
+- **Actor:** Member
+- **Preconditions:** Batch is open with availability; buy-now enabled; no active bids on batch.
+- **Main flow:**
+  1. Selects quantity, taps "Buy now."
+  2. Checkout: quantity, fulfillment (Pickup / Delivery), payment preference, optional note.
+  3. Delivery fee shown next to Delivery radio ("Delivery — $5.00" or "Delivery — Free"); total updates live.
+  4. Confirms → order created, stock reserved, producer notified.
+  5. Order detail shows QR codes + handles.
+- **Alternates:**
+  - A1: Batch sold out between view and submit → error; retry.
+  - A2: Delivery ZIP not eligible → only pickup offered.
+  - A3: Payment = trade, note empty → validation error.
+- **Postconditions:** Order created with `sale_channel = buy_now`, `batch_id` set.
+- **Traces to:** §7.3, §11.2
+
+### UC-B-06 — Place a bid on a bid lot
+- **Actor:** Member
+- **Preconditions:** Bid lot open (`ends_ts > now`); member not already the highest bidder.
+- **Main flow:**
+  1. Taps "Place bid."
+  2. Enters amount (≥ current high + $1.00, or ≥ reserve if first bid).
+  3. Validates; if valid and before `ends_ts`, bid placed.
+  4. Producer notified if new high bid.
+- **Alternates:**
+  - A1: Amount below minimum → rejected with error showing current high.
+  - A2: Bid lot closed between view and submit → error.
+  - A3: Reserve set, amount below → warning; member can adjust or submit.
+- **Postconditions:** Bid `active`.
+- **Traces to:** §7.4, §5.4
+
+### UC-B-07 — Rebid after being outbid (inline form)
+- **Actor:** Member
+- **Preconditions:** Bid lot open; member's bid is not currently winning; member has previously bid.
+- **Main flow:**
+  1. Opens bid detail; sees "Outbid" status.
+  2. Inline form shows current high + "Minimum bid: $X.XX."
+  3. Enters new amount; taps "Place bid."
+  4. Screen refreshes in place; status becomes "Winning" (if highest) or remains "Outbid" (if race).
+  5. Toast "Bid placed."
+- **Alternates:**
+  - A1: Race — someone placed higher between load and submit → error "Someone placed a higher bid. Current high is $X.XX. Try again."; form stays visible.
+  - A2: Bid lot closed between load and submit → error; form hides; status updates.
+- **Postconditions:** New bid `active` (previous bid superseded).
+- **Traces to:** §7.13
+
+### UC-B-08 — Confirm bid win
+- **Actor:** Member
+- **Preconditions:** Bid lot closed with member as provisional winner; within `confirm_window_hours`.
+- **Main flow:**
+  1. Receives SMS with link.
+  2. Opens bid detail; chooses Pickup or Delivery.
+  3. Confirms → order created with `sale_channel = auction`, `batch_id` set.
+  4. Producer notified.
+  5. Order detail shows QR codes + handles.
+- **Alternates:**
+  - A1: No confirmation within window → win lapses; next bidder notified.
+  - A2: Already confirmed → link shows "already confirmed."
+  - A3: Delivery ZIP not eligible → only pickup offered.
+- **Postconditions:** Order created; stock committed.
+- **Traces to:** §7.5, §5.4
+
+### UC-B-09 — Place a product trade offer
+- **Actor:** Member
+- **Preconditions:** Product has trade channel enabled; no active bids on batch.
+- **Main flow:**
+  1. Taps "Trade."
+  2. Chooses fulfillment (pickup or delivery).
+  3. Enters optional note describing trade.
+  4. Order created with `sale_channel = trade`.
+  5. Producer notified.
+- **Alternates:**
+  - A1: Bid has active bids → trade disabled.
+  - A2: Delivery ZIP not eligible → pickup only.
+- **Postconditions:** Order created.
+- **Traces to:** §7.6, §11.4
+
+### UC-B-10 — Join the queue
+- **Actor:** Member
+- **Preconditions:** Batch is sold out or no batch is open.
+- **Main flow:**
+  1. Taps "Join queue."
+  2. Optionally specifies target date (specific date) or "next available."
+  3. Selects quantity, payment preference, optional note.
+  4. Queue entry created; position assigned FIFO per product.
+  5. SMS confirming position.
+- **Alternates:**
+  - A1: Already in queue for this product → error; show current entry.
+  - A2: Batch is open with availability → queue not offered (order directly).
+- **Postconditions:** QueueEntry `waiting`.
+- **Traces to:** §7.9, §5.5
+
+### UC-B-11 — Cancel a queue entry
+- **Actor:** Member
+- **Preconditions:** Queue entry `waiting` or `notified`.
+- **Main flow:**
+  1. Opens My activity → Queue.
+  2. Taps "Leave queue."
+  3. Confirms; entry status `cancelled`.
+- **Alternates:**
+  - A1: Entry already fulfilled → cancel disabled.
+- **Postconditions:** Entry `cancelled`.
+- **Traces to:** §7.10
+
+### UC-B-12 — View my activity
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens My activity.
+  2. Tabs: Orders / Bids / Queue.
+  3. Each tab shows active items and past items.
+  4. Tap any item → detail screen.
+- **Alternates:**
+  - A1: Empty tab → empty state.
+- **Postconditions:** None.
+- **Traces to:** §7.11
+
+### UC-B-13 — View order detail
+- **Actor:** Member
+- **Preconditions:** Order exists and belongs to member.
+- **Main flow:**
+  1. Opens order detail.
+  2. Sees status badge, items with images.
+  3. Pickup: full pickup address + copy button + producer phone (tappable). Delivery: "Arrange directly with producer."
+  4. Payment preference and confirmed total.
+  5. Payment QR codes + handles with copy buttons; disclaimer.
+  6. Note from buyer.
+  7. Timeline of events.
+  8. Actions available based on status.
+- **Alternates:**
+  - A1: Order cancelled → no QR/payment sections; cancellation reason shown.
+  - A2: Order picked up → "Picked up" badge; no actions.
+- **Postconditions:** None.
+- **Traces to:** §7.12, §11.8
+
+### UC-B-14 — Cancel an order
+- **Actor:** Member
+- **Preconditions:** Order status `ordered`; batch not yet closed.
+- **Main flow:**
+  1. Taps "Cancel order."
+  2. Confirms in dialog.
+  3. Order → `cancelled`; stock released; producer notified.
+- **Alternates:**
+  - A1: Batch already closed → cancel disabled.
+  - A2: Order already ready/picked up → cancel disabled.
+- **Postconditions:** Order `cancelled`.
+- **Traces to:** §7.12
+
+### UC-B-15 — Confirm receipt of order
+- **Actor:** Member
+- **Preconditions:** Order status `ready`; `picked_up_source` null.
+- **Main flow:**
+  1. Opens order detail.
+  2. Taps "Confirm receipt."
+  3. Order → `picked_up`; `picked_up_source = buyer`.
+- **Alternates:**
+  - A1: Producer already marked picked up → button hidden.
+  - A2: Auto-confirmed after 7 days → button hidden.
+- **Postconditions:** Order picked up.
+- **Traces to:** §7.12, §5.16
+
+### UC-B-16 — Copy pickup address
+- **Actor:** Member
+- **Preconditions:** Order is pickup; full address visible.
+- **Main flow:**
+  1. Taps copy icon next to address.
+  2. Address copied to clipboard (formatted "123 Main St, Springfield, IL 62704").
+  3. Toast "Address copied."
+- **Alternates:**
+  - A1: Clipboard access denied → toast "Couldn't copy. Select the address manually."
+- **Postconditions:** None.
+- **Traces to:** §7.12
+
+### UC-B-17 — Copy payment handle
+- **Actor:** Member
+- **Preconditions:** Order has QR codes with handles.
+- **Main flow:**
+  1. Taps copy icon next to handle.
+  2. Handle copied to clipboard.
+  3. Toast "Handle copied."
+- **Alternates:** Same as UC-B-16.
+- **Postconditions:** None.
+- **Traces to:** §7.12, §5.9
+
+### UC-B-18 — Manage SMS preferences
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Settings → SMS.
+  2. Toggles: order updates (locked on), bid updates (locked on), pickup reminders, keyword alerts, product subscriptions, marketing.
+  3. Saves.
+- **Alternates:**
+  - A1: Attempt to disable locked toggle → disabled.
+- **Postconditions:** Preferences saved.
+- **Traces to:** §7.14
+
+### UC-B-19 — Add a keyword alert
+- **Actor:** Member
+- **Preconditions:** Logged in; under 20 keywords.
+- **Main flow:**
+  1. Opens Settings → Keyword alerts.
+  2. Adds keyword.
+  3. Alert active.
+- **Alternates:**
+  - A1: Duplicate keyword → error or update.
+  - A2: Empty keyword → blocked.
+  - A3: Limit reached → blocked.
+- **Postconditions:** KeywordAlert `active`.
+- **Traces to:** §7.15, §5.6
+
+### UC-B-20 — Pause or delete a keyword alert
+- **Actor:** Member
+- **Preconditions:** Alert exists.
+- **Main flow:**
+  1. Opens Settings → Keyword alerts.
+  2. Toggles pause or taps delete.
+- **Alternates:** None.
+- **Postconditions:** Alert paused or deleted.
+- **Traces to:** §7.15
+
+### UC-B-21 — View keyword match history
+- **Actor:** Member
+- **Preconditions:** Alert has fired at least once.
+- **Main flow:**
+  1. Opens keyword detail.
+  2. Sees match count (last 30 days) and recent matches.
+- **Alternates:**
+  - A1: No matches → empty state.
+- **Postconditions:** None.
+- **Traces to:** §7.15
+
+### UC-B-22 — Subscribe to a product
+- **Actor:** Member
+- **Preconditions:** Product has no open batches, or member taps "Notify me instead" from product detail.
+- **Main flow:**
+  1. Taps "Notify me when available."
+  2. ProductSubscription created (status `active`).
+  3. Fires on every new batch of that product.
+- **Alternates:**
+  - A1: Already subscribed → "You're subscribed" state.
+- **Postconditions:** ProductSubscription active.
+- **Traces to:** §7.2, §5.6
+
+### UC-B-23 — Unsubscribe from a product
+- **Actor:** Member
+- **Preconditions:** Active subscription exists.
+- **Main flow:**
+  1. Opens product detail or Settings → Subscriptions.
+  2. Taps "Unsubscribe."
+  3. Subscription `paused` or removed.
+- **Alternates:** None.
+- **Postconditions:** Subscription removed/paused.
+- **Traces to:** §7.2
+
+### UC-B-24 — Request producer role
+- **Actor:** Member
+- **Preconditions:** Logged in; not already a producer.
+- **Main flow:**
+  1. Opens Settings → "Become a producer."
+  2. Submits request (with optional note about what they produce).
+  3. Admin reviews in Triage.
+  4. On approval: `producer` role granted; wizard on next login.
+  5. On denial: email with reason and appeal path.
+- **Alternates:**
+  - A1: Already producer → button hidden.
+- **Postconditions:** Pending request created.
+- **Traces to:** §6.1, §9.1
+
+### UC-B-25 — Upload a payment QR code
+- **Actor:** Member or producer
+- **Preconditions:** Logged in; under 10 QR codes.
+- **Main flow:**
+  1. Opens Settings → Payment QR codes.
+  2. Sees helper text about how to get a QR code.
+  3. Taps "Add QR code"; selects platform.
+  4. Uploads image (client-resized, WebP q80, EXIF stripped).
+  5. Optionally enters label and handle (≤100 chars).
+  6. Preview shown; saves.
+  7. MediaUpload processes; PaymentQR active.
+- **Alternates:**
+  - A1: File too large → rejected.
+  - A2: Wrong type → rejected.
+  - A3: 10 QR limit reached → blocked.
+  - A4: Processing failure → `failed`; retry.
+- **Postconditions:** PaymentQR active.
+- **Traces to:** §7.16, §5.9
+
+### UC-B-26 — Remove a payment QR code
+- **Actor:** Member or producer
+- **Preconditions:** QR exists.
+- **Main flow:**
+  1. Opens Settings → Payment QR codes.
+  2. Taps delete on a QR.
+  3. Confirms; QR soft-deleted.
+- **Alternates:** None.
+- **Postconditions:** QR removed.
+- **Traces to:** §7.16
+
+### UC-B-27 — Support the community
+- **Actor:** Any visitor (logged in or not)
+- **Preconditions:** `support_modal_enabled = true`.
+- **Main flow:**
+  1. Sees "Support the community" banner on Home.
+  2. Taps it; modal opens with founder explanation, funding goal + progress (if enabled), founder QR codes + handles.
+  3. Visitor scans or copies handle to pay offline.
+  4. Disclaimer shown.
+- **Alternates:**
+  - A1: Modal disabled → banner hidden.
+  - A2: Funding disabled → no goal shown.
+  - A3: No founder QRs → "contact founder" message.
+- **Postconditions:** None tracked.
+- **Traces to:** §11.6
+
+### UC-B-28 — Browse skills wanted
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens "Skills wanted" from bottom nav.
+  2. Sees all active entries across producers, grouped by producer.
+  3. Filters by keyword (client-side).
+  4. Selects one or more from same producer.
+- **Alternates:**
+  - A1: No entries → empty state.
+  - A2: Selected entries from multiple producers → error.
+  - A3: Logged out → redirect to login.
+- **Postconditions:** None.
+- **Traces to:** §7.7, §5.13
+
+### UC-B-29 — Offer trade (one or more skills)
+- **Actor:** Member
+- **Preconditions:** At least one active skills-wanted entry; logged in.
+- **Main flow:**
+  1. Opens offer flow from one or more selected skills.
+  2. Note required describing offer.
+  3. Optionally chooses fulfillment.
+  4. Optionally selects which product the trade is for.
+  5. Order created with `sale_channel = trade`, `OrderSkillWanted` rows.
+  6. Producer notified by SMS listing all skills.
+- **Alternates:**
+  - A1: Skills from multiple producers → error.
+  - A2: Note empty → validation error.
+- **Postconditions:** Trade order created.
+- **Traces to:** §7.8, §5.13
+
+### UC-B-30 — Submit a feedback suggestion
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Feedback board.
+  2. Taps "+ New."
+  3. Sees note: "This is for platform improvements, not producer requests."
+  4. Enters title (required, ≤140 chars), description (optional).
+  5. Submits → Feedback `open`.
+- **Alternates:**
+  - A1: Title empty → blocked.
+- **Postconditions:** Feedback `open`.
+- **Traces to:** §7.19, §5.14
+
+### UC-B-31 — Upvote or remove vote
+- **Actor:** Member
+- **Preconditions:** Feedback item exists; status not `declined`.
+- **Main flow:**
+  1. Opens Feedback list.
+  2. Taps upvote button.
+  3. Vote recorded; score increments.
+  4. Taps again → vote removed; score decrements.
+- **Alternates:**
+  - A1: Rate limit (20/day) exceeded → toast "You've reached your daily limit of 20 votes."
+  - A2: Item `declined` → voting disabled.
+- **Postconditions:** Vote recorded or removed.
+- **Traces to:** §7.18, §5.14
+
+### UC-B-32 — Edit or delete own feedback
+- **Actor:** Member
+- **Preconditions:** Own feedback; within 24h; status `open`.
+- **Main flow:**
+  1. Opens Feedback list; finds own item.
+  2. Edits or deletes.
+- **Alternates:**
+  - A1: >24h since submission → edit/delete disabled.
+  - A2: Status not `open` → edit/delete disabled.
+- **Postconditions:** Feedback edited or deleted.
+- **Traces to:** §7.18
+
+### UC-B-33 — Browse feedback
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Feedback.
+  2. Sees items sorted by score descending, then created_ts.
+  3. Filters by status.
+  4. Taps item → expands with description and admin note.
+- **Alternates:**
+  - A1: Empty → empty state.
+- **Postconditions:** None.
+- **Traces to:** §7.18
+
+### UC-B-34 — Manage my ZIP code
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Settings → Profile.
+  2. Sees current ZIP (or blank).
+  3. Enters or updates 5-digit US ZIP.
+  4. Saves; changes affect delivery eligibility immediately.
+- **Alternates:**
+  - A1: Invalid format → validation error.
+  - A2: Clear → delivery unavailable until set again.
+- **Postconditions:** `postal_code` updated.
+- **Traces to:** §7.17, §5.11
+
+### UC-B-35 — Appeal a denied producer application
+- **Actor:** Member (denied applicant)
+- **Preconditions:** Application denied; denial email received.
+- **Main flow:**
+  1. Opens denial email; reads reason and appeal instructions.
+  2. Contacts founder via email reply or via the Feedback board (with a note that it's an appeal).
+  3. Founder reviews offline.
+- **Alternates:**
+  - A1: No response from founder → nothing automated; applicant may re-apply later.
+- **Postconditions:** None (offline).
+- **Traces to:** §7.20
+
+### UC-B-36 — View community transparency panel
+- **Actor:** Any visitor
+- **Preconditions:** None.
+- **Main flow:**
+  1. Opens transparency panel from footer or Home link.
+  2. Sees last 90 days: application count, approval rate, median time-to-decision, approved/denied/pending counts.
+  3. No individual applicant info shown.
+- **Alternates:** None.
+- **Postconditions:** None.
+- **Traces to:** §7.21, §9.15
+
+---
+
+## Producer use cases
+
+### UC-P-01 — Complete getting-started wizard
+- **Actor:** Producer
+- **Preconditions:** Producer role granted; wizard not completed.
+- **Main flow:**
+  1. Wizard appears on first login.
+  2. Step 1: Creates pickup location (address, hours).
+  3. Step 2: Creates first product (Layer 1 fields).
+  4. Step 3: Creates first batch.
+  5. Navigate to dashboard with welcome toast.
+- **Alternates:**
+  - A1: Skip at any step → wizard saves state; reappears on next login.
+  - A2: All steps complete → wizard doesn't reappear.
+- **Postconditions:** Producer has pickup location, product, and open batch.
+- **Traces to:** §6.2
+
+### UC-P-02 — Create a product
+- **Actor:** Producer
+- **Preconditions:** Producer role; at least one active pickup location.
+- **Main flow:**
+  1. Opens "New product."
+  2. Fills Layer 1: grouping, name, description, size, price or trade, one photo.
+  3. Optionally expands Layer 2: extra photos, video, delivery overrides, default batch quantity.
+  4. Saves → product `active`; keyword alerts fire if batch created.
+- **Alternates:**
+  - A1: No pickup location → prompt to create first.
+  - A2: No channel (no price and no trade) → blocked.
+  - A3: Media exceeds tier caps → blocked.
+  - A4: Video exceeds tier duration → rejected after ingest.
+- **Postconditions:** Product active.
+- **Traces to:** §6.3, §5.8, §5.11
+
+### UC-P-03 — Edit or pause a product
+- **Actor:** Producer
+- **Preconditions:** Product belongs to producer.
+- **Main flow:**
+  1. Opens product edit.
+  2. Edits fields.
+  3. Saves.
+- **Alternates:**
+  - A1: Price lock active (open bid) → price field disabled.
+  - A2: Pause with open batches → batches paused.
+- **Postconditions:** Product updated or paused.
+- **Traces to:** §6.4
+
+### UC-P-04 — Manage product photos and video
+- **Actor:** Producer
+- **Preconditions:** Product belongs to producer.
+- **Main flow:**
+  1. Opens product edit → media section.
+  2. Adds, reorders, or removes images and video within tier caps.
+- **Alternates:**
+  - A1: Exceeds image cap → blocked.
+  - A2: Exceeds video cap → blocked.
+  - A3: Video over duration → rejected.
+  - A4: Processing failure → retry.
+- **Postconditions:** Media updated.
+- **Traces to:** §5.8
+
+### UC-P-05 — Create a single batch
+- **Actor:** Producer
+- **Preconditions:** Product active.
+- **Main flow:**
+  1. Opens "New batch."
+  2. Selects product, mode (Batch / Made to order), quantity, pickup location, pickup date, close-time pattern.
+  3. Derived close shown; pickup window inherited from location.
+  4. Save → batch created; if `open_ts ≤ now`, batch is `open`; keyword alerts fire.
+- **Alternates:**
+  - A1: Mode change attempted after open → blocked (immutable).
+  - A2: Derived close in past → validation error.
+  - A3: Pickup date in past → validation error.
+  - A4: `ready_ts ≥ pickup_window_start` → validation error.
+- **Postconditions:** Batch created.
+- **Traces to:** §6.5, §5.3
+
+### UC-P-06 — Create multiple batches
+- **Actor:** Producer
+- **Preconditions:** Product active.
+- **Main flow:**
+  1. Opens "Create batches for the week."
+  2. Enters date range, frequency (Daily / Weekdays / Specific days), mode, quantity, pickup location, close-time pattern.
+  3. Live preview shows each batch validated individually.
+  4. Valid batches created; grouped under one `creation_event_id`.
+  5. Navigate to batch group management.
+- **Alternates:**
+  - A1: Some batches invalid (derived close in past) → warnings shown; only valid created.
+  - A2: Pickup hours don't match batch dates → warning shown.
+  - A3: No valid batches → blocked.
+- **Postconditions:** N batches created.
+- **Traces to:** §6.5, §5.3
+
+### UC-P-07 — Duplicate a batch
+- **Actor:** Producer
+- **Preconditions:** Source batch exists.
+- **Main flow:**
+  1. Opens batch detail → "Duplicate."
+  2. Prompted for new pickup date (default: same day next week).
+  3. Save → new batch created with same settings but new date.
+- **Alternates:**
+  - A1: Derived close in past → validation error.
+- **Postconditions:** New batch created.
+- **Traces to:** §6.5
+
+### UC-P-08 — Pause, close early, cancel a batch
+- **Actor:** Producer
+- **Preconditions:** Batch exists.
+- **Main flow:**
+  - **Pause:** new orders blocked; existing orders unaffected; if bid open, bid cancelled.
+  - **Close early:** new orders blocked; existing orders unaffected.
+  - **Cancel:** orders cancelled, queue entries cancelled, bids cancelled, stock released, all affected members notified.
+- **Alternates:**
+  - A1: Batch already closed/ready/picked up → some actions unavailable.
+- **Postconditions:** Batch status updated.
+- **Traces to:** §6.5, §5.3
+
+### UC-P-09 — Mark a batch ready
+- **Actor:** Producer
+- **Preconditions:** Batch status `open` or `closed`.
+- **Main flow:**
+  1. Opens batch → "Mark ready."
+  2. Confirms; `ready_actual_ts` set; batch status `ready`.
+  3. Members with orders notified by SMS.
+- **Alternates:**
+  - A1: Already ready → no-op.
+- **Postconditions:** Batch ready; members notified.
+- **Traces to:** §6.5
+
+### UC-P-10 — Manage batch group
+- **Actor:** Producer
+- **Preconditions:** Batch group exists (from multi-batch creation).
+- **Main flow:**
+  1. Opens batch group management.
+  2. Sees all batches in group with status and order counts.
+  3. Can tap individual batches to manage.
+  4. Can cancel all batches in group with strong confirmation.
+- **Alternates:**
+  - A1: Some batches already past → those not affected by "cancel all."
+- **Postconditions:** Group updated.
+- **Traces to:** §6.5
+
+### UC-P-11 — Manage pickup locations
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Settings → Pickup locations.
+  2. Adds/edits: label, address, hours (weekly recurring), notes.
+  3. Soft-delete if no active batches reference it.
+- **Alternates:**
+  - A1: Delete blocked if active batches reference location → error with list.
+- **Postconditions:** Location list updated.
+- **Traces to:** §6.6, §5.10
+
+### UC-P-12 — Manage delivery defaults
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Settings → Delivery.
+  2. Sets default availability, default ZIPs (tag input), default fee.
+  3. Saves.
+- **Alternates:** None.
+- **Postconditions:** Defaults updated; products without overrides inherit.
+- **Traces to:** §6.7, §5.11
+
+### UC-P-13 — Manage skills wanted
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Settings → Skills wanted.
+  2. Adds (skill, description), edits, removes.
+  3. Adding triggers keyword alerts.
+- **Alternates:**
+  - A1: Skill empty → blocked.
+  - A2: Description > 300 chars → blocked.
+- **Postconditions:** Skills list updated; keyword alerts fired.
+- **Traces to:** §6.8, §5.13
+
+### UC-P-14 — Create a bid lot on a batch
+- **Actor:** Producer
+- **Preconditions:** Batch is `batch` mode; has available quantity; no existing open bid on the batch.
+- **Main flow:**
+  1. Opens batch → "Create bid."
+  2. Enters quantity (≤ available), reserve (optional), end time (must satisfy constraint), confirm window (default 24h, min 1h).
+  3. Creates bid; stock reserved; members can bid.
+- **Alternates:**
+  - A1: Batch is `made_to_order` → bid not available.
+  - A2: `ends_ts + confirm_window > close_ts` → validation error.
+  - A3: Quantity > available → validation error.
+  - A4: Existing open bid → blocked (one bid per batch).
+- **Postconditions:** Auction open; stock reserved.
+- **Traces to:** §6.9, §5.4
+
+### UC-P-15 — Cancel a bid
+- **Actor:** Producer
+- **Preconditions:** Bid open; before `ends_ts`.
+- **Main flow:**
+  1. Opens bid management → "Cancel bid."
+  2. Enters reason.
+  3. Bid cancelled; bidders notified; stock released.
+- **Alternates:**
+  - A1: Bid already closed → cancel unavailable.
+- **Postconditions:** Auction `cancelled`.
+- **Traces to:** §6.9, §5.4
+
+### UC-P-16 — View bid status and bids
+- **Actor:** Producer
+- **Preconditions:** Bid exists.
+- **Main flow:**
+  1. Opens bid management.
+  2. Sees bids (pseudonymous), high bid, reserve status, time remaining, outcome.
+- **Alternates:**
+  - A1: No bids yet → empty list.
+- **Postconditions:** None.
+- **Traces to:** §6.9
+
+### UC-P-17 — View orders (grouped by batch date)
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Orders.
+  2. Sees orders grouped by batch pickup date (Today / Next / Later / Past).
+  3. Filters by status.
+- **Alternates:**
+  - A1: No orders → empty state.
+- **Postconditions:** None.
+- **Traces to:** §6.10
+
+### UC-P-18 — View order detail (producer view)
+- **Actor:** Producer
+- **Preconditions:** Order belongs to producer's product.
+- **Main flow:**
+  1. Opens order detail.
+  2. Sees buyer first name, phone, pickup address (or delivery ZIP), payment preference, note, timeline.
+  3. Actions: mark picked up, cancel order.
+- **Alternates:** None.
+- **Postconditions:** None.
+- **Traces to:** §6.10, §11.8
+
+### UC-P-19 — Mark order picked up (with settled amount)
+- **Actor:** Producer
+- **Preconditions:** Order status `ready`.
+- **Main flow:**
+  1. Taps "Mark picked up."
+  2. Dialog: "As confirmed ($X.XX)" (default) or "Different amount."
+  3. If "Different amount," enters amount and optional notes.
+  4. Confirms → order `picked_up`, `picked_up_source = producer`; `settled_amount_cents` set if different.
+- **Alternates:**
+  - A1: Already picked up → no-op.
+  - A2: Buyer already confirmed → no-op (source stays buyer).
+- **Postconditions:** Order picked up; settled amount recorded.
+- **Traces to:** §6.5, §11.8
+
+### UC-P-20 — Edit settled amount after pickup
+- **Actor:** Producer
+- **Preconditions:** Order `picked_up`.
+- **Main flow:**
+  1. Opens order detail.
+  2. Taps "Edit settled amount."
+  3. Same dialog as UC-P-19.
+- **Alternates:** None.
+- **Postconditions:** Settled amount updated.
+- **Traces to:** §11.8
+
+### UC-P-21 — Cancel an order (producer)
+- **Actor:** Producer
+- **Preconditions:** Order status `ordered`; batch not closed.
+- **Main flow:**
+  1. Opens order detail; taps "Cancel order."
+  2. Enters reason; confirms.
+  3. Order cancelled; stock released; buyer notified.
+- **Alternates:**
+  - A1: Batch already closed → cancel disabled.
+- **Postconditions:** Order cancelled.
+- **Traces to:** §6.10
+
+### UC-P-22 — View producer dashboard
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Dashboard.
+  2. Sees: needs attention cards, today's pickup, this week's summary, quick actions.
+- **Alternates:**
+  - A1: New producer, no products → welcome empty state with CTAs.
+- **Postconditions:** None.
+- **Traces to:** §6.11
+
+### UC-P-23 — View my plan
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Settings → My plan.
+  2. Sees effective tier, paid-through date, comparison table, renewal prompt.
+- **Alternates:**
+  - A1: Paid-through in past or within 14 days → prominent "contact admin" prompt.
+- **Postconditions:** None.
+- **Traces to:** §6.12, §12.2
+
+---
+
+## Admin use cases
+
+### UC-A-01 — Admin sign in
+- **Actor:** Admin
+- **Preconditions:** Admin account exists.
+- **Main flow:**
+  1. Navigates to `/admin/signin`.
+  2. Authenticates.
+  3. Admin role validated; session created; redirected to Triage.
+- **Alternates:**
+  - A1: Non-admin credentials → 403.
+  - A2: No admin exists → seed script provides first admin.
+- **Postconditions:** Admin session active.
+- **Traces to:** §10, §13
+
+### UC-A-02 — Review Triage
+- **Actor:** Admin
+- **Preconditions:** Logged in as admin.
+- **Main flow:**
+  1. Opens Triage (default landing).
+  2. Sees open items: producer requests, disputes, flagged reviews (v1.16), past-due producers, trials ending.
+  3. Sees signals: bid collusion flags, queue cancel flags, job failures, SMS delivery alerts.
+  4. Taps any item → management screen.
+- **Alternates:** None.
+- **Postconditions:** None.
+- **Traces to:** §9.16
+
+### UC-A-03 — Approve or deny a producer application
+- **Actor:** Admin
+- **Preconditions:** Pending request exists.
+- **Main flow:**
+  1. Opens Producer requests.
+  2. Reviews application.
+  3. Approves or denies with required reason.
+  4. `AdminAction` logged; applicant notified by email.
+- **Alternates:**
+  - A1: Reason empty → blocked.
+- **Postconditions:** Decision applied.
+- **Traces to:** §9.1, §6.1
+
+### UC-A-04 — Remove a member or producer
+- **Actor:** Admin
+- **Preconditions:** Target exists; not founder (founder cannot be removed).
+- **Main flow:**
+  1. Opens Users; selects target; "Remove."
+  2. Enters required reason.
+  3. Cascade applied per §9.2.
+  4. `AdminAction` logged; target notified by email.
+- **Alternates:**
+  - A1: Target is founder → blocked.
+- **Postconditions:** Target removed; cascades applied.
+- **Traces to:** §9.2
+
+### UC-A-05 — Promote or demote an admin
+- **Actor:** Admin
+- **Preconditions:** Target exists.
+- **Main flow:**
+  1. Opens Users; selects target.
+  2. Promotes or demotes with required reason.
+  3. `AdminAction` logged.
+- **Alternates:**
+  - A1: Target is founder → demote blocked.
+  - A2: Target is last admin → demote blocked.
+  - A3: Reason empty → blocked.
+- **Postconditions:** Role updated.
+- **Traces to:** §9.3, §10.6
+
+### UC-A-06 — Transfer founder role
+- **Actor:** Founder
+- **Preconditions:** Target is an admin (not founder).
+- **Main flow:**
+  1. Opens Transfer founder role.
+  2. Selects target; enters reason.
+  3. Confirms in second step.
+  4. Founder role moves; `AdminAction` logged; emails sent.
+- **Alternates:**
+  - A1: Target not admin → blocked.
+  - A2: Second confirmation not given → no change.
+- **Postconditions:** Founder role transferred.
+- **Traces to:** §9.3.1, §10.4
+
+### UC-A-07 — View all orders, batches, bids, queues, keyword alerts
+- **Actor:** Admin
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens each admin view — read-only.
+  2. Full pickup addresses visible; buyer ZIP on delivery orders.
+- **Alternates:** None.
+- **Postconditions:** None.
+- **Traces to:** §9.4
+
+### UC-A-08 — View the admin log
+- **Actor:** Admin
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Audit Log.
+  2. Sees append-only list; filters.
+- **Alternates:** None.
+- **Postconditions:** None.
+- **Traces to:** §9.5
+
+### UC-A-09 — Cancel a batch (admin override)
+- **Actor:** Admin
+- **Preconditions:** Batch exists.
+- **Main flow:**
+  1. Opens batch from admin batches view.
+  2. Clicks "Cancel batch"; enters reason.
+  3. Cascade applied per §5.3.
+  4. `AdminAction` logged; members and producer notified.
+- **Alternates:**
+  - A1: Batch already terminal → cancel unavailable.
+- **Postconditions:** Batch cancelled.
+- **Traces to:** §9.6, §5.3
+
+### UC-A-10 — Remove product media
+- **Actor:** Admin
+- **Preconditions:** Media exists.
+- **Main flow:**
+  1. Opens product; views media.
+  2. Removes item with required reason.
+  3. `AdminAction` logged.
+- **Alternates:**
+  - A1: Reason empty → blocked.
+- **Postconditions:** Media removed.
+- **Traces to:** §9.7, §5.8
+
+### UC-A-11 — Remove a payment QR code
+- **Actor:** Admin
+- **Preconditions:** QR exists.
+- **Main flow:**
+  1. Opens person profile.
+  2. Removes QR with required reason.
+  3. `AdminAction` logged.
+- **Alternates:**
+  - A1: Reason empty → blocked.
+- **Postconditions:** QR soft-deleted.
+- **Traces to:** §9.8, §5.9
+
+### UC-A-12 — Manage producer plan
+- **Actor:** Admin
+- **Preconditions:** Target is producer.
+- **Main flow:**
+  1. Opens producer profile → Plan.
+  2. Actions: set paid-through, set tier to paid, set tier to free.
+  3. Reason required; `AdminAction` logged; SMS to producer.
+- **Alternates:**
+  - A1: Reason empty → blocked.
+- **Postconditions:** Plan updated.
+- **Traces to:** §9.9, §5.12
+
+### UC-A-13 — Edit SystemConfig
+- **Actor:** Founder (only)
+- **Preconditions:** Founder role.
+- **Main flow:**
+  1. Opens Admin → Settings.
+  2. Edits founder-configurable fields per §17.
+  3. Saves; changes apply immediately (media caps apply to new uploads only).
+  4. `AdminAction` logged.
+- **Alternates:**
+  - A1: Non-founder → 403.
+- **Postconditions:** Config updated.
+- **Traces to:** §9.10, §17
+
+### UC-A-14 — View all skills wanted
+- **Actor:** Admin
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Skills wanted from admin nav.
+  2. Sees all entries across producers — read-only.
+- **Alternates:** None.
+- **Postconditions:** None.
+- **Traces to:** §9.11, §5.13
+
+### UC-A-15 — Manage feedback
+- **Actor:** Admin
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Feedback.
+  2. Filters by status.
+  3. Per item: change status with reason; edit admin_note.
+  4. Every change logs `AdminAction`.
+- **Alternates:**
+  - A1: Attempt to delete feedback → not available (only `declined` status).
+- **Postconditions:** Feedback updated.
+- **Traces to:** §9.12, §5.14
+
+### UC-A-16 — Manage a dispute
+- **Actor:** Admin
+- **Preconditions:** Dispute exists.
+- **Main flow:**
+  1. Opens dispute.
+  2. Views context (reporter, counterparty, order, note).
+  3. Actions: set investigating, resolve, dismiss, mark no-show, cancel order.
+  4. Each requires reason; `AdminAction` logged.
+- **Alternates:**
+  - A1: Attempt to reopen resolved dispute → blocked.
+- **Postconditions:** Dispute state updated; associated actions applied.
+- **Traces to:** §9.13
+
+### UC-A-17 — Moderation queue (deferred)
+- **Actor:** Admin
+- **Preconditions:** Flagged reviews exist (v1.16).
+- **Main flow:**
+  1. Opens Moderation.
+  2. Sees flagged reviews.
+  3. Approves, removes, or escalates.
+- **Alternates:** In v1.15, screen shows "No reviews to moderate."
+- **Postconditions:** Decision recorded.
+- **Traces to:** §9.14, §18
+
+### UC-A-18 — View transparency metrics
+- **Actor:** Admin (and public)
+- **Preconditions:** None.
+- **Main flow:**
+  1. Opens transparency panel.
+  2. Sees last 90 days: applications, approval rate, median time-to-decision, counts.
+- **Alternates:** None.
+- **Postconditions:** None.
+- **Traces to:** §9.15
+
+### UC-A-19 — Review bid collusion and queue cancel flags
+- **Actor:** Admin
+- **Preconditions:** Flags exist.
+- **Main flow:**
+  1. Opens Triage → Signals.
+  2. Views flagged bidder-producer pairs or queue-cancel patterns.
+  3. Investigates (views bids, orders, queue events).
+  4. Decides whether to warn, remove, or dismiss.
+- **Alternates:**
+  - A1: No flags → card hidden.
+- **Postconditions:** Admin decision logged.
+- **Traces to:** §9.16, §5.16
+
+---
+
+## System use cases
+
+### UC-S-01 — Open scheduled batches (batch open job)
+- **Trigger:** Every minute.
+- **Main flow:**
+  1. Finds batches where `status = scheduled` and `open_ts <= now`.
+  2. Transitions to `status = open`.
+  3. Fires keyword alerts for product name matching active keyword alerts.
+  4. Fires product subscription notifications.
+- **Alternates:**
+  - A1: Batch cancelled before open → skip.
+- **Postconditions:** Batch open; notifications fired.
+- **Traces to:** §14, §5.3
+
+### UC-S-02 — Close open batches (batch close job)
+- **Trigger:** Every minute.
+- **Main flow:**
+  1. Finds batches where `status = open` and `close_ts <= now`.
+  2. Transitions to `status = closed`.
+- **Alternates:** None.
+- **Postconditions:** Batch closed.
+- **Traces to:** §14, §5.3
+
+### UC-S-03 — Close bids at end time
+- **Trigger:** Every minute.
+- **Main flow:**
+  1. Finds auctions where `status = open` and `ends_ts <= now`.
+  2. Determines outcome: no bids → `closed`, no winner, stock released; highest below reserve → `closed`, no winner, stock released; highest ≥ reserve (or no reserve) → provisional winner, SMS with confirmation link.
+  3. Sets `closed_ts`.
+- **Alternates:**
+  - A1: Bids after `ends_ts` already rejected at API; job only closes.
+- **Postconditions:** Auction `closed`.
+- **Traces to:** §14, §5.4
+
+### UC-S-04 — Expire unconfirmed bid wins
+- **Trigger:** Every 5 minutes.
+- **Main flow:**
+  1. Finds provisional winners past `confirm_window_hours`.
+  2. Win lapses; next-highest bidder notified as provisional winner.
+  3. If no further bidders, auction ends with no winner.
+- **Alternates:**
+  - A1: Winner confirmed → no-op.
+- **Postconditions:** Provisional wins resolved.
+- **Traces to:** §14, §5.4
+
+### UC-S-05 — Promote queue entries on batch open
+- **Trigger:** Batch open event (via UC-S-01).
+- **Main flow:**
+  1. For the opened batch's product, finds `waiting` queue entries.
+  2. Specific-date entries matching the batch's pickup date promote first (FIFO).
+  3. Then no-date entries promote FIFO.
+  4. Up to `production_quantity` promotions.
+  5. Each promotion creates an order (stock reserved); member notified by SMS.
+- **Alternates:**
+  - A1: Available quantity less than requested → skip entry (no partial promotion).
+  - A2: Member cancels before promotion → skip.
+- **Postconditions:** Orders created; queue entries `fulfilled`.
+- **Traces to:** §14, §5.5
+
+### UC-S-06 — Expire specific-date queue entries
+- **Trigger:** Daily.
+- **Main flow:**
+  1. Finds queue entries with `target_date` and no matching batch created after 30 days.
+  2. Sets status `expired`; notifies member.
+- **Alternates:** None.
+- **Postconditions:** Entry expired.
+- **Traces to:** §14, §5.5
+
+### UC-S-07 — Auto-confirm picked-up orders
+- **Trigger:** Daily.
+- **Main flow:**
+  1. Finds orders in `ready` status where batch is `ready` and `order_auto_confirm_days` (default 7) have passed since `ready_actual_ts`.
+  2. Sets order status `picked_up`; `picked_up_source = auto`.
+  3. Batch may auto-transition to `picked_up` if all its orders are complete.
+- **Alternates:**
+  - A1: Either party already confirmed → skip.
+- **Postconditions:** Order picked up.
+- **Traces to:** §14, §5.16
+
+### UC-S-08 — Match and send keyword alerts
+- **Trigger:** Product creation (synchronous), batch opening (via UC-S-01), skills-wanted creation (synchronous).
+- **Main flow:**
+  1. For each active KeywordAlert, check if keyword is a case-insensitive substring of product name or skill.
+  2. Only for active records.
+  3. Group matches per member per event.
+  4. Apply rate limits (5/day keyword sub-limit; 10/day marketing).
+  5. Digest beyond thresholds.
+- **Alternates:**
+  - A1: Member opted out of marketing → no alert.
+  - A2: Alert paused → no alert.
+- **Postconditions:** Alerts fired (or rate-limited).
+- **Traces to:** §14, §5.6
+
+### UC-S-09 — Match and send product subscription notifications
+- **Trigger:** Batch opening.
+- **Main flow:**
+  1. For each active ProductSubscription, if a new batch opens for that product, notify.
+  2. Counts toward 10/day marketing limit; digest beyond.
+- **Alternates:**
+  - A1: Member opted out → no notification.
+- **Postconditions:** Notifications fired.
+- **Traces to:** §14, §5.6
+
+### UC-S-10 — Send pickup reminders
+- **Trigger:** Daily, 8am per batch timezone.
+- **Main flow:**
+  1. Finds batches where `ready_actual_ts` is set and `pickup_window_start` is today.
+  2. For each order in `ready` status on those batches, sends reminder SMS.
+- **Alternates:**
+  - A1: Batch cancelled before pickup morning → no reminder.
+- **Postconditions:** Reminders sent.
+- **Traces to:** §14, §8.2
+
+### UC-S-11 — Send SMS notifications
+- **Trigger:** Various events (see §8.2).
+- **Main flow:**
+  1. Notification service sends SMS via Twilio.
+  2. Handles delivery receipts.
+- **Alternates:**
+  - A1: Delivery fails → retry with backoff; after threshold, log failure for Triage.
+  - A2: `STOP` received → non-transactional suppressed.
+- **Postconditions:** SMS delivered or failure logged.
+- **Traces to:** §8
+
+### UC-S-12 — Process image upload
+- **Trigger:** MediaUpload `kind = image` confirmed after client resize.
+- **Main flow:**
+  1. Generates responsive variants (thumb, card, hero).
+  2. Converts to AVIF + WebP.
+  3. Strips EXIF again (defense in depth).
+  4. Uploads to R2.
+  5. Sets `status = ready`.
+- **Alternates:**
+  - A1: Processing failure → `failed`; retry; 3 consecutive → support nudge.
+- **Postconditions:** Image ready.
+- **Traces to:** §5.8, §14
+
+### UC-S-13 — Process video upload (Mux)
+- **Trigger:** Mux Direct Upload complete.
+- **Main flow:**
+  1. Mux transcodes to adaptive HLS.
+  2. Poster frame generated.
+  3. Webhook fires; system verifies duration ≤ tier cap.
+  4. Stores video URL and poster URL; sets `status = ready`.
+- **Alternates:**
+  - A1: Duration > cap → asset rejected; `status = failed`; member notified.
+  - A2: Transcode failure → `status = failed`.
+- **Postconditions:** Video ready.
+- **Traces to:** §5.8, §14
+
+### UC-S-14 — Clean up orphaned uploads
+- **Trigger:** Daily.
+- **Main flow:**
+  1. Finds MediaUpload rows not attached within 24h.
+  2. Deletes from R2 / Mux; marks `orphaned`.
+- **Alternates:** None.
+- **Postconditions:** Orphans cleaned.
+- **Traces to:** §5.8, §14
+
+### UC-S-15 — Check producer plan expiry
+- **Trigger:** Daily, midnight.
+- **Main flow:**
+  1. For each ProducerPlan with `tier = paid`, computes effective tier.
+  2. If `paid_through_ts` passed since last check → "plan expired" SMS.
+  3. If within 14 days → "plan expiring soon" SMS.
+- **Alternates:**
+  - A1: Plan renewed → no expiry SMS.
+- **Postconditions:** Producers notified.
+- **Traces to:** §5.12, §14
+
+### UC-S-16 — Compute bid collusion and queue cancel flags
+- **Trigger:** Daily.
+- **Main flow:**
+  1. For bid collusion: find bidder-producer pairs where bidder won ≥3 bids from the same producer and ≥2 of those resulted in cancelled or never-picked-up orders.
+  2. For queue cancel: find members who joined/cancelled the same product's queue ≥3 times in 30 days.
+  3. Create flags for Triage.
+- **Alternates:** None.
+- **Postconditions:** Flags visible in Triage.
+- **Traces to:** §14, §5.16
+
+### UC-S-17 — Reset keyword alert daily counters
+- **Trigger:** Daily, midnight.
+- **Main flow:**
+  1. Resets per-member keyword alert daily counters.
+- **Alternates:** None.
+- **Postconditions:** Counters reset.
+- **Traces to:** §14, §8.4
+
+---
+
+**End of Part 1: Actor Use Cases.**
+
+Part 2a (System Constraint Use Cases — data integrity, state transitions, business logic, validation) follows in the next message.
+
+# Use Case Inventory — Community Food Cooperative v1.15
+
+**Part 2a: System Constraint Use Cases (Data Integrity, State Transitions, Business Logic, Validation)**
+
+Each constraint use case describes what the system must **prevent** — invalid states, invalid transitions, invalid data. These become test cases directly.
+
+**Format:**
+- **Actor:** System
+- **Trigger:** The attempted action that would violate the constraint
+- **Rule:** What must be enforced
+- **Expected behavior:** Reject with error / rollback / specific message
+- **Traces to:** Spec section and specific design decision item
+
+---
+
+## Category 1: Data Integrity Constraints
+
+### UC-SC-01 — Reject order with non-existent member
+- **Actor:** System
+- **Trigger:** `POST /orders` with `member_id` that doesn't exist or isn't a member
+- **Rule:** Orders must reference a valid member.
+- **Expected behavior:** 400/404; no order created.
+- **Traces to:** §5.2, V1
+
+### UC-SC-02 — Reject order with non-existent producer
+- **Actor:** System
+- **Trigger:** `POST /orders` with `producer_id` that doesn't exist or isn't a producer
+- **Rule:** Orders must reference a valid producer.
+- **Expected behavior:** 400/404; no order created.
+- **Traces to:** §5.2
+
+### UC-SC-03 — Reject order with non-existent batch
+- **Actor:** System
+- **Trigger:** `POST /orders` with `batch_id` that doesn't exist
+- **Rule:** Orders must reference a valid batch.
+- **Expected behavior:** 400/404; no order created.
+- **Traces to:** §5.2, R12
+
+### UC-SC-04 — Reject order when batch is not open
+- **Actor:** System
+- **Trigger:** `POST /orders` with `batch_id` where `batch.status != open`
+- **Rule:** Orders can only be placed on open batches.
+- **Expected behavior:** 409 Conflict; message "This batch is not open for orders."; no order created.
+- **Traces to:** §5.2, §5.3
+
+### UC-SC-05 — Reject order when batch has no available quantity
+- **Actor:** System
+- **Trigger:** `POST /orders` with `batch_id` where `available_quantity = 0` (capped batch)
+- **Rule:** Orders cannot be placed on sold-out batches.
+- **Expected behavior:** 409 Conflict; message "This batch is sold out. Queue for the next batch or choose a different date."; no order created.
+- **Traces to:** §5.2, §5.3, R2, R9
+
+### UC-SC-06 — Reject order when product doesn't belong to producer
+- **Actor:** System
+- **Trigger:** `POST /orders` with `product_id` from producer A but `batch_id` from producer B
+- **Rule:** The product must belong to the same producer as the batch.
+- **Expected behavior:** 400; no order created.
+- **Traces to:** §5.2
+
+### UC-SC-07 — Reject pickup location that doesn't belong to producer
+- **Actor:** System
+- **Trigger:** `POST /batches` with `pickup_location_id` belonging to a different producer
+- **Rule:** A batch can only reference a pickup location owned by the same producer.
+- **Expected behavior:** 400; batch not created.
+- **Traces to:** §5.2, §5.10
+
+### UC-SC-08 — Reject OrderItem with product not in batch
+- **Actor:** System
+- **Trigger:** `POST /orders` with an `OrderItem.product_id` that doesn't match the batch's product
+- **Rule:** All order items must be for the batch's product.
+- **Expected behavior:** 400; no order created.
+- **Traces to:** §5.2
+
+### UC-SC-09 — Reject duplicate Role row
+- **Actor:** System
+- **Trigger:** `INSERT INTO role` with existing `(person_id, role)` pair
+- **Rule:** A person cannot have the same role twice.
+- **Expected behavior:** 409 Conflict (DB unique constraint); no row inserted.
+- **Traces to:** §5.2
+
+### UC-SC-10 — Reject duplicate FeedbackVote
+- **Actor:** System
+- **Trigger:** `POST /feedback/{id}/vote` when a vote already exists for this member on this item
+- **Rule:** One vote per member per feedback item.
+- **Expected behavior:** 409 Conflict; no vote created.
+- **Traces to:** §5.14
+
+### UC-SC-11 — Reject duplicate KeywordAlert
+- **Actor:** System
+- **Trigger:** `POST /settings/keywords` with a keyword that already exists for this member
+- **Rule:** A member cannot have duplicate keywords.
+- **Expected behavior:** 409 Conflict; suggest editing the existing keyword instead.
+- **Traces to:** §5.6
+
+### UC-SC-12 — Reject PaymentQR beyond max_qrs_per_person
+- **Actor:** System
+- **Trigger:** `POST /settings/qr` when the member already has `max_qrs_per_person` active QRs
+- **Rule:** Max 10 QRs per person (configurable).
+- **Expected behavior:** 409 Conflict; message "You've reached the maximum of 10 QR codes. Remove one before adding another."
+- **Traces to:** §5.9, §17
+
+### UC-SC-13 — Reject order if member has another pending order for same batch
+- **Actor:** System
+- **Trigger:** `POST /orders` when member already has an `ordered` or `ready` order for the same batch
+- **Rule:** One active order per member per batch. (Member can order from different batches, or re-order after the first order is picked up.)
+- **Expected behavior:** 409 Conflict; message "You already have an active order for this batch."
+- **Traces to:** §5.2
+
+### UC-SC-14 — Reject queue entry when member already queued for same product
+- **Actor:** System
+- **Trigger:** `POST /queue` when member already has a `waiting` or `notified` entry for the same product
+- **Rule:** One active queue entry per member per product.
+- **Expected behavior:** 409 Conflict; show current entry.
+- **Traces to:** §5.5
+
+---
+
+## Category 2: State Transition Constraints
+
+### UC-SC-15 — Reject order state transition that skips steps
+- **Actor:** System
+- **Trigger:** Attempting to set `Order.status` from `ordered` directly to `picked_up`
+- **Rule:** Valid transitions: `ordered → ready → picked_up`; `ordered → cancelled`; `ready → cancelled`; `ready → picked_up`. `picked_up` and `cancelled` are terminal.
+- **Expected behavior:** 422 Unprocessable; no status change.
+- **Traces to:** §5.2, R8
+
+### UC-SC-16 — Reject batch state transition that skips steps
+- **Actor:** System
+- **Trigger:** Attempting `scheduled → ready` without `open` and `closed`
+- **Rule:** Valid transitions per §5.3.
+- **Expected behavior:** 422; no status change.
+- **Traces to:** §5.3, R34
+
+### UC-SC-17 — Reject bid state transition that skips steps
+- **Actor:** System
+- **Trigger:** Attempting `open → won` without `closed`
+- **Rule:** Bid must close before a winner is determined.
+- **Expected behavior:** 422; no status change.
+- **Traces to:** §5.4
+
+### UC-SC-18 — Reject status change on terminal order
+- **Actor:** System
+- **Trigger:** Attempting to change `Order.status` when it's `picked_up` or `cancelled`
+- **Rule:** Terminal states cannot be transitioned.
+- **Expected behavior:** 422; no change.
+- **Traces to:** §5.2, R8
+
+### UC-SC-19 — Reject batch mode change after batch opens
+- **Actor:** System
+- **Trigger:** `PATCH /batches/{id}` with a different `mode` when `status != scheduled`
+- **Rule:** Mode is immutable after open.
+- **Expected behavior:** 422; message "Batch mode cannot be changed after the batch opens. Cancel and recreate to change."
+- **Traces to:** §5.3, R8
+
+### UC-SC-20 — Reject batch status change when batch is terminal
+- **Actor:** System
+- **Trigger:** Attempting to transition `cancelled` or `picked_up` batch to another status
+- **Rule:** `cancelled` and `picked_up` are terminal.
+- **Expected behavior:** 422; no change.
+- **Traces to:** §5.3
+
+### UC-SC-21 — Reject reopening of resolved dispute
+- **Actor:** System
+- **Trigger:** `POST /admin/disputes/{id}/reopen` when dispute status is `resolved` or `dismissed`
+- **Rule:** Resolved disputes cannot be reopened.
+- **Expected behavior:** 422; no change.
+- **Traces to:** §9.13
+
+### UC-SC-22 — Reject edit of feedback after 24h or after status change
+- **Actor:** System
+- **Trigger:** `PATCH /feedback/{id}` when >24h since creation or `status != open`
+- **Rule:** Edit window is 24h, only while `open`.
+- **Expected behavior:** 422; message "Feedback can only be edited within 24 hours and before it's been reviewed."
+- **Traces to:** §5.14
+
+---
+
+## Category 3: Business Logic Constraints
+
+### UC-SC-23 — Reject buy-now when bid has active bids
+- **Actor:** System
+- **Trigger:** `POST /orders` with `sale_channel = buy_now` on a batch whose bid has `active` bids
+- **Rule:** Buy-now and trade are unavailable while bids are active.
+- **Expected behavior:** 409 Conflict; message "A bid is in progress for this batch. You can bid instead or choose a different batch."
+- **Traces to:** §5.4, §11.1
+
+### UC-SC-24 — Reject trade when bid has active bids
+- **Actor:** System
+- **Trigger:** `POST /orders` with `sale_channel = trade` on a batch whose bid has `active` bids
+- **Rule:** Same as UC-SC-23.
+- **Expected behavior:** 409 Conflict.
+- **Traces to:** §5.4, §11.1
+
+### UC-SC-25 — Reject bid amount below current high + minimum increment
+- **Actor:** System
+- **Trigger:** `POST /bids` with `amount_cents < current_high + $1.00`
+- **Rule:** Minimum bid increment is $1.00 (configurable).
+- **Expected behavior:** 409 Conflict; message "Bids must be at least $X.XX. Current high is $Y.YY."
+- **Traces to:** §5.4, §11.5
+
+### UC-SC-26 — Reject bid below reserve
+- **Actor:** System
+- **Trigger:** `POST /bids` with amount < `reserve_cents` (when set and no bids yet)
+- **Rule:** First bid must meet or exceed reserve.
+- **Expected behavior:** 409 Conflict; message "This bid is below the reserve price. The producer set a minimum of $X.XX."
+- **Traces to:** §5.4
+
+### UC-SC-27 — Reject bid after ends_ts
+- **Actor:** System
+- **Trigger:** `POST /bids` when `now > auction.ends_ts`
+- **Rule:** Bids after `ends_ts` are rejected regardless of auction status.
+- **Expected behavior:** 409 Conflict; message "This bid has ended."
+- **Traces to:** §5.4, R14
+
+### UC-SC-28 — Reject bid creation when `ends_ts + confirm_window > batch.close_ts`
+- **Actor:** System
+- **Trigger:** `POST /auctions` where `ends_ts + confirm_window_hours > batch.close_ts`
+- **Rule:** Confirmation window must fit before batch close.
+- **Expected behavior:** 422; message "The bid must end at least [N] hours before the batch closes."
+- **Traces to:** §5.4, T5/T6, V6
+
+### UC-SC-29 — Reject bid creation on made_to_order batch
+- **Actor:** System
+- **Trigger:** `POST /auctions` where `batch.mode = made_to_order`
+- **Rule:** Bids only on `batch` mode batches.
+- **Expected behavior:** 422; message "Bids are not available on made-to-order batches."
+- **Traces to:** §5.4, R25
+
+### UC-SC-30 — Reject bid creation when batch has existing open bid
+- **Actor:** System
+- **Trigger:** `POST /auctions` when an open bid already exists on the batch
+- **Rule:** One open bid per batch.
+- **Expected behavior:** 409 Conflict.
+- **Traces to:** §5.4
+
+### UC-SC-31 — Reject bid quantity exceeding batch available quantity
+- **Actor:** System
+- **Trigger:** `POST /auctions` with `quantity > batch.available_quantity`
+- **Rule:** Bid quantity cannot exceed available stock.
+- **Expected behavior:** 422; message "Quantity exceeds available stock (X available)."
+- **Traces to:** §5.4, S7
+
+### UC-SC-32 — Reject queue entry on uncapped made_to_order batch
+- **Actor:** System
+- **Trigger:** `POST /queue` when `batch.mode = made_to_order` and `production_quantity = null`
+- **Rule:** Queue is only for capped batches (order directly on uncapped made_to_order).
+- **Expected behavior:** 422; message "This product is always available. Order directly."
+- **Traces to:** §5.5, R6
+
+### UC-SC-33 — Reject delivery fulfillment when member ZIP not in effective list
+- **Actor:** System
+- **Trigger:** `POST /orders` with `fulfillment_method = delivery` and member ZIP not in the batch's effective ZIP list
+- **Rule:** Delivery eligibility requires member ZIP in effective list.
+- **Expected behavior:** 422; message "Delivery is not available to your ZIP. Please choose pickup."
+- **Traces to:** §5.11, Q1/A'
+
+### UC-SC-34 — Reject mixed fulfillment in one order
+- **Actor:** System
+- **Trigger:** `POST /orders` with items that are not all delivery-eligible, but `fulfillment_method = delivery`
+- **Rule:** Single fulfillment method per order; all items must be delivery-eligible for delivery.
+- **Expected behavior:** 422; message "All items in your order must be eligible for delivery."
+- **Traces to:** §5.11
+
+### UC-SC-35 — Reject trade order with no skills-wanted entries
+- **Actor:** System
+- **Trigger:** `POST /orders` with `sale_channel = trade` and no `OrderSkillWanted` rows
+- **Rule:** Skills-wanted trades must reference at least one entry. (Product-level trades via the trade channel don't require skill references — this constraint applies only to the skills-wanted trade flow.)
+- **Expected behavior:** 422; message "Select at least one skill to offer a trade."
+- **Traces to:** §5.13, §7.8
+
+### UC-SC-36 — Reject multi-skill trade spanning multiple producers
+- **Actor:** System
+- **Trigger:** `POST /orders` with `OrderSkillWanted` rows from different producers
+- **Rule:** Multi-skill trades must reference entries from one producer.
+- **Expected behavior:** 422; message "Select skills from one producer at a time."
+- **Traces to:** §5.13
+
+### UC-SC-37 — Reject feedback vote beyond daily limit
+- **Actor:** System
+- **Trigger:** `POST /feedback/{id}/vote` when member has cast `feedback_vote_daily_limit` (20) votes today
+- **Rule:** 20 votes/day per member.
+- **Expected behavior:** 429 Too Many Requests; message "You've reached your daily limit of 20 votes. Try again tomorrow."
+- **Traces to:** §5.14, §5.16
+
+### UC-SC-38 — Reject feedback vote on declined item
+- **Actor:** System
+- **Trigger:** `POST /feedback/{id}/vote` when `feedback.status = declined`
+- **Rule:** Declined items cannot be voted on.
+- **Expected behavior:** 422; message "This suggestion has been declined."
+- **Traces to:** §5.14
+
+### UC-SC-39 — Reject feedback edit after 24h
+- **Actor:** System
+- **Trigger:** `PATCH /feedback/{id}` when `now - created_ts > 24h`
+- **Rule:** 24h edit window.
+- **Expected behavior:** 422; no change.
+- **Traces to:** §5.14
+
+### UC-SC-40 — Reject keyword alerts beyond per-member cap
+- **Actor:** System
+- **Trigger:** `POST /settings/keywords` when member has 20 active keywords
+- **Rule:** Max 20 keywords per member (configurable).
+- **Expected behavior:** 422; message "You've reached the maximum of 20 keyword alerts."
+- **Traces to:** §5.6
+
+### UC-SC-41 — Reject bidder bidding on own producer's product
+- **Actor:** System
+- **Trigger:** `POST /bids` when member is the same person as the producer (same `person_id` with `producer` role and owns the batch)
+- **Rule:** A producer cannot bid on their own product.
+- **Expected behavior:** 403 Forbidden; message "You cannot bid on your own product."
+- **Traces to:** §5.4
+
+### UC-SC-42 — Reject double-bid in same auction
+- **Actor:** System
+- **Trigger:** `POST /bids` when member already has an `active` bid and is placing another (supersede is allowed, but explicit re-bid must replace)
+- **Rule:** A member can have one active bid per auction; a new bid supersedes the old.
+- **Expected behavior:** Previous bid → `lost`; new bid `active`. No error (supersede is normal).
+- **Traces to:** §5.4
+
+### UC-SC-43 — Reject batch creation with invalid close-time ordering
+- **Actor:** System
+- **Trigger:** `POST /batches` where `close_ts ≤ open_ts` or `ready_ts ≤ close_ts` or `pickup_window_start ≤ ready_ts`
+- **Rule:** Time ordering must be valid.
+- **Expected behavior:** 422; specific field error.
+- **Traces to:** §5.3, R27
+
+### UC-SC-44 — Reject batch creation if derived close-time is in the past
+- **Actor:** System
+- **Trigger:** `POST /batches` where the close-time pattern derives a `close_ts < now`
+- **Rule:** Batches cannot be created with closed windows.
+- **Expected behavior:** 422; message "The close time would be in the past. Pick a later pickup date or adjust the close-time pattern."
+- **Traces to:** §5.3, R1
+
+### UC-SC-45 — Reject batch creation if pickup window start is in the past
+- **Actor:** System
+- **Trigger:** `POST /batches` where `pickup_window_start < now`
+- **Rule:** Pickup window must be in the future.
+- **Expected behavior:** 422; message "Pickup must be in the future."
+- **Traces to:** §5.3, R28
+
+### UC-SC-46 — Reject queue promotion with insufficient quantity
+- **Actor:** System
+- **Trigger:** Queue promotion where requested quantity > remaining `available_quantity`
+- **Rule:** Entries are skipped if they cannot be fully fulfilled (no partial promotion).
+- **Expected behavior:** Entry remains `waiting`; next entry considered.
+- **Traces to:** §5.5, V7
+
+### UC-SC-47 — Reject member removal attempt by non-admin
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/remove` from a non-admin
+- **Rule:** Only admins can remove users.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §9.2, §10
+
+### UC-SC-48 — Reject last admin demotion
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/demote` when target is the last admin
+- **Rule:** Last admin cannot be demoted.
+- **Expected behavior:** 422; message "Cannot demote the last admin. Promote another admin first."
+- **Traces to:** §9.3, §10.6
+
+### UC-SC-49 — Reject founder demotion
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/demote` when target is the founder
+- **Rule:** Founder cannot be demoted.
+- **Expected behavior:** 422; message "The founder cannot be demoted."
+- **Traces to:** §9.3, §10.4
+
+---
+
+## Category 4: Validation Constraints
+
+### UC-SC-50 — Reject product with size_value ≤ 0
+- **Actor:** System
+- **Trigger:** `POST /products` with `size_value ≤ 0`
+- **Rule:** Size must be > 0.
+- **Expected behavior:** 422; field error.
+- **Traces to:** §5.2
+
+### UC-SC-51 — Reject product with invalid size_unit
+- **Actor:** System
+- **Trigger:** `POST /products` with a `size_unit` not in the enum
+- **Rule:** Unit must be one of the enum values.
+- **Expected behavior:** 422; field error.
+- **Traces to:** §5.2
+
+### UC-SC-52 — Reject product with size_unit=other and no note
+- **Actor:** System
+- **Trigger:** `POST /products` with `size_unit = other` and `size_unit_note` empty
+- **Rule:** `other` requires a note.
+- **Expected behavior:** 422; field error.
+- **Traces to:** §5.2
+
+### UC-SC-53 — Reject product with no channel enabled
+- **Actor:** System
+- **Trigger:** `POST /products` where buy_now price is null, trade not accepted, and auction channel not enabled
+- **Rule:** At least one channel (buy_now, auction, trade) must be enabled.
+- **Expected behavior:** 422; message "A product must have at least one sale channel (buy now price, trade accepted, or bid-enabled)."
+- **Traces to:** §5.2
+
+### UC-SC-54 — Reject invalid US ZIP format
+- **Actor:** System
+- **Trigger:** `POST /settings/profile` or `POST /pickup-locations` with ZIP not matching 5-digit US format
+- **Rule:** US ZIPs only (5 digits).
+- **Expected behavior:** 422; field error "Enter a 5-digit ZIP code."
+- **Traces to:** §5.2
+
+### UC-SC-55 — Reject invalid US state code
+- **Actor:** System
+- **Trigger:** `POST /pickup-locations` with state not a valid 2-letter US code
+- **Rule:** State must be a 2-letter uppercase US state abbreviation.
+- **Expected behavior:** 422; field error.
+- **Traces to:** §5.2
+
+### UC-SC-56 — Reject pickup location with missing required fields
+- **Actor:** System
+- **Trigger:** `POST /pickup-locations` missing street, city, state, or ZIP
+- **Rule:** All required address fields must be present.
+- **Expected behavior:** 422; per-field errors.
+- **Traces to:** §5.10
+
+### UC-SC-57 — Reject batch with invalid production_quantity
+- **Actor:** System
+- **Trigger:** `POST /batches` with `production_quantity ≤ 0` for `batch` mode or `production_quantity < 0` for `made_to_order`
+- **Rule:** Production quantity must be positive for `batch` mode; non-negative for `made_to_order` (or null).
+- **Expected behavior:** 422; field error.
+- **Traces to:** §5.3
+
+### UC-SC-58 — Reject bid quantity < 1
+- **Actor:** System
+- **Trigger:** `POST /auctions` with `quantity < 1`
+- **Rule:** Bid lot quantity ≥ 1.
+- **Expected behavior:** 422.
+- **Traces to:** §5.4, S12
+
+### UC-SC-59 — Reject negative reserve
+- **Actor:** System
+- **Trigger:** `POST /auctions` with `reserve_cents < 0`
+- **Rule:** Reserve must be ≥ 0 or null.
+- **Expected behavior:** 422.
+- **Traces to:** §5.4
+
+### UC-SC-60 — Reject bid amount < 1 cent
+- **Actor:** System
+- **Trigger:** `POST /bids` with `amount_cents < 1`
+- **Rule:** Bids must be at least 1 cent.
+- **Expected behavior:** 422.
+- **Traces to:** §5.4
+
+### UC-SC-61 — Reject invalid confirm_window_hours
+- **Actor:** System
+- **Trigger:** `POST /auctions` with `confirm_window_hours` outside allowed range
+- **Rule:** Must be between `auction_min_confirm_window_hours` (1) and `auction_confirm_window_hours_default` (24).
+- **Expected behavior:** 422; message "Confirmation window must be between 1 and 24 hours."
+- **Traces to:** §5.4, V6
+
+### UC-SC-62 — Reject pickup location soft-delete with active batches
+- **Actor:** System
+- **Trigger:** `DELETE /pickup-locations/{id}` when active batches reference it
+- **Rule:** Cannot delete a location used by active batches.
+- **Expected behavior:** 409 Conflict; list of affected batches.
+- **Traces to:** §5.10, V29
+
+### UC-SC-63 — Reject product delete with active batches
+- **Actor:** System
+- **Trigger:** `DELETE /products/{id}` when active batches exist
+- **Rule:** Must cancel batches first, or pause product.
+- **Expected behavior:** 409 Conflict.
+- **Traces to:** §6.4
+
+### UC-SC-64 — Reject image upload beyond tier cap
+- **Actor:** System
+- **Trigger:** `POST /media/images` when product already has `max_images` images
+- **Rule:** Per-product image cap from `SystemConfig` (6 free / 12 paid).
+- **Expected behavior:** 422; message "Image limit reached. Upgrade to add more."
+- **Traces to:** §5.8
+
+### UC-SC-65 — Reject video upload beyond tier cap
+- **Actor:** System
+- **Trigger:** `POST /media/videos` when product already has `max_videos` videos
+- **Rule:** Per-product video cap.
+- **Expected behavior:** 422.
+- **Traces to:** §5.8
+
+### UC-SC-66 — Reject video exceeding tier duration cap
+- **Actor:** System
+- **Trigger:** Video duration (after Mux ingest) > tier cap (60s free / 180s paid)
+- **Rule:** Duration cap.
+- **Expected behavior:** MediaUpload `status = failed`; vendor notified.
+- **Traces to:** §5.8
+
+### UC-SC-67 — Reject image exceeding processed size cap
+- **Actor:** System
+- **Trigger:** Processed image > `max_processed_image_bytes` (8 MB)
+- **Rule:** Max 8 MB processed.
+- **Expected behavior:** 422.
+- **Traces to:** §5.8
+
+### UC-SC-68 — Reject QR exceeding processed size cap
+- **Actor:** System
+- **Trigger:** Processed QR > `max_processed_qr_bytes` (2 MB)
+- **Rule:** Max 2 MB processed.
+- **Expected behavior:** 422.
+- **Traces to:** §5.9
+
+### UC-SC-69 — Reject keyword that is empty
+- **Actor:** System
+- **Trigger:** `POST /settings/keywords` with empty or whitespace-only keyword
+- **Rule:** Keyword must be non-empty.
+- **Expected behavior:** 422.
+- **Traces to:** §5.6
+
+### UC-SC-70 — Reject feedback with empty title
+- **Actor:** System
+- **Trigger:** `POST /feedback` with empty title
+- **Rule:** Title required.
+- **Expected behavior:** 422.
+- **Traces to:** §5.14
+
+### UC-SC-71 — Reject feedback title exceeding 140 chars
+- **Actor:** System
+- **Trigger:** `POST /feedback` with title > 140 chars
+- **Rule:** Title max 140.
+- **Expected behavior:** 422.
+- **Traces to:** §5.14
+
+### UC-SC-72 — Reject skills-wanted description exceeding 300 chars
+- **Actor:** System
+- **Trigger:** `POST /skills-wanted` with description > 300 chars
+- **Rule:** Description max 300.
+- **Expected behavior:** 422.
+- **Traces to:** §5.13
+
+### UC-SC-73 — Reject invalid PaymentQR platform
+- **Actor:** System
+- **Trigger:** `POST /settings/qr` with platform not in enum
+- **Rule:** Must be one of `venmo | cashapp | paypal | monero | bitcoin | other`.
+- **Expected behavior:** 422.
+- **Traces to:** §5.9
+
+### UC-SC-74 — Reject PaymentQR handle exceeding 100 chars
+- **Actor:** System
+- **Trigger:** `POST /settings/qr` with handle > 100 chars
+- **Rule:** Handle max 100.
+- **Expected behavior:** 422.
+- **Traces to:** §5.9
+
+### UC-SC-75 — Reject feedback vote exceeding rate limit
+- **Actor:** System
+- **Trigger:** `POST /feedback/{id}/vote` when daily count = 20
+- **Rule:** 20 votes/day.
+- **Expected behavior:** 429; no vote.
+- **Traces to:** §5.14
+
+### UC-SC-76 — Reject invalid batch mode value
+- **Actor:** System
+- **Trigger:** `POST /batches` with `mode` not in `{batch, made_to_order}`
+- **Rule:** Mode must be one of the two.
+- **Expected behavior:** 422.
+- **Traces to:** §5.3
+
+### UC-SC-77 — Reject invalid order status value
+- **Actor:** System
+- **Trigger:** `PATCH /orders/{id}` with status not in enum
+- **Rule:** Status must be one of `{ordered, ready, picked_up, cancelled}`.
+- **Expected behavior:** 422.
+- **Traces to:** §5.2
+
+### UC-SC-78 — Reject invalid fulfillment_method
+- **Actor:** System
+- **Trigger:** `POST /orders` with `fulfillment_method` not in `{pickup, delivery}`
+- **Rule:** Must be one of the two.
+- **Expected behavior:** 422.
+- **Traces to:** §5.2
+
+---
+
+**End of Part 2a: System Constraint Use Cases (Data Integrity, State Transitions, Business Logic, Validation).**
+
+Part 2b (System Constraint Use Cases — Authorization, Concurrency, Rate Limit, Time-Based) follows in the next message.
+
+# Use Case Inventory — Community Food Cooperative v1.15
+
+**Part 2b: System Constraint Use Cases (Authorization, Concurrency, Rate Limit, Time-Based)**
+
+Each constraint use case describes what the system must **prevent**. These become test cases directly.
+
+---
+
+## Category 5: Authorization Constraints
+
+### UC-SC-79 — Reject access to another member's order
+- **Actor:** System
+- **Trigger:** `GET /me/orders/{ref}` where the order's `member_id` != authenticated user's `person_id`
+- **Rule:** Members can only view their own orders.
+- **Expected behavior:** 403 Forbidden (or 404 to avoid leaking existence); no data returned.
+- **Traces to:** §9.4, S15
+
+### UC-SC-80 — Reject producer editing another producer's product
+- **Actor:** System
+- **Trigger:** `PATCH /products/{id}` where the product's `producer_id` != authenticated producer's `person_id`
+- **Rule:** Producers can only edit their own products.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §6.4
+
+### UC-SC-81 — Reject member editing another member's feedback
+- **Actor:** System
+- **Trigger:** `PATCH /feedback/{id}` where `feedback.person_id` != authenticated user's `person_id`
+- **Rule:** Only the submitter can edit their feedback.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §5.14
+
+### UC-SC-82 — Reject non-founder editing SystemConfig
+- **Actor:** System
+- **Trigger:** `PATCH /admin/settings` from a non-founder
+- **Rule:** Only the founder can edit `SystemConfig`.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §9.10, §10.4
+
+### UC-SC-83 — Reject non-admin accessing admin routes
+- **Actor:** System
+- **Trigger:** Any request to `/admin/*` from a non-admin
+- **Rule:** Admin routes require `admin` role.
+- **Expected behavior:** 403 Forbidden; redirect to sign in.
+- **Traces to:** §10
+
+### UC-SC-84 — Reject last admin demotion (authorization)
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/demote` when target is the last admin
+- **Rule:** Last admin cannot be demoted.
+- **Expected behavior:** 422; no change.
+- **Traces to:** §9.3, §10.6
+
+### UC-SC-85 — Reject founder demotion (authorization)
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/demote` when target is the founder
+- **Rule:** Founder cannot be demoted by anyone.
+- **Expected behavior:** 422; no change.
+- **Traces to:** §9.3, §10.4
+
+### UC-SC-86 — Reject founder self-removal
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/remove` when target is the founder and the request is from the founder
+- **Rule:** Founder cannot remove their own account; must transfer founder role first.
+- **Expected behavior:** 422; message "Transfer the founder role to another admin before removing your account."
+- **Traces to:** §9.2, §10.4
+
+### UC-SC-87 — Reject non-admin removing users
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/remove` from a non-admin
+- **Rule:** Only admins can remove users.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §9.2
+
+### UC-SC-88 — Reject producer editing another producer's skills-wanted entries
+- **Actor:** System
+- **Trigger:** `PATCH /skills-wanted/{id}` where `skill_wanted.producer_id` != authenticated producer's `person_id`
+- **Rule:** Producers can only edit their own skills-wanted entries.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §5.13
+
+### UC-SC-89 — Reject member voting twice on the same feedback item
+- **Actor:** System
+- **Trigger:** `POST /feedback/{id}/vote` when a vote already exists for this member on this item
+- **Rule:** One vote per member per item.
+- **Expected behavior:** 409 Conflict; no duplicate vote.
+- **Traces to:** §5.14
+
+### UC-SC-90 — Reject member accepting an order they don't own
+- **Actor:** System
+- **Trigger:** `POST /orders/{ref}/confirm-receipt` when order's `member_id` != authenticated user's `person_id`
+- **Rule:** Only the order's member can confirm receipt.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §7.12
+
+### UC-SC-91 — Reject bidder confirming a win for someone else
+- **Actor:** System
+- **Trigger:** `POST /auctions/{id}/confirm` when the auction's `winning_bid_id` doesn't belong to the authenticated member
+- **Rule:** Only the provisional winner can confirm.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §5.4
+
+### UC-SC-92 — Reject producer viewing another producer's orders
+- **Actor:** System
+- **Trigger:** `GET /producer/orders` where the order's `producer_id` != authenticated producer's `person_id`
+- **Rule:** Producers only see their own orders.
+- **Expected behavior:** 403 Forbidden; filtered to own orders.
+- **Traces to:** §6.10
+
+### UC-SC-93 — Reject producer marking picked up on another producer's order
+- **Actor:** System
+- **Trigger:** `POST /orders/{ref}/mark-picked-up` when order's `producer_id` != authenticated producer's `person_id`
+- **Rule:** Only the order's producer can mark picked up.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §6.5
+
+### UC-SC-94 — Reject bidder accessing another bidder's bid detail
+- **Actor:** System
+- **Trigger:** `GET /me/bids/{ref}` where the bid's `member_id` != authenticated user's `person_id`
+- **Rule:** Members see only their own bids.
+- **Expected behavior:** 403 Forbidden (or 404).
+- **Traces to:** §7.11
+
+### UC-SC-95 — Reject admin viewing beyond configured permissions
+- **Actor:** System
+- **Trigger:** Admin attempting an action not permitted by their role (v1.15: single admin role, all actions permitted; this constraint is a placeholder for v1.16+ role separation).
+- **Rule:** Role-based permissions apply.
+- **Expected behavior:** 403 Forbidden.
+- **Traces to:** §10
+
+---
+
+## Category 6: Concurrency Constraints
+
+### UC-SC-96 — Reject concurrent order commits that would oversell batch
+- **Actor:** System
+- **Trigger:** Two simultaneous `POST /orders` for the same batch where total quantity > `available_quantity`
+- **Rule:** Stock reservation must use row-locking; one order succeeds, the other fails.
+- **Expected behavior:** One succeeds; one returns 409 Conflict with "This batch is sold out." No oversell possible.
+- **Traces to:** §5.3, S7, T7
+
+### UC-SC-97 — Reject concurrent queue promotions that would oversell batch
+- **Actor:** System
+- **Trigger:** Two simultaneous queue promotions from the batch open job competing for the same stock
+- **Rule:** Row-locking on `available_quantity`; one promotion succeeds, the other skips.
+- **Expected behavior:** One entry promotes; other entries stay `waiting`.
+- **Traces to:** §5.5, T7, V7
+
+### UC-SC-98 — Reject concurrent bid openings that would exceed available stock
+- **Actor:** System
+- **Trigger:** Two simultaneous `POST /auctions` for the same batch where combined quantity > `available_quantity`
+- **Rule:** Row-locking; one succeeds, the other fails.
+- **Expected behavior:** One succeeds; one returns 422 "Insufficient available stock."
+- **Traces to:** §5.4, S7
+
+### UC-SC-99 — Reject concurrent bid placements at the same amount
+- **Actor:** System
+- **Trigger:** Two simultaneous `POST /bids` at the same amount for the same auction
+- **Rule:** Row-locking on the auction; one bid becomes `active`, the other is rejected or superseded.
+- **Expected behavior:** One succeeds; one returns 409 "Someone placed a higher bid."
+- **Traces to:** §5.4
+
+### UC-SC-100 — Reject concurrent queue joins that would exceed queue ordering
+- **Actor:** System
+- **Trigger:** Two simultaneous `POST /queue` for the same product
+- **Rule:** Row-locking on `QueueEntry` position; positions assigned atomically.
+- **Expected behavior:** Both succeed with distinct positions (no duplicate positions).
+- **Traces to:** §5.5
+
+### UC-SC-101 — Reject concurrent bid confirmations
+- **Actor:** System
+- **Trigger:** Two simultaneous `POST /auctions/{id}/confirm` from the same provisional winner
+- **Rule:** Idempotent confirmation; only one order created.
+- **Expected behavior:** First succeeds; second returns 422 "Already confirmed." No duplicate order.
+- **Traces to:** §5.4
+
+---
+
+## Category 7: Rate Limit / Abuse Constraints
+
+### UC-SC-102 — Reject keyword alert SMS beyond 5/day sub-limit
+- **Actor:** System
+- **Trigger:** Keyword alert would fire when member already received 5 keyword alerts today
+- **Rule:** 5/day sub-limit. Beyond → digest.
+- **Expected behavior:** Alert queued for digest; no individual SMS sent.
+- **Traces to:** §8.4, §5.6
+
+### UC-SC-103 — Reject marketing SMS beyond 10/day total
+- **Actor:** System
+- **Trigger:** Marketing SMS (keyword, product subscription, batch opening) would fire when member already received 10 marketing SMS today
+- **Rule:** 10/day marketing cap. Beyond → digest.
+- **Expected behavior:** Digest queued; no individual SMS sent.
+- **Traces to:** §8.4, §5.6
+
+### UC-SC-104 — Reject QR uploads beyond max_qrs_per_person
+- **Actor:** System
+- **Trigger:** `POST /settings/qr` when active QRs = 10
+- **Rule:** Max 10 QRs per person.
+- **Expected behavior:** 422; no QR created.
+- **Traces to:** §5.9, §17
+
+### UC-SC-105 — Reject media upload beyond tier caps
+- **Actor:** System
+- **Trigger:** `POST /media/images` or `POST /media/videos` when product already at cap
+- **Rule:** Per-product caps (6/1/60s free; 12/3/180s paid).
+- **Expected behavior:** 422; no upload.
+- **Traces to:** §5.8
+
+### UC-SC-106 — Reject OTP sends beyond 5/hour/phone
+- **Actor:** System
+- **Trigger:** `POST /auth/otp/send` when 5 OTPs already sent to this phone in the last hour
+- **Rule:** 5 sends/hour/phone.
+- **Expected behavior:** 429 Too Many Requests; message "Too many verification requests. Try again in an hour."
+- **Traces to:** §5.16
+
+### UC-SC-107 — Reject OTP verification beyond 10 attempts/code
+- **Actor:** System
+- **Trigger:** `POST /auth/otp/verify` when 10 verification attempts already made for this code
+- **Rule:** 10 attempts/code; lockout on excess.
+- **Expected behavior:** 429; message "Too many attempts. Request a new code."
+- **Traces to:** §5.16
+
+### UC-SC-108 — Reject feedback votes beyond 20/day
+- **Actor:** System
+- **Trigger:** `POST /feedback/{id}/vote` when 20 votes cast today
+- **Rule:** 20 votes/day.
+- **Expected behavior:** 429; no vote.
+- **Traces to:** §5.14, §5.16
+
+---
+
+## Category 8: Time-Based Constraints
+
+### UC-SC-109 — Reject bid after ends_ts (clock authority, not job)
+- **Actor:** System
+- **Trigger:** `POST /bids` when `now > auction.ends_ts` even if the close job hasn't run yet
+- **Rule:** `ends_ts` is the authority. Jobs reconcile; they don't gate.
+- **Expected behavior:** 409 Conflict; message "This bid has ended."
+- **Traces to:** §5.4, R14
+
+### UC-SC-110 — Reject order cancellation after ready
+- **Actor:** System
+- **Trigger:** `POST /orders/{ref}/cancel` when `order.status != ordered` OR batch has closed
+- **Rule:** Cancellation only while `ordered` and batch still open.
+- **Expected behavior:** 422; message "This order can no longer be cancelled."
+- **Traces to:** §7.12
+
+### UC-SC-111 — Reject queue entry edit after promotion
+- **Actor:** System
+- **Trigger:** `PATCH /queue/{ref}` when status != waiting
+- **Rule:** Only waiting entries can be edited.
+- **Expected behavior:** 422.
+- **Traces to:** §5.5
+
+### UC-SC-112 — Reject marking batch picked up before pickup window
+- **Actor:** System
+- **Trigger:** `POST /batches/{id}/mark-picked-up` when `now < pickup_window_start`
+- **Rule:** Batch can only be marked picked up during or after the pickup window.
+- **Expected behavior:** 422; message "The pickup window hasn't started yet."
+- **Traces to:** §5.3, T19
+
+### UC-SC-113 — Reject feedback edit after 24h (clock)
+- **Actor:** System
+- **Trigger:** `PATCH /feedback/{id}` when `now - created_ts > 24h`
+- **Rule:** 24h edit window.
+- **Expected behavior:** 422; no change.
+- **Traces to:** §5.14
+
+### UC-SC-114 — Reject specific-date queue entry after 30 days expiry
+- **Actor:** System
+- **Trigger:** Queue promotion would fire for an entry where `now - joined_ts > 30 days` and no matching batch was created
+- **Rule:** Specific-date entries expire after 30 days.
+- **Expected behavior:** Entry `expired`; member notified.
+- **Traces to:** §5.5, T10
+
+### UC-SC-115 — Reject marking ready on a cancelled batch
+- **Actor:** System
+- **Trigger:** `POST /batches/{id}/mark-ready` when `batch.status = cancelled`
+- **Rule:** Cancelled batches cannot be marked ready.
+- **Expected behavior:** 422.
+- **Traces to:** §5.3
+
+### UC-SC-116 — Reject placing order on a closed batch (regardless of job state)
+- **Actor:** System
+- **Trigger:** `POST /orders` when `now > batch.close_ts` even if the close job hasn't run yet
+- **Rule:** `close_ts` is the authority.
+- **Expected behavior:** 409 Conflict; message "This batch has closed."
+- **Traces to:** §5.3
+
+### UC-SC-117 — Reject producer creating batch with past pickup date
+- **Actor:** System
+- **Trigger:** `POST /batches` with `pickup_window_start < now` or `pickup_window_override.start < now`
+- **Rule:** Pickup must be in the future.
+- **Expected behavior:** 422; field error.
+- **Traces to:** §5.3, R28
+
+### UC-SC-118 — Reject stale hold release on already-released holds
+- **Actor:** System
+- **Trigger:** Background job tries to release a hold that was already released (race between order cancel and hold expiry)
+- **Rule:** Idempotent hold release; no-op if already released.
+- **Expected behavior:** No-op; no error.
+- **Traces to:** §14, §5.3
+
+### UC-SC-119 — Reject auto-confirm on already-confirmed orders
+- **Actor:** System
+- **Trigger:** Auto-confirm job fires for an order that was already marked picked up by producer or buyer
+- **Rule:** Idempotent; no-op if already picked up.
+- **Expected behavior:** No-op.
+- **Traces to:** §14, §5.16
+
+### UC-SC-120 — Reject batch open job transition on manually-opened batches
+- **Actor:** System
+- **Trigger:** Batch open job fires for a batch that was already opened (or manually set to open by the producer)
+- **Rule:** Idempotent; no-op if already open.
+- **Expected behavior:** No-op.
+- **Traces to:** §14, §5.3
+
+---
+
+## Summary
+
+| Category | Use case range | Count |
+|---|---|---|
+| Data integrity | UC-SC-01 to UC-SC-14 | 14 |
+| State transitions | UC-SC-15 to UC-SC-22 | 8 |
+| Business logic | UC-SC-23 to UC-SC-49 | 27 |
+| Validation | UC-SC-50 to UC-SC-78 | 29 |
+| Authorization | UC-SC-79 to UC-SC-95 | 17 |
+| Concurrency | UC-SC-96 to UC-SC-101 | 6 |
+| Rate limit / abuse | UC-SC-102 to UC-SC-108 | 7 |
+| Time-based | UC-SC-109 to UC-SC-120 | 12 |
+| **Total** | | **120** |
+
+---
+
+## Notes
+
+- Every constraint use case traces to a specific design section and (where applicable) a specific design decision item from the inconsistency sweeps (S/M/N/B/O/F/A/P/T/X/R/T/V).
+- Concurrency constraints (Category 6) require integration tests that simulate parallel requests; unit tests alone cannot verify row-locking behavior.
+- Rate limit constraints (Category 7) require time-mocked tests to verify daily/hourly resets.
+- Time-based constraints (Category 8) require clock-mocking to verify that `ends_ts`, `close_ts`, and expiry windows are enforced independently of background jobs.
+- Idempotency constraints (UC-SC-118 through UC-SC-120) verify that background jobs are re-runnable without side effects.
+
+---
+
+**End of Part 2b: System Constraint Use Cases.**
+
+`docs/use-cases.md` v1.15 is now complete: Part 1 (116 actor use cases) + Part 2a (78 constraints) + Part 2b (42 constraints) = **236 total use cases**.
