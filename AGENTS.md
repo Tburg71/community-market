@@ -191,6 +191,37 @@ Cancelling a batch:
 - **Do not silently catch and ignore errors.** Log them; surface them.
 - **Do not implement features not in `docs/tasks.md`.** If you think something is missing, note it and ask.
 
+## Documentation when the application changes
+
+When you change code or configuration, keep documentation accurate using this split:
+
+### Source-of-truth specs (approval required)
+
+These define **what the product does**. Do **not** edit them to match a shortcut in code unless the human approves the spec change first:
+
+- `docs/design.md` — system behavior
+- `docs/ui.md` — tokens, components, screens
+- `docs/use-cases.md` — use case inventory and acceptance
+- `docs/tasks.md` — task list, acceptance criteria, and build order (when scope or ordering changes)
+
+If implementation reveals a discrepancy, **stop and ask**: describe the gap, propose a spec or task update, and wait for approval. After approval, update the spec in the **same PR** as the code that implements it.
+
+### Operational docs (update in the same PR as the change)
+
+These describe **how to work in the repo**. Update them whenever the change would mislead the next reader:
+
+| File | Update when… |
+|------|----------------|
+| `README.md` | Setup, scripts, migrations, seed, or local dev workflow changes |
+| `.env.example` | New or renamed required environment variables |
+| `AGENTS.md` | Stack, conventions, verification gate, or agent workflow rules change |
+
+### PR and task hygiene
+
+- In the PR description, list **which docs changed** and why (or explicitly state “no spec changes; code matches §…”). 
+- Per-task acceptance in `docs/tasks.md` may require doc updates (for example stack notes in `AGENTS.md`); satisfy those in the task PR.
+- Do **not** expand scope by rewriting approved specs without approval, even if the rewrite would be “more accurate.”
+
 ## Working pattern
 
 1. Read the task in `docs/tasks.md`. Each task references a use case ID.
