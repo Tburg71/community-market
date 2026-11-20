@@ -145,9 +145,9 @@ Marketing SMS (both mechanisms + bid-related non-transactional messages) counts 
 - **Transactional (no cap, always sent):** order status, bid win, queue promotion, pickup reminders, batch-ready, plan expiry, batch cancellation.
 - **Marketing (10/day cap, digest beyond):** keyword alerts (5/day sub-limit), product subscriptions, batch openings.
 
-### 13. Reviews (deferred to v1.16)
+### 13. Transaction trust (v1.16)
 
-Reviews do not exist in v1.15. Do not build review infrastructure. (Products had reviews in earlier versions; removed.)
+**No public star reviews.** After `picked_up`, bilateral **OrderTrustRating** with double-blind reveal; feedback text is private. Only **`trust_badge_tier`** is public (`docs/design.md` §5.19). Do not build a Yelp-style review wall.
 
 ### 14. Batch cancellation cascade
 
@@ -243,9 +243,9 @@ A task is done when:
 
 ## Helpful references
 
-- Design document: `docs/design.md` (v1.15)
-- UI specification: `docs/ui.md` (v1.15)
-- Use case inventory: `docs/use-cases.md` (v1.15)
+- Design document: `docs/design.md` (v1.16)
+- UI specification: `docs/ui.md` (v1.16)
+- Use case inventory: `docs/use-cases.md` (v1.16)
 - Task list: `docs/tasks.md`
 - Twilio SDK: use the official SDK; do not hand-roll HTTP calls
 - Next.js App Router docs: https://nextjs.org/docs/app

@@ -1,7 +1,7 @@
-# UI Specification — Community Food Cooperative v1.15
+# UI Specification — Community Food Cooperative v1.16
 
-**Version:** 1.0
-**Source spec:** Design Brief v1.15
+**Version:** 1.1
+**Source spec:** Design Brief v1.16
 **Status:** Draft — for review
 
 **Document structure:**
@@ -535,7 +535,16 @@ Used on Product detail.
 - Initials in circle with primary tint background if no photo.
 - Used in producer cards, order details, admin lists.
 
-### 3.13 Empty state pattern
+### 3.13 Trust badge (public)
+
+- Pill or compact chip; **no numeric score**.
+- Tiers: **New**, **Established**, **Trusted** (labels from `Person.trust_badge_tier`).
+- Colors: New = neutral-500 outline; Established = primary tint fill; Trusted = primary fill, white text.
+- Optional `ⓘ` opens tooltip: "Based on completed transactions on this platform. Individual feedback is private."
+- Shown on browse product cards (producer row), producer public profile (M24), member profile (M25), skills/trade rows where a member is named.
+- **Never** show star averages, review counts, or feedback snippets in public UI.
+
+### 3.14 Empty state pattern
 
 ```
         [Icon 48px, neutral-300]
@@ -548,7 +557,7 @@ Used on Product detail.
 - Max width 320px.
 - 24px vertical padding.
 
-### 3.14 Loading skeleton
+### 3.15 Loading skeleton
 
 ```
 ┌─────────────────────────────────┐
@@ -751,6 +760,9 @@ This part covers the member-facing screens. All screens inherit from Part 1 (§1
 | M21 | Settings → Payment QR codes | `/settings/qr` | Upload, list, remove |
 | M22 | Support the community | modal (from Home) | Funding goal, founder QRs |
 | M23 | Notifications (optional v1.15) | `/notifications` | In-app list if enabled |
+| M24 | Producer profile (public) | `/producers/[slug]` | Public; tagline, logo, video, trust badge, products |
+| M25 | Member profile | `/members/[personId]` | Logged-in members only; display name + trust badge |
+| M26 | Rate counterparty | modal on M9 | Double-blind; score + private feedback |
 
 Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does not want in-app notifications beyond SMS, it can be omitted.
 
@@ -1101,7 +1113,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **Actions**
 - Tap image → full-screen carousel.
-- Tap producer name → producer profile (v1.15: link to their browse-filtered view).
+- Tap producer name → producer public profile (M24).
+- Producer row shows **trust badge** (§3.13).
 - Tap batch row → select batch.
 - Tap queue action on sold-out batch → queue flow.
 - Tap "Notify me instead" → creates `ProductSubscription`.
@@ -1993,6 +2006,34 @@ If in-app notifications are enabled in v1.15, this screen lists them. If not, th
 
 ---
 
+## §28a M24 — Producer profile (public)
+
+**Route:** `/producers/[slug]` — **public** (logged-out allowed).
+
+**Layout:** Header with logo or initials avatar, display name, **trust badge**, tagline. Optional profile video (inline player). Product grid (same card pattern as browse). Skills wanted summary (logged-in: full list link).
+
+**Actions:** Tap product → M5. No private feedback or scores displayed.
+
+---
+
+## §28b M25 — Member profile
+
+**Route:** `/members/[personId]` — **requires sign-in** (else redirect M2).
+
+**Layout:** Display name, **trust badge**, minimal metadata (member since). No phone/email unless viewing own profile via settings.
+
+---
+
+## §28c M26 — Rate counterparty (modal)
+
+**Entry:** M9 when `status = picked_up` and rating window open.
+
+**Fields:** Star score 1–5 (required), feedback text (optional, both parties). Copy: "Your feedback is private and shown only to [name] after you both submit."
+
+**States:** Blind (waiting on other party), Revealed (show counterparty's score + text on this order only).
+
+---
+
 **End of Part 2.**
 
 Part 3 (producer and admin screens) follows.
@@ -2028,7 +2069,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 | P19 | My plan | `/producer/settings/plan` | Read-only plan status |
 | P20 | Skills wanted management | `/producer/settings/skills` | List, add, edit, remove |
 | P21 | Auction management (per batch) | `/producer/batches/[id]/auction` | Auction state and actions |
-| P22 | Regulars view | v1.16 — not in v1.15 | Deferred |
+| P22 | Regulars view | v1.16 — deferred | Customer list |
+| P24 | Public profile branding | `/producer/settings/profile` | Tagline, slug, logo, profile video |
 
 ---
 

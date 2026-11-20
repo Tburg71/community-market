@@ -1,7 +1,7 @@
-# Use Case Inventory — Community Food Cooperative v1.15
+# Use Case Inventory — Community Food Cooperative v1.16
 
-**Version:** 1.0
-**Source spec:** Design Brief v1.15
+**Version:** 1.1
+**Source spec:** Design Brief v1.16
 **Document structure:**
 - **Part 1 (this message):** Actor use cases — what members, producers, admins, and the system do.
 - **Part 2a (next message):** System constraint use cases — data integrity, state transitions, business logic, validation.
@@ -53,6 +53,9 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-34 | Member | Profile | Manage my ZIP code | §7.17, §5.11 | Approved |
 | UC-B-35 | Member | Appeal | Appeal a denied producer application | §7.20 | Approved |
 | UC-B-36 | Any visitor | Transparency | View community transparency panel | §7.21, §9.15 | Approved |
+| UC-B-37 | Any visitor | Profile | View producer public profile | §7.22, §5.18 | Approved |
+| UC-B-38 | Member | Profile | View member profile | §7.23, §5.19 | Approved |
+| UC-B-39 | Member | Trust | Rate producer after transaction | §7.24, §5.19 | Approved |
 | UC-P-01 | Producer | Setup | Complete getting-started wizard | §6.2 | Approved |
 | UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
@@ -76,6 +79,8 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-21 | Producer | Orders | Cancel an order | §6.10 | Approved |
 | UC-P-22 | Producer | Dashboard | View producer dashboard | §6.11 | Approved |
 | UC-P-23 | Producer | Plan | View my plan | §6.12, §12.2 | Approved |
+| UC-P-24 | Producer | Profile | Manage public profile branding | §6.13, §5.18 | Approved |
+| UC-P-25 | Producer | Trust | Rate buyer after transaction | §7.24, §5.19 | Approved |
 | UC-A-01 | Admin | Auth | Admin sign in | §10, §13 | Approved |
 | UC-A-02 | Admin | Triage | Review Triage (open items + signals) | §9.16 | Approved |
 | UC-A-03 | Admin | Producers | Approve or deny a producer application | §9.1, §6.1 | Approved |
@@ -112,6 +117,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-S-15 | System | Plans | Check producer plan expiry | §5.12, §14 | Approved |
 | UC-S-16 | System | Signals | Compute bid collusion and queue cancel flags | §14, §5.16 | Approved |
 | UC-S-17 | System | Rate limits | Reset keyword alert daily counters | §14, §8.4 | Approved |
+| UC-S-18 | System | Trust | Recompute trust badge tiers | §5.19, §14 | Approved |
 
 ---
 
@@ -633,6 +639,41 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** None.
 - **Traces to:** §7.21, §9.15
 
+### UC-B-37 — View producer public profile
+- **Actor:** Any visitor (logged-in or logged-out)
+- **Preconditions:** Producer has a `ProducerProfile` with valid slug.
+- **Main flow:**
+  1. Opens `/producers/{slug}` from browse, product detail, or direct link.
+  2. Sees display name, tagline, logo or initials, profile video (if set), **trust badge**, product list.
+- **Alternates:**
+  - A1: Unknown slug → 404.
+- **Postconditions:** None.
+- **Traces to:** §7.22, §5.18
+
+### UC-B-38 — View member profile
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens `/members/{personId}`.
+  2. Sees display name and **trust badge** only (no private contact fields for other members).
+- **Alternates:**
+  - A1: Logged out → redirect to sign-in.
+- **Postconditions:** None.
+- **Traces to:** §7.23, §5.19
+
+### UC-B-39 — Rate producer after transaction
+- **Actor:** Member (buyer on order)
+- **Preconditions:** Order `picked_up`; within rating window; member has not yet rated this order.
+- **Main flow:**
+  1. Opens rate flow from order detail.
+  2. Submits score (1–5) and optional private feedback.
+  3. Until producer submits, member does not see producer's rating.
+  4. After both submit or window closes, member sees producer's score and feedback on this order only.
+- **Alternates:**
+  - A1: Window closed without member rating → one-sided weight only if producer rated.
+- **Postconditions:** `OrderTrustRating` row exists; badge job may update producer tier.
+- **Traces to:** §7.24, §5.19
+
 ---
 
 ## Producer use cases
@@ -931,6 +972,29 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A1: Paid-through in past or within 14 days → prominent "contact admin" prompt.
 - **Postconditions:** None.
 - **Traces to:** §6.12, §12.2
+
+### UC-P-24 — Manage public profile branding
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Settings → Public profile.
+  2. Edits slug (unique), tagline, uploads/replaces/removes logo and profile video.
+  3. Previews public page.
+- **Alternates:**
+  - A1: Slug taken → validation error.
+  - A2: Video over plan duration cap → rejected.
+- **Postconditions:** `ProducerProfile` and linked `MediaUpload` rows updated.
+- **Traces to:** §6.13, §5.18
+
+### UC-P-25 — Rate buyer after transaction
+- **Actor:** Producer
+- **Preconditions:** Order `picked_up`; within rating window; producer has not yet rated this order.
+- **Main flow:**
+  1. Opens rate flow from producer order detail.
+  2. Submits score and optional private feedback (same double-blind rules as UC-B-39).
+  3. After reveal, sees buyer's rating on this order only.
+- **Postconditions:** `OrderTrustRating` row exists; buyer badge may update.
+- **Traces to:** §7.24, §5.19
 
 ---
 
