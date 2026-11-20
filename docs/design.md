@@ -2,7 +2,7 @@
 
 **Version:** 1.16
 **Status:** Approved for build
-**Last updated:** 2026-11-19
+**Last updated:** 2026-11-20
 **This file is the source of truth for system behavior. Do not modify without approval.**
 
 **Changes in v1.16 (approved 2026-11-19):**
@@ -10,6 +10,7 @@
 - **Transaction trust:** after `Order.status = picked_up`, buyer and producer each may rate the other (**double-blind** until both submit or the rating window closes). **Written feedback is private** (revealed only to the counterparty after reveal, never on profiles). **Public trust badge** on producer and member (no numeric scores or review text). One-sided ratings at window close count at **half weight** toward badge math; mutual ratings count at **full weight**. Same flow for all sale channels including trade.
 - **Member profile:** `/members/{personId}` with **opaque id**; **logged-in members only**. Trust badge visible on profile and browse.
 - **Replaces** the earlier v1.16 roadmap item for public product reviews (§5.19).
+- **Order `picked_up` clarifies delivery:** there is no separate `delivered` status; `picked_up` means handoff complete for pickup **and** delivery (§5.7). All `sale_channel` values use `ordered → ready → picked_up`.
 
 **Changes in v1.15:**
 - **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
@@ -168,6 +169,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - An **Order** from queue promotion: `sale_channel = queue`, `batch_id` set to the promoted batch.
 - An **Order** from bid win: `sale_channel = auction`, one `OrderItem`, `winning_bid_id` set, `batch_id` = auction's batch.
 - An **Order** from skills-wanted trade: `sale_channel = trade`, one or more `OrderSkillWanted` rows (same producer), `batch_id` nullable (the actual goods are negotiated offline).
+- An **Order** has no `delivered` status. Terminal handoff is always `picked_up` (pickup or delivery). Every completed order — `buy_now`, `auction`, `queue`, or `trade` — must pass `ready` then `picked_up` before trust ratings apply (§5.19).
 - A **QueueEntry** references one product; `batch_id` set only if the member specified a target date (and that date matches an open batch). Position is FIFO per product. Entries roll over between batches when not promoted. Specific-date entries expire after 30 days if no matching batch is created.
 - A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on product creation, batch opening, and skills-wanted creation. Grouping-agnostic; SMS includes grouping label.
 - A **ProductSubscription** fires on every new batch of that product.
@@ -243,6 +245,15 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - The order's `ready_ts` mirrors the batch's `ready_actual_ts`.
 - Order cancellation releases stock back to the batch.
 
+**Order status — handoff complete (`picked_up`):**
+
+- **Valid transitions:** `ordered → ready → picked_up`, or `cancelled` from `ordered` or `ready`. Skipping `ready` is invalid (UC-SC-15).
+- **`picked_up` = transaction complete at handoff**, not only physical pickup at a farm. It applies when `fulfillment_method` is **`pickup` or `delivery`**. Field names `picked_up_ts` and `picked_up_source` are used for both (no parallel `delivered` enum).
+- **All sale channels** (`buy_now`, `auction`, `queue`, `trade`) use the same lifecycle and must reach `picked_up` for trust ratings, revenue reconciliation, and terminal order state.
+- **Entering `picked_up` from `ready`:** producer marks handoff complete, buyer confirms receipt, or daily auto-confirm after `order_auto_confirm_days` since batch `ready_actual_ts` (sets `picked_up_source` to `producer`, `buyer`, or `auto`).
+- **Delivery:** SMS and UI copy differ from pickup (arrange delivery to buyer ZIP; no pickup-window reminder SMS), but status transitions and completion rules are identical.
+- **Batchless trade orders** (`batch_id` null): producer marks the **order** `ready` then `picked_up` when there is no batch to drive `ready` (build must not require `batch_id` for those transitions).
+
 ### 5.8 Media constraints
 
 Caps depend on producer effective tier (from `SystemConfig`).
@@ -303,6 +314,8 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 **Eligibility:** buyer `postal_code` set AND in `effective_zips` for all items AND `fulfillment_method = delivery` chosen.
 
 **No address storage.** Full address exchanged offline between buyer and producer. Producer sees buyer ZIP on delivery orders.
+
+**Completion status:** delivery orders still end in `Order.status = picked_up` when the buyer receives goods (see §5.7). There is no separate `delivered` state.
 
 **Livestock:** delivery allowed; pickup defaulted at checkout.
 

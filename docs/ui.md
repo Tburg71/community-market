@@ -447,7 +447,7 @@ Examples:
 - Info: `#E3F0FC` bg, `#1565C0` text.
 
 **Status labels used**
-- Order: `Ordered` (neutral), `Ready` (success), `Picked up` (neutral), `Cancelled` (danger).
+- Order: `Ordered` (neutral), `Ready` (success), `Picked up` (neutral), `Cancelled` (danger). Backend status is always `picked_up` at handoff; member UI may show **Received** on delivery orders while keeping the same enum (`docs/design.md` §5.7).
 - Batch: `Scheduled` (info), `Open` (success), `Closed` (neutral), `Ready` (success), `Picked up` (neutral), `Cancelled` (danger).
 - Auction: `Open` (success), `Closed` (neutral), `Cancelled` (danger).
 - Feedback: `Open` (neutral), `Planned` (info), `In progress` (info), `Done` (success), `Declined` (danger).

@@ -76,6 +76,8 @@ ordered → ready → picked_up
 ```
 `picked_up` is terminal. `cancelled` is terminal. Track `picked_up_source` (`producer | buyer | auto`).
 
+There is no `delivered` order status: **`picked_up` means handoff complete** for both pickup and delivery. Every completed order (all `sale_channel` values) must pass `ready` then `picked_up`. See `docs/design.md` §5.7.
+
 ### 4. Batch modes
 
 `Batch.mode` is `batch` or `made_to_order`:
