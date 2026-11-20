@@ -1421,6 +1421,14 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Counters reset.
 - **Traces to:** §14, §8.4
 
+### UC-S-18 — Recompute trust badge tiers
+- **Trigger:** Daily job (and optionally on-demand after rating window close batch).
+- **Main flow:**
+  1. Aggregates weighted `OrderTrustRating` rows per person (mutual = 1.0, one-sided = 0.5).
+  2. Updates `Person.trust_badge_tier` and `trust_badge_updated_ts` per §5.19 thresholds.
+- **Postconditions:** Badges reflect latest eligible ratings.
+- **Traces to:** §5.19, §14
+
 ---
 
 **End of Part 1: Actor Use Cases.**
