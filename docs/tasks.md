@@ -1,7 +1,7 @@
-# Task List — Community Food Cooperative v1.15
+# Task List — Community Food Cooperative v1.16
 
-**Version:** 1.0
-**Source spec:** Design Brief v1.15, UI Spec v1.15, Use Cases v1.15
+**Version:** 1.1
+**Source spec:** Design Brief v1.16, UI Spec v1.16, Use Cases v1.16
 **Status:** Ready for execution
 
 Work tasks **in order**. Do not start a task until the previous one is reviewed and approved. Each task references a use case ID from `docs/use-cases.md` and spec sections from `docs/design.md` and `docs/ui.md`.
@@ -47,19 +47,20 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 ### T1.2 — Full Prisma schema and migrations
 
 **Use case:** All use cases (foundation for everything)
-**Goal:** The complete v1.15 Prisma schema is defined, migrations run cleanly, and the schema matches `docs/design.md` §5.1.
+**Goal:** The complete **v1.16** Prisma schema is defined, migrations run cleanly, and the schema matches `docs/design.md` §5.1.
 
 **Acceptance criteria:**
-- [ ] All entities from §5.1 are defined in `schema.prisma`: Person, Role, PickupLocation, ProducerPlan, ProducerDeliveryConfig, Product, ProductMedia, ProductChannel, Batch, Auction, Bid, Order, OrderItem, OrderSkillWanted, QueueEntry, SkillWanted, KeywordAlert, ProductSubscription, PaymentQR, MediaUpload, Feedback, FeedbackVote, SystemConfig, AdminAction.
-- [ ] All enums defined: role_kind, pickup_location_status, product_status, product_grouping, product_media_kind, product_channel_kind, batch_mode, batch_status, auction_status, bid_status, order_status, payment_pref, sale_channel, fulfillment_kind, queue_entry_status, skill_wanted_status, keyword_alert_status, product_subscription_status, payment_qr_platform, payment_qr_status, media_upload_kind, media_upload_status, feedback_status, admin_action_kind, target_entity_type.
-- [ ] All timestamp conventions applied per §5.17 erratum (created_ts + updated_ts on mutable entities; append-only have creation only; semantically named timestamps where applicable).
+- [ ] All entities from §5.1 are defined in `schema.prisma`: Person, Role, ProducerProfile, OrderTrustRating, PickupLocation, ProducerPlan, ProducerDeliveryConfig, Product, ProductMedia, ProductChannel, Batch, Auction, Bid, Order, OrderItem, OrderSkillWanted, QueueEntry, SkillWanted, KeywordAlert, ProductSubscription, PaymentQR, MediaUpload, Feedback, FeedbackVote, SystemConfig, AdminAction.
+- [ ] All enums defined: role_kind, trust_badge_tier, pickup_location_status, product_status, product_grouping, product_media_kind, product_channel_kind, batch_mode, batch_status, auction_status, bid_status, order_status, payment_pref, sale_channel, fulfillment_kind, queue_entry_status, skill_wanted_status, keyword_alert_status, product_subscription_status, payment_qr_platform, payment_qr_status, media_upload_kind, media_upload_status, feedback_status, admin_action_kind, target_entity_type (incl. `order_trust_rating`).
+- [ ] All timestamp conventions applied per §5.20 erratum (created_ts + updated_ts on mutable entities; append-only have creation only; semantically named timestamps where applicable).
 - [ ] All unique constraints, foreign keys, and indexes from §5.1 present.
 - [ ] `prisma migrate dev` runs cleanly; migration files committed.
-- [ ] Seed script creates `SystemConfig` with all defaults from §17.
-- [ ] No `ProductCapacity` table exists (dropped per §5.17).
+- [ ] Seed script creates `SystemConfig` with all defaults from §17 (incl. trust window **14**, badge thresholds per §5.19).
+- [ ] No `ProductCapacity` table exists (dropped per §5.20).
+- [ ] `SystemConfig` includes `trust_rating_window_days` and trust badge threshold fields (§17).
 - [ ] Tests verify that all tables exist and all enum values are correct.
 
-**Spec sections:** §5.1, §5.17, §17
+**Spec sections:** §5.1, §5.18, §5.19, §5.20, §17
 **Verification:** `prisma migrate dev` succeeds; `prisma studio` shows all tables; count tables equals the expected count from §5.1.
 
 ---
@@ -157,7 +158,7 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 - [ ] Browse page with grouping filter `[All] [Food] [Livestock]` (default Food on first visit; last selection remembered).
 - [ ] Sort dropdown: Soonest pickup (default), Newest, Price low-high, Price high-low, Most ordered. Remembered per member.
 - [ ] Search scoped to selected grouping; debounced.
-- [ ] Product card: image, name, size, price, availability label, delivery label.
+- [ ] Product card: image, name, size, price, availability label, delivery label, producer **trust badge** (logo thumbnail when set — T2.6).
 - [ ] Product detail page (M4, M5 in `docs/ui.md`): image carousel, video, description, city + ZIP (not full address), delivery availability based on member ZIP, batch list (up to 5 with "Show all N dates" toggle), "Notify me" for no-batch products, "About producer" with top 3 skills.
 - [ ] ZIP field in member settings (M18); changing ZIP updates delivery eligibility immediately.
 - [ ] Search works client-side (simple text match; server-side search deferred to v1.16).
@@ -165,6 +166,25 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 
 **Spec sections:** §5.11, §7.1, §7.2, §7.17, `docs/ui.md` M3, M4, M5, M18
 **Verification:** Browse Food vs. Livestock; search "milk" in All vs. Food; set ZIP and see delivery labels change; expand batch list when >5 batches.
+
+---
+
+### T2.6 — Producer public profile (branding)
+
+**Use case:** UC-P-24, UC-B-37
+**Goal:** Producers have a public profile at `/producers/{slug}` with tagline, optional logo and profile video; logged-out visitors can view.
+
+**Acceptance criteria:**
+- [ ] `ProducerProfile` CRUD for owning producer; public `GET` by slug (no auth).
+- [ ] Slug: unique, URL-safe; validated on save; optional redirect from previous slug.
+- [ ] Tagline ≤200 chars.
+- [ ] At most one logo (`producer_logo`) and one profile video (`producer_profile_video`) via R2/Mux; video duration caps match plan tier (same rules as T2.3).
+- [ ] Producer settings UI (`docs/ui.md` P24) and public page (M24).
+- [ ] Product detail and browse link producer name → profile; show logo/initials + trust badge on browse.
+- [ ] No admin pre-approval; admin media removal still works.
+
+**Spec sections:** §5.18, §6.13, `docs/ui.md` M24, P24
+**Verification:** Logged-out user opens `/producers/{slug}`; upload logo + 90s video on free tier (video rejected); paid tier accepts; slug collision rejected.
 
 ---
 
@@ -342,6 +362,26 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 
 **Spec sections:** §5.16, §7.12, §14
 **Verification:** Buyer confirms → source = buyer; wait 7 days with no action → auto-confirm fires, source = auto; concurrent buyer + auto → only one order.
+
+---
+
+### T4.6 — Transaction trust (double-blind ratings and badges)
+
+**Use case:** UC-B-39, UC-B-38, UC-P-25, UC-S-18
+**Goal:** After `picked_up`, buyer and producer rate each other; feedback stays private; public trust badges only.
+
+**Acceptance criteria:**
+- [ ] `OrderTrustRating` API: submit rating (score 1–5 + optional feedback) for eligible orders only; one row per (order, rater).
+- [ ] Double-blind until both submit or `trust_rating_window_days` elapses; then reveal to the two parties on order detail only.
+- [ ] Mutual ratings weight 1.0; one-sided at window close weight 0.5 toward badge math (§5.19).
+- [ ] `Person.trust_badge_tier` updated by daily job; badge shown on browse, M24, M25; no public scores or feedback text.
+- [ ] Member profile `/members/{personId}` requires login; producer profile remains public.
+- [ ] Trade orders use the same rating flow as buy_now.
+- [ ] Tests for blind state, reveal, and badge weighting edge cases.
+- [ ] Constraint cases UC-SC-121–UC-SC-128 pass.
+
+**Spec sections:** §5.19, §7.22–§7.24, `docs/ui.md` M25, M26
+**Verification:** Complete order → both rate → each sees other's feedback on order only; third member sees badges on browse but not feedback; one-sided rate at window end applies half weight.
 
 ---
 
@@ -569,7 +609,7 @@ Part 2 (Phases 6–10) follows in the next message.
 
 **Acceptance criteria:**
 - [ ] `/admin/signin` route with admin guard; non-admin → 403; no admin → seed script provides first admin (per T1.1).
-- [ ] Triage page (A2 in `docs/ui.md`): open items (producer requests, disputes, flagged reviews (v1.16 — placeholder), past-due producers, trials ending in 7 days) + signals (bid collusion flags, queue cancel flags, job failures, SMS delivery alerts).
+- [ ] Triage page (A2 in `docs/ui.md`): open items (producer requests, disputes, past-due producers, trials ending in 7 days) + signals (bid collusion flags, queue cancel flags, job failures, SMS delivery alerts). **No flagged product-review queue** (transaction trust per §5.19).
 - [ ] Each item links to the relevant management screen.
 - [ ] Admin UI: A2 in `docs/ui.md`.
 
@@ -616,8 +656,8 @@ Part 2 (Phases 6–10) follows in the next message.
 
 ### T8.4 — Batch, order, bid, and media management (admin override)
 
-**Use case:** UC-A-07, UC-A-08, UC-A-09, UC-A-10, UC-A-11, UC-SC-20, UC-SC-115
-**Goal:** Admin can view all orders/batches/bids/queues and cancel batches, remove product media, remove QR codes.
+**Use case:** UC-A-07, UC-A-08, UC-A-09, UC-A-10, UC-A-11, UC-A-20, UC-SC-20, UC-SC-115
+**Goal:** Admin can view all orders/batches/bids/queues and cancel batches, remove product media, remove QR codes, void fraudulent trust ratings.
 
 **Acceptance criteria:**
 - [ ] Admin "All orders", "All batches", "All bids", "All queues", "Keyword alerts" views — read-only.
@@ -625,6 +665,7 @@ Part 2 (Phases 6–10) follows in the next message.
 - [ ] Cancel batch with reason → cascade per §5.3; members + producer notified.
 - [ ] Remove product media with reason.
 - [ ] Remove payment QR with reason.
+- [ ] Void trust ratings on order (UC-A-20): reason required; sets `voided_ts`; excluded from badge job; `AdminAction` logged.
 - [ ] Admin log (A19 in `docs/ui.md`) records all actions.
 - [ ] All constraint use cases above pass.
 
@@ -860,16 +901,16 @@ Part 2 (Phases 6–10) follows in the next message.
 | Phase | Tasks | Est. |
 |---|---|---|
 | 1: Foundation | T1.1–T1.2 | 1 wk |
-| 2: Producer setup and product model | T2.1–T2.5 | 2.5 wks |
+| 2: Producer setup and product model | T2.1–T2.6 | 2.75 wks |
 | 3: Batch refactor | T3.1–T3.4 | 2 wks |
-| 4: Order model and checkout | T4.1–T4.5 | 1.5 wks |
+| 4: Order model and checkout | T4.1–T4.6 | 1.75 wks |
 | 5: Bid system | T5.1–T5.4 | 1.5 wks |
 | 6: Queue and trade | T6.1–T6.3 | 1 wk |
 | 7: SMS notifications | T7.1–T7.4 | 1 wk |
 | 8: Admin | T8.1–T8.7 | 1.5 wks |
 | 9: Feedback, Support, Skills, Anti-gaming | T9.1–T9.4 | 1 wk |
 | 10: Polish and launch | T10.1–T10.5 | 1 wk |
-| **Total** | **43 tasks** | **~14 weeks** |
+| **Total** | **45 tasks** | **~14.5 weeks** |
 
 The estimate has grown from earlier (9–12 weeks) due to the accumulated anti-gaming, admin, and settlement features. If time-to-launch is critical, tasks can be re-prioritized — see the note below.
 
@@ -885,4 +926,4 @@ Removing those three saves ~1 week. The core producer → member → pickup flow
 
 ---
 
-**End of `docs/tasks.md` v1.15.**
+**End of `docs/tasks.md` v1.16.**

@@ -1,9 +1,17 @@
 # Design Brief — Community Food Cooperative
 
-**Version:** 1.15
+**Version:** 1.16
 **Status:** Approved for build
-**Last updated:** 2026-11-17
+**Last updated:** 2026-11-20
 **This file is the source of truth for system behavior. Do not modify without approval.**
+
+**Changes in v1.16 (approved 2026-11-19):**
+- **Producer public profile:** unique URL slug (`/producers/{slug}`), tagline, optional **one logo image** and **one profile video** (video duration caps match producer plan tiers). Visible to **logged-out visitors**. No admin pre-approval before publish; admin may remove media per existing media rules.
+- **Transaction trust:** after `Order.status = picked_up`, buyer and producer each may rate the other (**double-blind** until both submit or the rating window closes). **Written feedback is private** (revealed only to the counterparty after reveal, never on profiles). **Public trust badge** on producer and member (no numeric scores or review text). One-sided ratings at window close count at **half weight** toward badge math; mutual ratings count at **full weight**. Same flow for all sale channels including trade.
+- **Member profile:** `/members/{personId}` with **opaque id**; **logged-in members only**. Trust badge visible on profile and browse.
+- **Replaces** the earlier v1.16 roadmap item for public product reviews (§5.19).
+- **Order `picked_up` clarifies delivery:** there is no separate `delivered` status; `picked_up` means handoff complete for pickup **and** delivery (§5.7). All `sale_channel` values use `ordered → ready → picked_up`.
+- **Doc consistency (2026-11-20):** amends v1.16 approved **2026-11-19** — triage/admin trust moderation (no product reviews), badge tier defaults (§5.19, §17), trust SMS template, admin void ratings (§9.14).
 
 **Changes in v1.15:**
 - **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
@@ -21,7 +29,7 @@
 - **Keyword alerts** fire on batch opening (in addition to product creation and skills-wanted creation).
 - **`ProductSubscription`** ("notify me" on a specific product) distinct from `KeywordAlert`.
 - **Withdrawal** of in-app notification screen (SMS-only).
-- **Reviews** do not exist in v1.15 (removed; may return in a future release).
+- **Product reviews** do not exist; **transaction trust badges** (§5.19) replace public star reviews.
 
 **Changes carried from v1.14:**
 - Membership is free; producer plans are the primary paid feature.
@@ -79,7 +87,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - No SMS command interface (SMS is notifications only).
 - No metrics, analytics, or CSV exports.
 - No AI features.
-- No public review system (removed in v1.15).
+- No public star reviews or review wall (transaction trust uses badges only — §5.19).
 - No waitlist re-confirmation or reminder cadences.
 - No anti-snipe bid extension.
 - No outbid SMS notifications.
@@ -116,7 +124,9 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 
 | Entity | Key fields |
 |---|---|
-| **Person** | id, email, password_hash, display_name, phone_e164, sms_opt_in, postal_code (nullable, 5-digit US), created_ts |
+| **Person** | id, email, password_hash, display_name, phone_e164, sms_opt_in, postal_code (nullable, 5-digit US), trust_badge_tier (`new \| established \| trusted`), trust_badge_updated_ts (nullable), created_ts |
+| **ProducerProfile** | person_id (PK, producer), slug (unique, URL-safe), tagline (nullable, ≤200 chars), logo_media_upload_id (nullable), profile_video_media_upload_id (nullable), updated_ts |
+| **OrderTrustRating** | id, order_id, rater_id, ratee_id, score (integer 1–5), feedback_text (nullable, ≤1000 chars), submitted_ts, voided_ts (nullable; admin fraud void excludes from badge math), unique (order_id, rater_id) |
 | **Role** | person_id, role (`member \| producer \| admin \| founder`), granted_ts |
 | **PickupLocation** | id, producer_id, label (nullable), street_address, city, state (2-letter US), postal_code, notes (nullable), pickup_hours (JSON array of `{day_of_week, start_time, end_time}` in producer timezone), status (`active \| removed`), created_ts |
 | **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), notes (nullable), updated_ts |
@@ -135,11 +145,11 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **KeywordAlert** | id, member_id, keyword (lowercase, trimmed), status (`active \| paused`), created_ts, last_notified_ts (nullable) |
 | **ProductSubscription** | id, member_id, product_id, status (`active \| paused`), created_ts, last_notified_ts (nullable) |
 | **PaymentQR** | id, person_id, platform (`venmo \| cashapp \| paypal \| monero \| bitcoin \| other`), label (nullable), handle (nullable, up to 100 chars), qr_image_url, note (nullable), status (`active \| removed`), created_ts |
-| **MediaUpload** | id, person_id, product_id (nullable), kind (`image \| video \| qr`), status (`pending \| processing \| ready \| failed \| orphaned`), source_url, processed_url, poster_url, bytes, content_type, created_ts, ready_ts |
+| **MediaUpload** | id, person_id, product_id (nullable), kind (`image \| video \| qr \| producer_logo \| producer_profile_video`), status (`pending \| processing \| ready \| failed \| orphaned`), source_url, processed_url, poster_url, bytes, content_type, created_ts, ready_ts |
 | **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable), created_ts, updated_ts |
 | **FeedbackVote** | id, feedback_id, person_id, created_ts — unique (feedback_id, person_id) |
-| **SystemConfig** | single row: home_country, feedback_vote_daily_limit, keyword_rate_limit_per_day, keyword_digest_threshold, auction_confirm_window_hours_default, auction_min_confirm_window_hours, auction_bid_minimum_cents, auction_close_job_interval_seconds, cart_hold_minutes, order_auto_confirm_days, max_qrs_per_person, media_free_max_images, media_free_max_videos, media_free_max_video_seconds, media_paid_max_images, media_paid_max_videos, media_paid_max_video_seconds, max_processed_image_bytes, max_processed_qr_bytes, support_modal_enabled, support_modal_text, support_funding_enabled, support_funding_target_cents, support_funding_raised_cents, support_funding_period_label, home_banner_text, invite_code_required, invite_code, bid_collusion_threshold_wins, bid_collusion_threshold_cancellations, queue_cancel_flag_threshold, queue_cancel_flag_window_days, otp_max_per_hour_per_phone, otp_max_attempts_per_code, updated_ts |
-| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| feedback \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
+| **SystemConfig** | single row: … (see §17), including `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
+| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
 
 ### 5.2 Rules
 
@@ -160,6 +170,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - An **Order** from queue promotion: `sale_channel = queue`, `batch_id` set to the promoted batch.
 - An **Order** from bid win: `sale_channel = auction`, one `OrderItem`, `winning_bid_id` set, `batch_id` = auction's batch.
 - An **Order** from skills-wanted trade: `sale_channel = trade`, one or more `OrderSkillWanted` rows (same producer), `batch_id` nullable (the actual goods are negotiated offline).
+- An **Order** has no `delivered` status. Terminal handoff is always `picked_up` (pickup or delivery). Every completed order — `buy_now`, `auction`, `queue`, or `trade` — must pass `ready` then `picked_up` before trust ratings apply (§5.19).
 - A **QueueEntry** references one product; `batch_id` set only if the member specified a target date (and that date matches an open batch). Position is FIFO per product. Entries roll over between batches when not promoted. Specific-date entries expire after 30 days if no matching batch is created.
 - A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on product creation, batch opening, and skills-wanted creation. Grouping-agnostic; SMS includes grouping label.
 - A **ProductSubscription** fires on every new batch of that product.
@@ -168,7 +179,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - **Delivery** eligibility: buyer has `postal_code` set, ZIP is in the product's effective ZIP list, and all order items are delivery-eligible. No address is stored.
 - **`SystemConfig`** is a single row. Founder-editable fields listed above; media caps apply to new uploads only.
 - **`AdminAction`** is append-only. Every admin write operation creates one row with a reason.
-- **Reviews** do not exist in v1.15.
+- **Product reviews** do not exist; see **transaction trust** (§5.19).
 - **No in-app notification screen**; SMS is the notification channel.
 - **Feedback** is up-only, anonymous, 24h edit window while `open`, members-only.
 - **Founder** cannot be demoted; only founder edits `SystemConfig`; only founder transfers the founder role.
@@ -235,6 +246,15 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - The order's `ready_ts` mirrors the batch's `ready_actual_ts`.
 - Order cancellation releases stock back to the batch.
 
+**Order status — handoff complete (`picked_up`):**
+
+- **Valid transitions:** `ordered → ready → picked_up`, or `cancelled` from `ordered` or `ready`. Skipping `ready` is invalid (UC-SC-15).
+- **`picked_up` = transaction complete at handoff**, not only physical pickup at a farm. It applies when `fulfillment_method` is **`pickup` or `delivery`**. Field names `picked_up_ts` and `picked_up_source` are used for both (no parallel `delivered` enum).
+- **All sale channels** (`buy_now`, `auction`, `queue`, `trade`) use the same lifecycle and must reach `picked_up` for trust ratings, revenue reconciliation, and terminal order state.
+- **Entering `picked_up` from `ready`:** producer marks handoff complete, buyer confirms receipt, or daily auto-confirm after `order_auto_confirm_days` since batch `ready_actual_ts` (sets `picked_up_source` to `producer`, `buyer`, or `auto`).
+- **Delivery:** SMS and UI copy differ from pickup (arrange delivery to buyer ZIP; no pickup-window reminder SMS), but status transitions and completion rules are identical.
+- **Batchless trade orders** (`batch_id` null): producer marks the **order** `ready` then `picked_up` when there is no batch to drive `ready` (build must not require `batch_id` for those transitions).
+
 ### 5.8 Media constraints
 
 Caps depend on producer effective tier (from `SystemConfig`).
@@ -295,6 +315,8 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 **Eligibility:** buyer `postal_code` set AND in `effective_zips` for all items AND `fulfillment_method = delivery` chosen.
 
 **No address storage.** Full address exchanged offline between buyer and producer. Producer sees buyer ZIP on delivery orders.
+
+**Completion status:** delivery orders still end in `Order.status = picked_up` when the buyer receives goods (see §5.7). There is no separate `delivered` state.
 
 **Livestock:** delivery allowed; pickup defaulted at checkout.
 
@@ -365,7 +387,53 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 - **No device/IP logging** in v1.15 (v1.16 consideration).
 - **Terms of Service** prohibit shill bidding; admin removal is enforcement.
 
-### 5.17 Data model notes
+### 5.18 Producer public profile (branding)
+
+- One **`ProducerProfile`** row per producer (`person_id`). Created on first producer approval or first branding save.
+- **`slug`** — unique, URL-safe, derived from display name (or business name field if added later); shown at `/producers/{slug}`. **Public to logged-out visitors.** On slug change, preserve old slug redirect when practical (implementation detail in build task).
+- **`tagline`** — optional short business description (≤200 chars).
+- **Logo** — at most **one** active logo (`MediaUpload` with `kind = producer_logo`). Uses the same R2 + Sharp pipeline as product images (client resize, EXIF strip). Does not count toward product image caps.
+- **Profile video** — at most **one** active profile video (`kind = producer_profile_video`). Mux upload; duration caps match **producer plan** (60s free / 180s paid), same rules as product video. Does not count toward product video caps.
+- **No admin pre-approval** before publish. Admin may remove offending media via existing admin media tools (reason required, logged).
+- Browse and product detail link producer name → producer profile. Producer group headers on browse show logo (or initials avatar per `docs/ui.md` §3.12) and **trust badge**.
+
+### 5.19 Transaction trust and badges
+
+**Purpose:** Airbnb-style bilateral trust after real transactions, without a public review wall.
+
+**Eligibility:**
+- Only when `Order.status = picked_up` (all sale channels: buy_now, auction, queue, trade).
+- One rating per **rater per order** (`OrderTrustRating` with `rater_id` = buyer or producer, `ratee_id` = counterparty).
+- Rating window opens at `picked_up_ts`; closes at `picked_up_ts + trust_rating_window_days` (default **14**, from `SystemConfig`).
+
+**Double-blind:**
+- Each party may submit **score (1–5)** and optional **feedback text** (both directions may include text).
+- Neither party sees the other's submission until **both** have submitted **or** the window closes.
+- After reveal, each party sees **only their counterparty's score and feedback for that order**. No third party (including admin UI default) sees feedback text unless a future abuse workflow is added.
+- Feedback text is **never** shown on profiles, browse, or search.
+
+**Badge (public):**
+- `Person.trust_badge_tier`: `new | established | trusted` — shown on **producer profile**, **member profile** (logged-in), **browse** cards, and anywhere producer/member identity appears in lists.
+- **Never** show numeric average, star count, or review snippets publicly.
+- Badge tiers computed from internal aggregates using **non-voided** `OrderTrustRating` rows where the person is `ratee_id`:
+  - **Weighting:** mutual completion (both rated same order) = **1.0** each; one-sided submission still in window at close = **0.5** for that row's contribution to badge math.
+  - Orders excluded from badge math when admin voids ratings for fraud (logged `AdminAction`; §9.14).
+- **`SystemConfig` defaults (seed §17):** compute `weighted_count` (sum of weights) and `weighted_average` (weighted mean of scores 1–5), then:
+  - **`new`:** `weighted_count < trust_badge_established_min_weighted` (default **3**).
+  - **`established`:** `weighted_count ≥ trust_badge_established_min_weighted` and `weighted_average ≥ trust_badge_established_min_average` (default **4.0**) and below trusted bar.
+  - **`trusted`:** `weighted_count ≥ trust_badge_trusted_min_weighted` (default **10**) and `weighted_average ≥ trust_badge_trusted_min_average` (default **4.5**).
+  - `trust_badge_new_max_weighted` (default **2**) — informational cap for UI copy ("new" until enough data); tier logic uses the rules above.
+  - Averages stored in `SystemConfig` as tenths (e.g. **40** = 4.0) or decimals per implementation; founder may edit via §17 after launch.
+- Tooltip copy (public): explains badge is based on completed transactions on the platform, not individual reviews.
+
+**Member profile visibility:**
+- Route `/members/{personId}` uses **opaque `Person.id`** (not a name slug).
+- **Requires authenticated member** session; logged-out requests redirect to sign-in.
+
+**Jobs:**
+- Daily job recomputes `trust_badge_tier` for persons with new or expired rating activity (§14).
+
+### 5.20 Data model notes
 
 - **No `ProductCapacity`** — dropped; batch creation replaces it.
 - **No `Product.lead_time_days`** — dropped; batch `close_ts`/`ready_ts` define lead time.
@@ -548,6 +616,12 @@ At-a-glance operational view:
 - Renewal prompt if `paid_through_ts` is in the past or within 14 days.
 - No self-service signup or payment; admin-managed offline.
 
+### 6.13 Manage producer public profile
+
+- Producer settings → **Public profile**: edit tagline; upload/replace/remove logo and profile video; preview public page.
+- Slug auto-suggested from display name; producer may edit slug subject to uniqueness validation.
+- Media uses §5.18 caps and pipelines; no admin pre-approval.
+
 ## 7. Member flows
 
 ### 7.1 Browse
@@ -562,6 +636,7 @@ At-a-glance operational view:
 
 **Product card:**
 - Primary image thumbnail (1:1).
+- Producer line shows name, optional logo thumbnail, and **trust badge** (member line shows badge on skills/trade surfaces where member identity appears).
 - Name, size, price.
 - Availability: "Available [date]" (soonest open batch), "Sold out" (all open batches sold out), or "No batches open" (no open batches).
 - Delivery label: "Pickup only" / "Delivery available" / "Delivery available — $X.XX" (if fee override).
@@ -774,6 +849,22 @@ At-a-glance operational view:
 - Does not show individual applicants (privacy).
 - Available to all visitors (logged-in or not).
 
+### 7.22 View producer profile (public)
+
+- Route `/producers/{slug}` — **no login required**.
+- Shows: display name, tagline, logo or initials, profile video (if set), **trust badge**, active products list, skills wanted summary (logged-in members see full skills per §5.13 rules).
+
+### 7.23 View member profile
+
+- Route `/members/{personId}` — **logged-in members only**.
+- Shows: display name, **trust badge** (no private contact info beyond what already appears on orders).
+
+### 7.24 Rate counterparty after transaction
+
+- After `picked_up`, member and producer see a **Rate your experience** prompt on order detail and optionally via SMS deep link (when SMS tasks exist).
+- Double-blind flow per §5.19; same for trade orders.
+- After reveal, counterparty rating visible only on that order's detail to the two parties.
+
 ## 8. SMS notifications
 
 All SMS are outbound only. No inbound commands or reply parsing (except `STOP` / `HELP` / `START` compliance keywords).
@@ -784,6 +875,7 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 - Order created → producer.
 - Order accepted / ready / picked up / cancelled → member.
 - Bid won (provisional) → member.
+- Order `picked_up` (member and producer, when trust ratings enabled) → counterparty optional **rate this order** deep link (§8.2); not blocked by marketing cap.
 - Bid lost → member.
 - Queue position confirmed → member.
 - Queue promoted to order → member.
@@ -831,6 +923,7 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 | Batch cancelled | Affected members | "The batch for [product] on [date] was cancelled. [link]" |
 | Producer application approved | Applicant | "Welcome! Your producer application was approved. [link]" |
 | Producer application denied | Applicant | "Your producer application was not approved. Reason: [reason]. Contact the founder to appeal. [link]" |
+| Order completed (`picked_up`) | Member and/or producer | "How was your order with [counterparty first name]? Rate your experience (private): [order detail deep link]" — send when order enters `picked_up` if SMS trust prompt enabled; transactional. Optional v1.16 if full SMS phase bundles templates; in-app prompt on M9 is required regardless. |
 
 ### 8.3 Compliance
 
@@ -1019,9 +1112,12 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
 4. Resolved disputes cannot be reopened.
 5. `AdminAction` logged for every action.
 
-### 9.14 Manage moderation (flagged reviews — deferred to v1.16)
+### 9.14 Trust rating abuse and void (no product review wall)
 
-Reviews do not exist in v1.15. Moderation queue is not active in v1.15. The admin moderation screen exists but shows "No reviews to moderate."
+- **No public product reviews** and **no flagged-review queue**. Transaction trust (§5.19) is private bilateral ratings + public badges only.
+- **Launch:** admin handles abuse via disputes (§9.13), member removal (§9.2), and **void trust ratings** on an order (below). Nav item **Moderation (A10)** shows a deferred placeholder: "Trust rating abuse workflow not launch-blocking."
+- **Void trust ratings (available at launch):** from admin order detail, admin may void one or both `OrderTrustRating` rows for an order with required reason — e.g. fraud, harassment, shill pattern. Voided rows are excluded from badge math; parties may lose visibility of that rating on the order detail. Log `AdminAction` with `target_entity_type = order` or `order_trust_rating`. Triggers badge recompute (UC-S-18).
+- **Post-launch (optional):** dedicated trust-abuse queue, member "report rating" flow, and admin browse of feedback text — see §18 (not launch-blocking).
 
 ### 9.15 View transparency metrics
 
@@ -1038,7 +1134,6 @@ Reviews do not exist in v1.15. Moderation queue is not active in v1.15. The admi
 Triage aggregates open items and signals:
 - Producer requests awaiting review.
 - Open disputes (sorted by age, oldest first).
-- Flagged reviews (v1.16 — none in v1.15).
 - Producers past due on plan.
 - Trials ending in next 7 days.
 - **Bid collusion flags** (bidder won ≥3 bids from same producer with ≥2 resulting orders cancelled or never picked up).
@@ -1207,6 +1302,7 @@ The stack was chosen for **a solo founder building a small community app**, prio
 | Media orphan cleanup | Daily | Delete `MediaUpload` rows not attached within 24h |
 | Producer plan expiry check | Daily, midnight | Recompute effective tier; send "plan expired" and "plan expiring soon" (T-14) SMS |
 | Bid collusion + queue cancel flag computation | Daily | Compute flags for Triage |
+| Trust badge recompute | Daily | Recompute `Person.trust_badge_tier` from `OrderTrustRating` rows |
 
 Video transcoding is handled asynchronously by Mux.
 
@@ -1255,6 +1351,13 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - Bid collusion thresholds (wins = 3, cancellations = 2)
 - Queue cancel flag thresholds (3 in 30 days)
 - OTP rate limits (5/hour/phone; 10 attempts/code)
+- Trust rating window (`trust_rating_window_days`, default **14**)
+- Trust badge thresholds (seed defaults; founder-editable):
+  - `trust_badge_established_min_weighted` — min weighted rating count for **established**, default **3**
+  - `trust_badge_trusted_min_weighted` — min weighted count for **trusted**, default **10**
+  - `trust_badge_established_min_average` — min weighted mean score, default **4.0** (store as tenths **40** or decimal per implementation)
+  - `trust_badge_trusted_min_average` — default **4.5** (tenths **45**)
+  - `trust_badge_new_max_weighted` — default **2** (UX hint for "new" badge copy)
 
 **Environment-level (not UI-editable):**
 - SMS / R2 / Mux / Postgres credentials
@@ -1359,8 +1462,8 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - **Featured placement** — producer pays a fee (admin-marked offline) to feature a product on the home page, targeted by ZIP and/or keyword match. Auto-expires; admin can extend/cancel with reason. Metrics: impressions, clicks. `SystemConfig` gains `max_active_featured_placements`, `featured_placement_fee_cents`, `featured_placement_max_duration_days`. Admin actions: `create_featured_placement`, `extend_featured_placement`, `cancel_featured_placement`.
 - **Outbid SMS** — notify members when they're outbid.
 - **Device/IP logging** — for collusion detection.
-- **Reviews** — reinstated with the verified-purchase model (order-scoped, 48h edit window, product-level rating, derived store sentiment).
-- **Moderation queue** — flagged reviews.
+- **Transaction trust** — shipped in v1.16 (§5.19); product-level public reviews remain out of scope.
+- **Moderation queue** — optional future abuse workflow for trust ratings (not launch-blocking).
 - **Recommendations engine** — introduces the "Recommended" sort option as a new addition alongside existing sorts.
 - **Multi-batch bulk edit** — edit shared fields across a batch group.
 - **Automated account recovery.**
@@ -1388,6 +1491,6 @@ Roughly **9–12 weeks part-time** with AI assistance.
 
 ---
 
-**Document status: v1.15 — APPROVED for build.**
+**Document status: v1.16 — APPROVED for build (approved 2026-11-19; amended 2026-11-20).**
 
 Sections 1–19 complete. This document is the source of truth for system behavior. Changes require approval and version increment.

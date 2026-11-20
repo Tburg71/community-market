@@ -1,7 +1,7 @@
-# Use Case Inventory — Community Food Cooperative v1.15
+# Use Case Inventory — Community Food Cooperative v1.16
 
-**Version:** 1.0
-**Source spec:** Design Brief v1.15
+**Version:** 1.1
+**Source spec:** Design Brief v1.16
 **Document structure:**
 - **Part 1 (this message):** Actor use cases — what members, producers, admins, and the system do.
 - **Part 2a (next message):** System constraint use cases — data integrity, state transitions, business logic, validation.
@@ -53,6 +53,9 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-34 | Member | Profile | Manage my ZIP code | §7.17, §5.11 | Approved |
 | UC-B-35 | Member | Appeal | Appeal a denied producer application | §7.20 | Approved |
 | UC-B-36 | Any visitor | Transparency | View community transparency panel | §7.21, §9.15 | Approved |
+| UC-B-37 | Any visitor | Profile | View producer public profile | §7.22, §5.18 | Approved |
+| UC-B-38 | Member | Profile | View member profile | §7.23, §5.19 | Approved |
+| UC-B-39 | Member | Trust | Rate producer after transaction | §7.24, §5.19 | Approved |
 | UC-P-01 | Producer | Setup | Complete getting-started wizard | §6.2 | Approved |
 | UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
@@ -76,6 +79,8 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-21 | Producer | Orders | Cancel an order | §6.10 | Approved |
 | UC-P-22 | Producer | Dashboard | View producer dashboard | §6.11 | Approved |
 | UC-P-23 | Producer | Plan | View my plan | §6.12, §12.2 | Approved |
+| UC-P-24 | Producer | Profile | Manage public profile branding | §6.13, §5.18 | Approved |
+| UC-P-25 | Producer | Trust | Rate buyer after transaction | §7.24, §5.19 | Approved |
 | UC-A-01 | Admin | Auth | Admin sign in | §10, §13 | Approved |
 | UC-A-02 | Admin | Triage | Review Triage (open items + signals) | §9.16 | Approved |
 | UC-A-03 | Admin | Producers | Approve or deny a producer application | §9.1, §6.1 | Approved |
@@ -92,9 +97,10 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-A-14 | Admin | Skills | View all skills wanted | §9.11, §5.13 | Approved |
 | UC-A-15 | Admin | Feedback | Manage feedback | §9.12, §5.14 | Approved |
 | UC-A-16 | Admin | Disputes | Manage a dispute | §9.13 | Approved |
-| UC-A-17 | Admin | Moderation | Moderation queue (deferred to v1.16) | §9.14, §18 | Deferred |
+| UC-A-17 | Admin | Trust | Trust rating abuse queue (deferred) | §9.14, §18 | Deferred |
 | UC-A-18 | Admin | Transparency | View transparency metrics | §9.15 | Approved |
 | UC-A-19 | Admin | Triage | Review bid collusion and queue cancel flags | §9.16, §5.16 | Approved |
+| UC-A-20 | Admin | Trust | Void order trust ratings (fraud) | §9.14, §5.19 | Approved |
 | UC-S-01 | System | Batch | Open scheduled batches (batch open job) | §14, §5.3 | Approved |
 | UC-S-02 | System | Batch | Close open batches (batch close job) | §14, §5.3 | Approved |
 | UC-S-03 | System | Bid | Close bids at end time | §14, §5.4 | Approved |
@@ -112,6 +118,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-S-15 | System | Plans | Check producer plan expiry | §5.12, §14 | Approved |
 | UC-S-16 | System | Signals | Compute bid collusion and queue cancel flags | §14, §5.16 | Approved |
 | UC-S-17 | System | Rate limits | Reset keyword alert daily counters | §14, §8.4 | Approved |
+| UC-S-18 | System | Trust | Recompute trust badge tiers | §5.19, §14 | Approved |
 
 ---
 
@@ -633,6 +640,41 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** None.
 - **Traces to:** §7.21, §9.15
 
+### UC-B-37 — View producer public profile
+- **Actor:** Any visitor (logged-in or logged-out)
+- **Preconditions:** Producer has a `ProducerProfile` with valid slug.
+- **Main flow:**
+  1. Opens `/producers/{slug}` from browse, product detail, or direct link.
+  2. Sees display name, tagline, logo or initials, profile video (if set), **trust badge**, product list.
+- **Alternates:**
+  - A1: Unknown slug → 404.
+- **Postconditions:** None.
+- **Traces to:** §7.22, §5.18
+
+### UC-B-38 — View member profile
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens `/members/{personId}`.
+  2. Sees display name and **trust badge** only (no private contact fields for other members).
+- **Alternates:**
+  - A1: Logged out → redirect to sign-in.
+- **Postconditions:** None.
+- **Traces to:** §7.23, §5.19
+
+### UC-B-39 — Rate producer after transaction
+- **Actor:** Member (buyer on order)
+- **Preconditions:** Order `picked_up`; within rating window; member has not yet rated this order.
+- **Main flow:**
+  1. Opens rate flow from order detail.
+  2. Submits score (1–5) and optional private feedback.
+  3. Until producer submits, member does not see producer's rating.
+  4. After both submit or window closes, member sees producer's score and feedback on this order only.
+- **Alternates:**
+  - A1: Window closed without member rating → one-sided weight only if producer rated.
+- **Postconditions:** `OrderTrustRating` row exists; badge job may update producer tier.
+- **Traces to:** §7.24, §5.19
+
 ---
 
 ## Producer use cases
@@ -932,6 +974,29 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** None.
 - **Traces to:** §6.12, §12.2
 
+### UC-P-24 — Manage public profile branding
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens Settings → Public profile.
+  2. Edits slug (unique), tagline, uploads/replaces/removes logo and profile video.
+  3. Previews public page.
+- **Alternates:**
+  - A1: Slug taken → validation error.
+  - A2: Video over plan duration cap → rejected.
+- **Postconditions:** `ProducerProfile` and linked `MediaUpload` rows updated.
+- **Traces to:** §6.13, §5.18
+
+### UC-P-25 — Rate buyer after transaction
+- **Actor:** Producer
+- **Preconditions:** Order `picked_up`; within rating window; producer has not yet rated this order.
+- **Main flow:**
+  1. Opens rate flow from producer order detail.
+  2. Submits score and optional private feedback (same double-blind rules as UC-B-39).
+  3. After reveal, sees buyer's rating on this order only.
+- **Postconditions:** `OrderTrustRating` row exists; buyer badge may update.
+- **Traces to:** §7.24, §5.19
+
 ---
 
 ## Admin use cases
@@ -954,7 +1019,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Logged in as admin.
 - **Main flow:**
   1. Opens Triage (default landing).
-  2. Sees open items: producer requests, disputes, flagged reviews (v1.16), past-due producers, trials ending.
+  2. Sees open items: producer requests, disputes, past-due producers, trials ending (no product-review or flagged-review queue).
   3. Sees signals: bid collusion flags, queue cancel flags, job failures, SMS delivery alerts.
   4. Taps any item → management screen.
 - **Alternates:** None.
@@ -1133,16 +1198,29 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Dispute state updated; associated actions applied.
 - **Traces to:** §9.13
 
-### UC-A-17 — Moderation queue (deferred)
+### UC-A-17 — Trust rating abuse queue (deferred)
 - **Actor:** Admin
-- **Preconditions:** Flagged reviews exist (v1.16).
+- **Preconditions:** None at launch.
 - **Main flow:**
-  1. Opens Moderation.
-  2. Sees flagged reviews.
-  3. Approves, removes, or escalates.
-- **Alternates:** In v1.15, screen shows "No reviews to moderate."
-- **Postconditions:** Decision recorded.
+  1. Opens Moderation (A10).
+  2. Sees placeholder: no trust-abuse queue at launch; disputes and void ratings (UC-A-20) cover enforcement.
+- **Alternates:**
+  - A1 (post-launch, optional): flagged bilateral ratings appear in queue for review per §18.
+- **Postconditions:** None at launch.
 - **Traces to:** §9.14, §18
+
+### UC-A-20 — Void order trust ratings
+- **Actor:** Admin
+- **Preconditions:** Order has one or both `OrderTrustRating` rows; not already voided.
+- **Main flow:**
+  1. Opens admin order detail.
+  2. Chooses void one or both ratings with required reason (fraud, harassment, shill pattern).
+  3. Sets `voided_ts` on selected rows; excludes from badge math; `AdminAction` logged.
+  4. Badge recompute job may update tiers (UC-S-18).
+- **Alternates:**
+  - A1: Reason empty → blocked.
+- **Postconditions:** Voided ratings excluded from public badge aggregates; parties see order-level outcome per product rules.
+- **Traces to:** §9.14, §5.19
 
 ### UC-A-18 — View transparency metrics
 - **Actor:** Admin (and public)
@@ -1357,13 +1435,21 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Counters reset.
 - **Traces to:** §14, §8.4
 
+### UC-S-18 — Recompute trust badge tiers
+- **Trigger:** Daily job (and optionally on-demand after rating window close batch).
+- **Main flow:**
+  1. Aggregates weighted `OrderTrustRating` rows per person (mutual = 1.0, one-sided = 0.5).
+  2. Updates `Person.trust_badge_tier` and `trust_badge_updated_ts` per §5.19 thresholds.
+- **Postconditions:** Badges reflect latest eligible ratings.
+- **Traces to:** §5.19, §14
+
 ---
 
 **End of Part 1: Actor Use Cases.**
 
 Part 2a (System Constraint Use Cases — data integrity, state transitions, business logic, validation) follows in the next message.
 
-# Use Case Inventory — Community Food Cooperative v1.15
+# Use Case Inventory — Community Food Cooperative v1.16
 
 **Part 2a: System Constraint Use Cases (Data Integrity, State Transitions, Business Logic, Validation)**
 
@@ -1944,7 +2030,7 @@ Each constraint use case describes what the system must **prevent** — invalid 
 
 Part 2b (System Constraint Use Cases — Authorization, Concurrency, Rate Limit, Time-Based) follows in the next message.
 
-# Use Case Inventory — Community Food Cooperative v1.15
+# Use Case Inventory — Community Food Cooperative v1.16
 
 **Part 2b: System Constraint Use Cases (Authorization, Concurrency, Rate Limit, Time-Based)**
 
@@ -2262,6 +2348,66 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 ---
 
+## Category 9: Transaction trust constraints
+
+### UC-SC-121 — Reject trust rating before order picked_up
+- **Actor:** System
+- **Trigger:** `POST /orders/{id}/trust-rating` when `Order.status != picked_up`
+- **Rule:** Ratings only after handoff complete (§5.7, §5.19).
+- **Expected behavior:** 422; no row created.
+- **Traces to:** §5.19
+
+### UC-SC-122 — Reject duplicate trust rating per order per rater
+- **Actor:** System
+- **Trigger:** Second `POST` for same `(order_id, rater_id)`
+- **Rule:** Unique `(order_id, rater_id)` on `OrderTrustRating`.
+- **Expected behavior:** 409 or 422; no duplicate.
+- **Traces to:** §5.19
+
+### UC-SC-123 — Reject trust score outside 1–5
+- **Actor:** System
+- **Trigger:** Submit with `score` ∉ {1,2,3,4,5}
+- **Rule:** Integer score required.
+- **Expected behavior:** 422; field error.
+- **Traces to:** §5.19
+
+### UC-SC-124 — Reject counterparty rating reveal before double-blind conditions met
+- **Actor:** System
+- **Trigger:** `GET` order trust ratings for party A before both submitted and before window close
+- **Rule:** Neither party sees the other's score/feedback until both submit or window closes (§5.19).
+- **Expected behavior:** 200 with blind state only (no counterparty fields); no leak via API.
+- **Traces to:** §5.19
+
+### UC-SC-125 — Reject trust rating submission after window close
+- **Actor:** System
+- **Trigger:** `POST` after `picked_up_ts + trust_rating_window_days`
+- **Rule:** Window closed; no new submissions.
+- **Expected behavior:** 422; message that window closed.
+- **Traces to:** §5.19, §17
+
+### UC-SC-126 — Reject trust rating by non-counterparty
+- **Actor:** System
+- **Trigger:** `POST` when authenticated person is neither buyer nor producer on the order
+- **Rule:** Rater must be order member or producer.
+- **Expected behavior:** 403.
+- **Traces to:** §5.19
+
+### UC-SC-127 — Reject public exposure of private trust feedback text
+- **Actor:** System
+- **Trigger:** Browse, profile, or search APIs aggregating `feedback_text`
+- **Rule:** Feedback text is private; only `trust_badge_tier` is public.
+- **Expected behavior:** Fields omitted from public responses; admin default UI does not list feedback text at launch.
+- **Traces to:** §5.19
+
+### UC-SC-128 — Exclude voided trust ratings from badge recompute
+- **Actor:** System
+- **Trigger:** UC-S-18 job aggregates ratings
+- **Rule:** Rows with `voided_ts` set do not contribute to weighted_count or weighted_average.
+- **Expected behavior:** Voided rows ignored; tiers reflect remaining eligible ratings.
+- **Traces to:** §5.19, §9.14
+
+---
+
 ## Summary
 
 | Category | Use case range | Count |
@@ -2274,7 +2420,8 @@ Each constraint use case describes what the system must **prevent**. These becom
 | Concurrency | UC-SC-96 to UC-SC-101 | 6 |
 | Rate limit / abuse | UC-SC-102 to UC-SC-108 | 7 |
 | Time-based | UC-SC-109 to UC-SC-120 | 12 |
-| **Total** | | **120** |
+| Transaction trust | UC-SC-121 to UC-SC-128 | 8 |
+| **Total** | | **128** |
 
 ---
 
@@ -2290,4 +2437,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.15 is now complete: Part 1 (116 actor use cases) + Part 2a (78 constraints) + Part 2b (42 constraints) = **236 total use cases**.
+`docs/use-cases.md` v1.16: Part 1 (**102** actor use cases) + Part 2 (**128** constraint use cases, incl. UC-SC-121–128 transaction trust) = **230 total use cases**.

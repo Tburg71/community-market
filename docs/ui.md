@@ -1,8 +1,8 @@
-# UI Specification — Community Food Cooperative v1.15
+# UI Specification — Community Food Cooperative v1.16
 
-**Version:** 1.0
-**Source spec:** Design Brief v1.15
-**Status:** Draft — for review
+**Version:** 1.1
+**Source spec:** Design Brief v1.16
+**Status:** Approved for build (v1.16; amended 2026-11-20)
 
 **Document structure:**
 - **Part 1 (this document):** Design tokens, layout and navigation, component library.
@@ -447,7 +447,7 @@ Examples:
 - Info: `#E3F0FC` bg, `#1565C0` text.
 
 **Status labels used**
-- Order: `Ordered` (neutral), `Ready` (success), `Picked up` (neutral), `Cancelled` (danger).
+- Order: `Ordered` (neutral), `Ready` (success), `Picked up` (neutral), `Cancelled` (danger). Backend status is always `picked_up` at handoff; member UI may show **Received** on delivery orders while keeping the same enum (`docs/design.md` §5.7).
 - Batch: `Scheduled` (info), `Open` (success), `Closed` (neutral), `Ready` (success), `Picked up` (neutral), `Cancelled` (danger).
 - Auction: `Open` (success), `Closed` (neutral), `Cancelled` (danger).
 - Feedback: `Open` (neutral), `Planned` (info), `In progress` (info), `Done` (success), `Declined` (danger).
@@ -535,7 +535,16 @@ Used on Product detail.
 - Initials in circle with primary tint background if no photo.
 - Used in producer cards, order details, admin lists.
 
-### 3.13 Empty state pattern
+### 3.13 Trust badge (public)
+
+- Pill or compact chip; **no numeric score**.
+- Tiers: **New**, **Established**, **Trusted** (labels from `Person.trust_badge_tier`).
+- Colors: New = neutral-500 outline; Established = primary tint fill; Trusted = primary fill, white text.
+- Optional `ⓘ` opens tooltip: "Based on completed transactions on this platform. Individual feedback is private."
+- Shown on browse product cards (producer row), producer public profile (M24), member profile (M25), skills/trade rows where a member is named.
+- **Never** show star averages, review counts, or feedback snippets in public UI.
+
+### 3.14 Empty state pattern
 
 ```
         [Icon 48px, neutral-300]
@@ -548,7 +557,7 @@ Used on Product detail.
 - Max width 320px.
 - 24px vertical padding.
 
-### 3.14 Loading skeleton
+### 3.15 Loading skeleton
 
 ```
 ┌─────────────────────────────────┐
@@ -751,6 +760,9 @@ This part covers the member-facing screens. All screens inherit from Part 1 (§1
 | M21 | Settings → Payment QR codes | `/settings/qr` | Upload, list, remove |
 | M22 | Support the community | modal (from Home) | Funding goal, founder QRs |
 | M23 | Notifications (optional v1.15) | `/notifications` | In-app list if enabled |
+| M24 | Producer profile (public) | `/producers/[slug]` | Public; tagline, logo, video, trust badge, products |
+| M25 | Member profile | `/members/[personId]` | Logged-in members only; display name + trust badge |
+| M26 | Rate counterparty | modal on M9 | Double-blind; score + private feedback |
 
 Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does not want in-app notifications beyond SMS, it can be omitted.
 
@@ -1101,7 +1113,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **Actions**
 - Tap image → full-screen carousel.
-- Tap producer name → producer profile (v1.15: link to their browse-filtered view).
+- Tap producer name → producer public profile (M24).
+- Producer row shows **trust badge** (§3.13).
 - Tap batch row → select batch.
 - Tap queue action on sold-out batch → queue flow.
 - Tap "Notify me instead" → creates `ProductSubscription`.
@@ -1993,6 +2006,34 @@ If in-app notifications are enabled in v1.15, this screen lists them. If not, th
 
 ---
 
+## §28a M24 — Producer profile (public)
+
+**Route:** `/producers/[slug]` — **public** (logged-out allowed).
+
+**Layout:** Header with logo or initials avatar, display name, **trust badge**, tagline. Optional profile video (inline player). Product grid (same card pattern as browse). Skills wanted summary (logged-in: full list link).
+
+**Actions:** Tap product → M5. No private feedback or scores displayed.
+
+---
+
+## §28b M25 — Member profile
+
+**Route:** `/members/[personId]` — **requires sign-in** (else redirect M2).
+
+**Layout:** Display name, **trust badge**, minimal metadata (member since). No phone/email unless viewing own profile via settings.
+
+---
+
+## §28c M26 — Rate counterparty (modal)
+
+**Entry:** M9 when `status = picked_up` and rating window open.
+
+**Fields:** Star score 1–5 (required), feedback text (optional, both parties). Copy: "Your feedback is private and shown only to [name] after you both submit."
+
+**States:** Blind (waiting on other party), Revealed (show counterparty's score + text on this order only).
+
+---
+
 **End of Part 2.**
 
 Part 3 (producer and admin screens) follows.
@@ -2028,7 +2069,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 | P19 | My plan | `/producer/settings/plan` | Read-only plan status |
 | P20 | Skills wanted management | `/producer/settings/skills` | List, add, edit, remove |
 | P21 | Auction management (per batch) | `/producer/batches/[id]/auction` | Auction state and actions |
-| P22 | Regulars view | v1.16 — not in v1.15 | Deferred |
+| P22 | Regulars view | v1.16 — deferred | Customer list |
+| P24 | Public profile branding | `/producer/settings/profile` | Tagline, slug, logo, profile video |
 
 ---
 
@@ -3159,13 +3201,11 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 │ Feedback │  │ Oldest: 3 days ago                 │  │
 │ Subs     │  │ [Review]                           │  │
 │ Featured │  └────────────────────────────────────┘  │
-│ Media    │  ┌────────────────────────────────────┐  │
-│ Keywords │  │ 1 flagged review                   │  │
-│ Skills   │  │ [Review]                           │  │
-│ Audit    │  └────────────────────────────────────┘  │
-│ Settings │  ┌────────────────────────────────────┐  │
-│          │  │ 4 producers past due on plan      │  │
-│          │  │ [Review]                           │  │
+│ Media    │  (no open-item card for product reviews or
+│ Keywords │   flagged trust ratings at launch — §9.14)
+│ Skills   │  ┌────────────────────────────────────┐  │
+│ Audit    │  │ 4 producers past due on plan      │  │
+│ Settings │  │ [Review]                           │  │
 │          │  └────────────────────────────────────┘  │
 │          │  ┌────────────────────────────────────┐  │
 │          │  │ 2 trials ending in 7 days         │  │
@@ -3182,8 +3222,8 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 ```
 
 **Sections**
-- Open items (things admins can act on): producer requests, disputes, flagged reviews, past-due producers, trials ending soon.
-- Signals (informational): job failures, delivery rate alerts, abuse patterns.
+- Open items (things admins can act on): producer requests, disputes, past-due producers, trials ending soon. **No product-review or flagged-review queue** (transaction trust only — §5.19).
+- Signals (informational): bid collusion flags, queue-cancel flags, job failures, SMS delivery rate alerts.
 
 **Actions**
 - Tap item → relevant admin screen.
@@ -3257,7 +3297,7 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 │          │  RECENT ORDERS                           │
 │          │  ...                                     │
 │          │                                          │
-│          │  RECENT REVIEWS / DISPUTES               │
+│          │  RECENT DISPUTES / ADMIN ACTIONS         │
 │          │  ...                                     │
 │          │                                          │
 │          │  ADMIN LOG (about this user)             │
@@ -3331,7 +3371,7 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 
 **Notes**
 - Similar to P14 but with full buyer/producer info, pickup address, delivery ZIP, and event timeline including batch events.
-- Actions: cancel order (with reason), mark no-show (v1.15 — no-show is only via dispute resolution), link to disputes.
+- Actions: cancel order (with reason), mark no-show (v1.15 — no-show is only via dispute resolution), link to disputes, **void trust ratings** for the order (reason required, UC-A-20).
 
 ---
 
@@ -3346,14 +3386,14 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 
 ---
 
-### A10 — Moderation
+### A10 — Moderation (trust abuse — deferred)
 
-**Purpose:** Review flagged product reviews.
+**Purpose:** Placeholder for a **future trust-rating abuse queue** (§9.14, §18). **Not launch-blocking.**
 
 **Notes**
-- List of flagged reviews with text, product, store, author first name, flag reason.
-- Actions per review: Approve / Remove / Escalate (each requires note for remove/escalate).
-- Writes `ModerationDecision` and `AdminAction`.
+- **Launch:** empty state — "No trust rating abuse queue. Use disputes and **void ratings** on order detail (UC-A-20)."
+- **No product reviews** to moderate (public review wall is out of scope).
+- Post-launch (optional): flagged bilateral ratings, admin review of private feedback text with reason logging.
 
 ---
 
@@ -3675,4 +3715,4 @@ Extends Part 1 §3.16:
 
 **End of Part 3.**
 
-Part 3 completes the screen inventory. Combined with Part 1 (Foundation) and Part 2 (Member screens), the UI spec covers all v1.15 screens with wireframes and annotations.
+Part 3 completes the screen inventory. Combined with Part 1 (Foundation) and Part 2 (Member screens), the UI spec covers **v1.16** screens with wireframes and annotations (including M24–M26 producer/member trust profiles and rate modal).

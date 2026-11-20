@@ -76,6 +76,8 @@ ordered → ready → picked_up
 ```
 `picked_up` is terminal. `cancelled` is terminal. Track `picked_up_source` (`producer | buyer | auto`).
 
+There is no `delivered` order status: **`picked_up` means handoff complete** for both pickup and delivery. Every completed order (all `sale_channel` values) must pass `ready` then `picked_up`. See `docs/design.md` §5.7.
+
 ### 4. Batch modes
 
 `Batch.mode` is `batch` or `made_to_order`:
@@ -145,9 +147,9 @@ Marketing SMS (both mechanisms + bid-related non-transactional messages) counts 
 - **Transactional (no cap, always sent):** order status, bid win, queue promotion, pickup reminders, batch-ready, plan expiry, batch cancellation.
 - **Marketing (10/day cap, digest beyond):** keyword alerts (5/day sub-limit), product subscriptions, batch openings.
 
-### 13. Reviews (deferred to v1.16)
+### 13. Transaction trust (v1.16)
 
-Reviews do not exist in v1.15. Do not build review infrastructure. (Products had reviews in earlier versions; removed.)
+**No public star reviews.** After `picked_up`, bilateral **OrderTrustRating** with double-blind reveal; feedback text is private. Only **`trust_badge_tier`** is public (`docs/design.md` §5.19). Do not build a Yelp-style review wall. Admin **Triage** has no flagged-review queue; trust abuse uses disputes plus **void ratings** on orders (`docs/design.md` §9.14, UC-A-20).
 
 ### 14. Batch cancellation cascade
 
@@ -243,9 +245,9 @@ A task is done when:
 
 ## Helpful references
 
-- Design document: `docs/design.md` (v1.15)
-- UI specification: `docs/ui.md` (v1.15)
-- Use case inventory: `docs/use-cases.md` (v1.15)
+- Design document: `docs/design.md` (v1.16)
+- UI specification: `docs/ui.md` (v1.16)
+- Use case inventory: `docs/use-cases.md` (v1.16)
 - Task list: `docs/tasks.md`
 - Twilio SDK: use the official SDK; do not hand-roll HTTP calls
 - Next.js App Router docs: https://nextjs.org/docs/app
