@@ -11,6 +11,7 @@
 - **Member profile:** `/members/{personId}` with **opaque id**; **logged-in members only**. Trust badge visible on profile and browse.
 - **Replaces** the earlier v1.16 roadmap item for public product reviews (§5.19).
 - **Order `picked_up` clarifies delivery:** there is no separate `delivered` status; `picked_up` means handoff complete for pickup **and** delivery (§5.7). All `sale_channel` values use `ordered → ready → picked_up`.
+- **Doc consistency (2026-11-20):** amends v1.16 approved **2026-11-19** — triage/admin trust moderation (no product reviews), badge tier defaults (§5.19, §17), trust SMS template, admin void ratings (§9.14).
 
 **Changes in v1.15:**
 - **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
@@ -125,7 +126,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 |---|---|
 | **Person** | id, email, password_hash, display_name, phone_e164, sms_opt_in, postal_code (nullable, 5-digit US), trust_badge_tier (`new \| established \| trusted`), trust_badge_updated_ts (nullable), created_ts |
 | **ProducerProfile** | person_id (PK, producer), slug (unique, URL-safe), tagline (nullable, ≤200 chars), logo_media_upload_id (nullable), profile_video_media_upload_id (nullable), updated_ts |
-| **OrderTrustRating** | id, order_id, rater_id, ratee_id, score (integer 1–5), feedback_text (nullable, ≤1000 chars), submitted_ts, unique (order_id, rater_id) |
+| **OrderTrustRating** | id, order_id, rater_id, ratee_id, score (integer 1–5), feedback_text (nullable, ≤1000 chars), submitted_ts, voided_ts (nullable; admin fraud void excludes from badge math), unique (order_id, rater_id) |
 | **Role** | person_id, role (`member \| producer \| admin \| founder`), granted_ts |
 | **PickupLocation** | id, producer_id, label (nullable), street_address, city, state (2-letter US), postal_code, notes (nullable), pickup_hours (JSON array of `{day_of_week, start_time, end_time}` in producer timezone), status (`active \| removed`), created_ts |
 | **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), notes (nullable), updated_ts |
@@ -147,8 +148,8 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **MediaUpload** | id, person_id, product_id (nullable), kind (`image \| video \| qr \| producer_logo \| producer_profile_video`), status (`pending \| processing \| ready \| failed \| orphaned`), source_url, processed_url, poster_url, bytes, content_type, created_ts, ready_ts |
 | **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable), created_ts, updated_ts |
 | **FeedbackVote** | id, feedback_id, person_id, created_ts — unique (feedback_id, person_id) |
-| **SystemConfig** | single row: home_country, feedback_vote_daily_limit, keyword_rate_limit_per_day, keyword_digest_threshold, auction_confirm_window_hours_default, auction_min_confirm_window_hours, auction_bid_minimum_cents, auction_close_job_interval_seconds, cart_hold_minutes, order_auto_confirm_days, max_qrs_per_person, media_free_max_images, media_free_max_videos, media_free_max_video_seconds, media_paid_max_images, media_paid_max_videos, media_paid_max_video_seconds, max_processed_image_bytes, max_processed_qr_bytes, support_modal_enabled, support_modal_text, support_funding_enabled, support_funding_target_cents, support_funding_raised_cents, support_funding_period_label, home_banner_text, invite_code_required, invite_code, bid_collusion_threshold_wins, bid_collusion_threshold_cancellations, queue_cancel_flag_threshold, queue_cancel_flag_window_days, otp_max_per_hour_per_phone, otp_max_attempts_per_code, trust_rating_window_days, trust_badge_new_max_weighted (nullable), trust_badge_established_min_weighted (nullable), trust_badge_trusted_min_weighted (nullable), updated_ts |
-| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| feedback \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
+| **SystemConfig** | single row: … (see §17), including `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
+| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
 
 ### 5.2 Rules
 
@@ -414,9 +415,15 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 **Badge (public):**
 - `Person.trust_badge_tier`: `new | established | trusted` — shown on **producer profile**, **member profile** (logged-in), **browse** cards, and anywhere producer/member identity appears in lists.
 - **Never** show numeric average, star count, or review snippets publicly.
-- Badge tiers computed from internal aggregates (implementation sets thresholds in `SystemConfig` or code constants documented in build):
-  - **Weighting:** mutual completion (both rated same order) = **1.0**; one-sided submission at window close = **0.5** for the submitter's contribution to badge math.
-  - Orders excluded from badge math when admin voids ratings for fraud (logged `AdminAction`).
+- Badge tiers computed from internal aggregates using **non-voided** `OrderTrustRating` rows where the person is `ratee_id`:
+  - **Weighting:** mutual completion (both rated same order) = **1.0** each; one-sided submission still in window at close = **0.5** for that row's contribution to badge math.
+  - Orders excluded from badge math when admin voids ratings for fraud (logged `AdminAction`; §9.14).
+- **`SystemConfig` defaults (seed §17):** compute `weighted_count` (sum of weights) and `weighted_average` (weighted mean of scores 1–5), then:
+  - **`new`:** `weighted_count < trust_badge_established_min_weighted` (default **3**).
+  - **`established`:** `weighted_count ≥ trust_badge_established_min_weighted` and `weighted_average ≥ trust_badge_established_min_average` (default **4.0**) and below trusted bar.
+  - **`trusted`:** `weighted_count ≥ trust_badge_trusted_min_weighted` (default **10**) and `weighted_average ≥ trust_badge_trusted_min_average` (default **4.5**).
+  - `trust_badge_new_max_weighted` (default **2**) — informational cap for UI copy ("new" until enough data); tier logic uses the rules above.
+  - Averages stored in `SystemConfig` as tenths (e.g. **40** = 4.0) or decimals per implementation; founder may edit via §17 after launch.
 - Tooltip copy (public): explains badge is based on completed transactions on the platform, not individual reviews.
 
 **Member profile visibility:**
@@ -868,6 +875,7 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 - Order created → producer.
 - Order accepted / ready / picked up / cancelled → member.
 - Bid won (provisional) → member.
+- Order `picked_up` (member and producer, when trust ratings enabled) → counterparty optional **rate this order** deep link (§8.2); not blocked by marketing cap.
 - Bid lost → member.
 - Queue position confirmed → member.
 - Queue promoted to order → member.
@@ -915,6 +923,7 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 | Batch cancelled | Affected members | "The batch for [product] on [date] was cancelled. [link]" |
 | Producer application approved | Applicant | "Welcome! Your producer application was approved. [link]" |
 | Producer application denied | Applicant | "Your producer application was not approved. Reason: [reason]. Contact the founder to appeal. [link]" |
+| Order completed (`picked_up`) | Member and/or producer | "How was your order with [counterparty first name]? Rate your experience (private): [order detail deep link]" — send when order enters `picked_up` if SMS trust prompt enabled; transactional. Optional v1.16 if full SMS phase bundles templates; in-app prompt on M9 is required regardless. |
 
 ### 8.3 Compliance
 
@@ -1103,9 +1112,12 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
 4. Resolved disputes cannot be reopened.
 5. `AdminAction` logged for every action.
 
-### 9.14 Manage moderation (flagged reviews — deferred to v1.16)
+### 9.14 Trust rating abuse and void (no product review wall)
 
-Reviews do not exist in v1.15. Moderation queue is not active in v1.15. The admin moderation screen exists but shows "No reviews to moderate."
+- **No public product reviews** and **no flagged-review queue**. Transaction trust (§5.19) is private bilateral ratings + public badges only.
+- **Launch:** admin handles abuse via disputes (§9.13), member removal (§9.2), and **void trust ratings** on an order (below). Nav item **Moderation (A10)** shows a deferred placeholder: "Trust rating abuse workflow not launch-blocking."
+- **Void trust ratings (available at launch):** from admin order detail, admin may void one or both `OrderTrustRating` rows for an order with required reason — e.g. fraud, harassment, shill pattern. Voided rows are excluded from badge math; parties may lose visibility of that rating on the order detail. Log `AdminAction` with `target_entity_type = order` or `order_trust_rating`. Triggers badge recompute (UC-S-18).
+- **Post-launch (optional):** dedicated trust-abuse queue, member "report rating" flow, and admin browse of feedback text — see §18 (not launch-blocking).
 
 ### 9.15 View transparency metrics
 
@@ -1122,7 +1134,6 @@ Reviews do not exist in v1.15. Moderation queue is not active in v1.15. The admi
 Triage aggregates open items and signals:
 - Producer requests awaiting review.
 - Open disputes (sorted by age, oldest first).
-- Flagged reviews (v1.16 — none in v1.15).
 - Producers past due on plan.
 - Trials ending in next 7 days.
 - **Bid collusion flags** (bidder won ≥3 bids from same producer with ≥2 resulting orders cancelled or never picked up).
@@ -1340,8 +1351,13 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - Bid collusion thresholds (wins = 3, cancellations = 2)
 - Queue cancel flag thresholds (3 in 30 days)
 - OTP rate limits (5/hour/phone; 10 attempts/code)
-- Trust rating window (`trust_rating_window_days`, default 14)
-- Trust badge tier thresholds (founder-editable after launch if exposed in SystemConfig)
+- Trust rating window (`trust_rating_window_days`, default **14**)
+- Trust badge thresholds (seed defaults; founder-editable):
+  - `trust_badge_established_min_weighted` — min weighted rating count for **established**, default **3**
+  - `trust_badge_trusted_min_weighted` — min weighted count for **trusted**, default **10**
+  - `trust_badge_established_min_average` — min weighted mean score, default **4.0** (store as tenths **40** or decimal per implementation)
+  - `trust_badge_trusted_min_average` — default **4.5** (tenths **45**)
+  - `trust_badge_new_max_weighted` — default **2** (UX hint for "new" badge copy)
 
 **Environment-level (not UI-editable):**
 - SMS / R2 / Mux / Postgres credentials
@@ -1475,6 +1491,6 @@ Roughly **9–12 weeks part-time** with AI assistance.
 
 ---
 
-**Document status: v1.16 — APPROVED for build (amended 2026-11-19).**
+**Document status: v1.16 — APPROVED for build (approved 2026-11-19; amended 2026-11-20).**
 
 Sections 1–19 complete. This document is the source of truth for system behavior. Changes require approval and version increment.

@@ -149,7 +149,7 @@ Marketing SMS (both mechanisms + bid-related non-transactional messages) counts 
 
 ### 13. Transaction trust (v1.16)
 
-**No public star reviews.** After `picked_up`, bilateral **OrderTrustRating** with double-blind reveal; feedback text is private. Only **`trust_badge_tier`** is public (`docs/design.md` §5.19). Do not build a Yelp-style review wall.
+**No public star reviews.** After `picked_up`, bilateral **OrderTrustRating** with double-blind reveal; feedback text is private. Only **`trust_badge_tier`** is public (`docs/design.md` §5.19). Do not build a Yelp-style review wall. Admin **Triage** has no flagged-review queue; trust abuse uses disputes plus **void ratings** on orders (`docs/design.md` §9.14, UC-A-20).
 
 ### 14. Batch cancellation cascade
 

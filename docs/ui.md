@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Source spec:** Design Brief v1.16
-**Status:** Draft — for review
+**Status:** Approved for build (v1.16; amended 2026-11-20)
 
 **Document structure:**
 - **Part 1 (this document):** Design tokens, layout and navigation, component library.
@@ -3201,13 +3201,11 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 │ Feedback │  │ Oldest: 3 days ago                 │  │
 │ Subs     │  │ [Review]                           │  │
 │ Featured │  └────────────────────────────────────┘  │
-│ Media    │  ┌────────────────────────────────────┐  │
-│ Keywords │  │ 1 flagged review                   │  │
-│ Skills   │  │ [Review]                           │  │
-│ Audit    │  └────────────────────────────────────┘  │
-│ Settings │  ┌────────────────────────────────────┐  │
-│          │  │ 4 producers past due on plan      │  │
-│          │  │ [Review]                           │  │
+│ Media    │  (no open-item card for product reviews or
+│ Keywords │   flagged trust ratings at launch — §9.14)
+│ Skills   │  ┌────────────────────────────────────┐  │
+│ Audit    │  │ 4 producers past due on plan      │  │
+│ Settings │  │ [Review]                           │  │
 │          │  └────────────────────────────────────┘  │
 │          │  ┌────────────────────────────────────┐  │
 │          │  │ 2 trials ending in 7 days         │  │
@@ -3224,8 +3222,8 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 ```
 
 **Sections**
-- Open items (things admins can act on): producer requests, disputes, flagged reviews, past-due producers, trials ending soon.
-- Signals (informational): job failures, delivery rate alerts, abuse patterns.
+- Open items (things admins can act on): producer requests, disputes, past-due producers, trials ending soon. **No product-review or flagged-review queue** (transaction trust only — §5.19).
+- Signals (informational): bid collusion flags, queue-cancel flags, job failures, SMS delivery rate alerts.
 
 **Actions**
 - Tap item → relevant admin screen.
@@ -3299,7 +3297,7 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 │          │  RECENT ORDERS                           │
 │          │  ...                                     │
 │          │                                          │
-│          │  RECENT REVIEWS / DISPUTES               │
+│          │  RECENT DISPUTES / ADMIN ACTIONS         │
 │          │  ...                                     │
 │          │                                          │
 │          │  ADMIN LOG (about this user)             │
@@ -3373,7 +3371,7 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 
 **Notes**
 - Similar to P14 but with full buyer/producer info, pickup address, delivery ZIP, and event timeline including batch events.
-- Actions: cancel order (with reason), mark no-show (v1.15 — no-show is only via dispute resolution), link to disputes.
+- Actions: cancel order (with reason), mark no-show (v1.15 — no-show is only via dispute resolution), link to disputes, **void trust ratings** for the order (reason required, UC-A-20).
 
 ---
 
@@ -3388,14 +3386,14 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 
 ---
 
-### A10 — Moderation
+### A10 — Moderation (trust abuse — deferred)
 
-**Purpose:** Review flagged product reviews.
+**Purpose:** Placeholder for a **future trust-rating abuse queue** (§9.14, §18). **Not launch-blocking.**
 
 **Notes**
-- List of flagged reviews with text, product, store, author first name, flag reason.
-- Actions per review: Approve / Remove / Escalate (each requires note for remove/escalate).
-- Writes `ModerationDecision` and `AdminAction`.
+- **Launch:** empty state — "No trust rating abuse queue. Use disputes and **void ratings** on order detail (UC-A-20)."
+- **No product reviews** to moderate (public review wall is out of scope).
+- Post-launch (optional): flagged bilateral ratings, admin review of private feedback text with reason logging.
 
 ---
 
@@ -3717,4 +3715,4 @@ Extends Part 1 §3.16:
 
 **End of Part 3.**
 
-Part 3 completes the screen inventory. Combined with Part 1 (Foundation) and Part 2 (Member screens), the UI spec covers all v1.15 screens with wireframes and annotations.
+Part 3 completes the screen inventory. Combined with Part 1 (Foundation) and Part 2 (Member screens), the UI spec covers **v1.16** screens with wireframes and annotations (including M24–M26 producer/member trust profiles and rate modal).

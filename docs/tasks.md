@@ -47,15 +47,15 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 ### T1.2 — Full Prisma schema and migrations
 
 **Use case:** All use cases (foundation for everything)
-**Goal:** The complete v1.15 Prisma schema is defined, migrations run cleanly, and the schema matches `docs/design.md` §5.1.
+**Goal:** The complete **v1.16** Prisma schema is defined, migrations run cleanly, and the schema matches `docs/design.md` §5.1.
 
 **Acceptance criteria:**
 - [ ] All entities from §5.1 are defined in `schema.prisma`: Person, Role, ProducerProfile, OrderTrustRating, PickupLocation, ProducerPlan, ProducerDeliveryConfig, Product, ProductMedia, ProductChannel, Batch, Auction, Bid, Order, OrderItem, OrderSkillWanted, QueueEntry, SkillWanted, KeywordAlert, ProductSubscription, PaymentQR, MediaUpload, Feedback, FeedbackVote, SystemConfig, AdminAction.
-- [ ] All enums defined: role_kind, trust_badge_tier, pickup_location_status, product_status, product_grouping, product_media_kind, product_channel_kind, batch_mode, batch_status, auction_status, bid_status, order_status, payment_pref, sale_channel, fulfillment_kind, queue_entry_status, skill_wanted_status, keyword_alert_status, product_subscription_status, payment_qr_platform, payment_qr_status, media_upload_kind, media_upload_status, feedback_status, admin_action_kind, target_entity_type.
+- [ ] All enums defined: role_kind, trust_badge_tier, pickup_location_status, product_status, product_grouping, product_media_kind, product_channel_kind, batch_mode, batch_status, auction_status, bid_status, order_status, payment_pref, sale_channel, fulfillment_kind, queue_entry_status, skill_wanted_status, keyword_alert_status, product_subscription_status, payment_qr_platform, payment_qr_status, media_upload_kind, media_upload_status, feedback_status, admin_action_kind, target_entity_type (incl. `order_trust_rating`).
 - [ ] All timestamp conventions applied per §5.20 erratum (created_ts + updated_ts on mutable entities; append-only have creation only; semantically named timestamps where applicable).
 - [ ] All unique constraints, foreign keys, and indexes from §5.1 present.
 - [ ] `prisma migrate dev` runs cleanly; migration files committed.
-- [ ] Seed script creates `SystemConfig` with all defaults from §17.
+- [ ] Seed script creates `SystemConfig` with all defaults from §17 (incl. trust window **14**, badge thresholds per §5.19).
 - [ ] No `ProductCapacity` table exists (dropped per §5.20).
 - [ ] `SystemConfig` includes `trust_rating_window_days` and trust badge threshold fields (§17).
 - [ ] Tests verify that all tables exist and all enum values are correct.
@@ -378,6 +378,7 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 - [ ] Member profile `/members/{personId}` requires login; producer profile remains public.
 - [ ] Trade orders use the same rating flow as buy_now.
 - [ ] Tests for blind state, reveal, and badge weighting edge cases.
+- [ ] Constraint cases UC-SC-121–UC-SC-128 pass.
 
 **Spec sections:** §5.19, §7.22–§7.24, `docs/ui.md` M25, M26
 **Verification:** Complete order → both rate → each sees other's feedback on order only; third member sees badges on browse but not feedback; one-sided rate at window end applies half weight.
@@ -608,7 +609,7 @@ Part 2 (Phases 6–10) follows in the next message.
 
 **Acceptance criteria:**
 - [ ] `/admin/signin` route with admin guard; non-admin → 403; no admin → seed script provides first admin (per T1.1).
-- [ ] Triage page (A2 in `docs/ui.md`): open items (producer requests, disputes, flagged reviews (v1.16 — placeholder), past-due producers, trials ending in 7 days) + signals (bid collusion flags, queue cancel flags, job failures, SMS delivery alerts).
+- [ ] Triage page (A2 in `docs/ui.md`): open items (producer requests, disputes, past-due producers, trials ending in 7 days) + signals (bid collusion flags, queue cancel flags, job failures, SMS delivery alerts). **No flagged product-review queue** (transaction trust per §5.19).
 - [ ] Each item links to the relevant management screen.
 - [ ] Admin UI: A2 in `docs/ui.md`.
 
@@ -655,8 +656,8 @@ Part 2 (Phases 6–10) follows in the next message.
 
 ### T8.4 — Batch, order, bid, and media management (admin override)
 
-**Use case:** UC-A-07, UC-A-08, UC-A-09, UC-A-10, UC-A-11, UC-SC-20, UC-SC-115
-**Goal:** Admin can view all orders/batches/bids/queues and cancel batches, remove product media, remove QR codes.
+**Use case:** UC-A-07, UC-A-08, UC-A-09, UC-A-10, UC-A-11, UC-A-20, UC-SC-20, UC-SC-115
+**Goal:** Admin can view all orders/batches/bids/queues and cancel batches, remove product media, remove QR codes, void fraudulent trust ratings.
 
 **Acceptance criteria:**
 - [ ] Admin "All orders", "All batches", "All bids", "All queues", "Keyword alerts" views — read-only.
@@ -664,6 +665,7 @@ Part 2 (Phases 6–10) follows in the next message.
 - [ ] Cancel batch with reason → cascade per §5.3; members + producer notified.
 - [ ] Remove product media with reason.
 - [ ] Remove payment QR with reason.
+- [ ] Void trust ratings on order (UC-A-20): reason required; sets `voided_ts`; excluded from badge job; `AdminAction` logged.
 - [ ] Admin log (A19 in `docs/ui.md`) records all actions.
 - [ ] All constraint use cases above pass.
 
