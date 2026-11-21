@@ -17,13 +17,13 @@ npm run dev
 Project is linked via `neon.ts` and `.neon` (gitignored). On your machine:
 
 ```bash
-npx neon@latest login          # one-time browser auth
-npx neon@latest env pull         # writes DATABASE_URL (+ DIRECT_URL) to .env.local
+npx neon@latest login            # one-time browser auth
+npx neon@latest env pull --file .env   # DATABASE_URL + DATABASE_URL_UNPOOLED (Neon standard)
 npx prisma migrate deploy
 npm run db:seed
 ```
 
-Use **pooled** `DATABASE_URL` for the Next.js app; **direct** `DIRECT_URL` for `prisma migrate deploy` (see `prisma/schema.prisma`).
+Use **pooled** `DATABASE_URL` for the Next.js app; **`DATABASE_URL_UNPOOLED`** for Prisma migrations (see `prisma/schema.prisma`). Local dev can set both to the same Postgres URL.
 
 ## Verification gate
 
