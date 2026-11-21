@@ -1,0 +1,45 @@
+import Link from "next/link";
+
+import { AppHeader } from "@/components/layout/app-header";
+import { auth } from "@/lib/auth";
+
+export default async function HomePage() {
+  const session = await auth();
+
+  return (
+    <>
+      <AppHeader title="Community Market" showBack={false} />
+      <main className="flex flex-1 flex-col gap-6 px-4 py-6 pb-20">
+        <section className="rounded-md bg-primary-tint p-4 shadow-[var(--shadow-card)]">
+          <h2 className="text-lg font-semibold text-neutral-900">
+            Local food &amp; livestock
+          </h2>
+          <p className="mt-2 text-sm text-neutral-700">
+            Discover batch-made goods from producers in your community.
+            Payments happen offline — this app coordinates pickup and delivery.
+          </p>
+        </section>
+        {session?.user ? (
+          <p className="text-sm text-neutral-700">
+            Signed in as <strong>{session.user.name ?? session.user.email}</strong>.
+          </p>
+        ) : (
+          <section className="flex gap-3">
+            <Link
+              href="/signin"
+              className="flex h-11 flex-1 items-center justify-center rounded-md border border-neutral-200 bg-white font-semibold text-neutral-900"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/signup"
+              className="flex h-11 flex-1 items-center justify-center rounded-md bg-primary font-semibold text-white"
+            >
+              Sign up
+            </Link>
+          </section>
+        )}
+      </main>
+    </>
+  );
+}

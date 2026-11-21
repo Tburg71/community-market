@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleKind {
+  member
+  producer
+  admin
+  founder
+}
+
+model Person {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  displayName  String   @map("display_name")
+  phoneE164    String   @unique @map("phone_e164")
+  smsOptIn     Boolean  @default(true) @map("sms_opt_in")
+  postalCode   String?  @map("postal_code") @db.VarChar(5)
+  emailVerified DateTime? @map("email_verified")
+  createdAt    DateTime @default(now()) @map("created_ts")
+
+  roles Role[]
+
+  @@map("person")
+}
+
+model Role {
+  personId  String   @map("person_id")
+  role      RoleKind
+  grantedAt DateTime @default(now()) @map("granted_ts")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, role])
+  @@map("role")
+}
+
+model SystemConfig {
+  id                               Int      @id @default(1)
+  homeCountry                      String   @default("US") @map("home_country")
+  feedbackVoteDailyLimit           Int      @default(20) @map("feedback_vote_daily_limit")
+  keywordRateLimitPerDay           Int      @default(5) @map("keyword_rate_limit_per_day")
+  keywordDigestThreshold           Int      @default(5) @map("keyword_digest_threshold")
+  auctionConfirmWindowHoursDefault Int      @default(24) @map("auction_confirm_window_hours_default")
+  auctionMinConfirmWindowHours     Int      @default(1) @map("auction_min_confirm_window_hours")
+  auctionBidMinimumCents           Int      @default(100) @map("auction_bid_minimum_cents")
+  auctionCloseJobIntervalSeconds     Int      @default(60) @map("auction_close_job_interval_seconds")
+  cartHoldMinutes                    Int      @default(30) @map("cart_hold_minutes")
+  orderAutoConfirmDays               Int      @default(7) @map("order_auto_confirm_days")
+  maxQrsPerPerson                    Int      @default(10) @map("max_qrs_per_person")
+  mediaFreeMaxImages                 Int      @default(6) @map("media_free_max_images")
+  mediaFreeMaxVideos                 Int      @default(1) @map("media_free_max_videos")
+  mediaFreeMaxVideoSeconds           Int      @default(60) @map("media_free_max_video_seconds")
+  mediaPaidMaxImages                 Int      @default(12) @map("media_paid_max_images")
+  mediaPaidMaxVideos                 Int      @default(3) @map("media_paid_max_videos")
+  mediaPaidMaxVideoSeconds           Int      @default(180) @map("media_paid_max_video_seconds")
+  maxProcessedImageBytes             Int      @default(8000000) @map("max_processed_image_bytes")
+  maxProcessedQrBytes                Int      @default(2000000) @map("max_processed_qr_bytes")
+  supportModalEnabled                  Boolean  @default(true) @map("support_modal_enabled")
+  supportModalText                   String   @default("") @map("support_modal_text")
+  supportFundingEnabled              Boolean  @default(false) @map("support_funding_enabled")
+  supportFundingTargetCents          Int      @default(0) @map("support_funding_target_cents")
+  supportFundingRaisedCents          Int      @default(0) @map("support_funding_raised_cents")
+  supportFundingPeriodLabel          String   @default("") @map("support_funding_period_label")
+  homeBannerText                     String   @default("") @map("home_banner_text")
+  inviteCodeRequired                 Boolean  @default(false) @map("invite_code_required")
+  inviteCode                         String?  @map("invite_code")
+  bidCollusionThresholdWins          Int      @default(3) @map("bid_collusion_threshold_wins")
+  bidCollusionThresholdCancellations Int      @default(2) @map("bid_collusion_threshold_cancellations")
+  queueCancelFlagThreshold           Int      @default(3) @map("queue_cancel_flag_threshold")
+  queueCancelFlagWindowDays          Int      @default(30) @map("queue_cancel_flag_window_days")
+  otpMaxPerHourPerPhone              Int      @default(5) @map("otp_max_per_hour_per_phone")
+  otpMaxAttemptsPerCode              Int      @default(10) @map("otp_max_attempts_per_code")
+  trustRatingWindowDays              Int      @default(14) @map("trust_rating_window_days")
+  trustBadgeEstablishedMinWeighted   Int      @default(3) @map("trust_badge_established_min_weighted")
+  trustBadgeTrustedMinWeighted       Int      @default(10) @map("trust_badge_trusted_min_weighted")
+  trustBadgeEstablishedMinAverage    Int      @default(40) @map("trust_badge_established_min_average")
+  trustBadgeTrustedMinAverage        Int      @default(45) @map("trust_badge_trusted_min_average")
+  trustBadgeNewMaxWeighted           Int      @default(2) @map("trust_badge_new_max_weighted")
+  updatedAt                          DateTime @updatedAt @map("updated_ts")
+
+  @@map("system_config")
+}
