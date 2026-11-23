@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { auth } from "@/lib/auth";
 
 export default async function AdminHomePage() {
@@ -12,11 +13,12 @@ export default async function AdminHomePage() {
         Signed in as {session?.user?.name ?? session?.user?.email ?? "admin"}.
         Full triage ships in a later task.
       </p>
-      <p className="mt-6">
+      <div className="mt-6 flex max-w-sm flex-col gap-3">
+        <SignOutButton variant="admin" />
         <Link href="/" className="font-semibold text-primary">
           Back to member home
         </Link>
-      </p>
+      </div>
     </main>
   );
 }

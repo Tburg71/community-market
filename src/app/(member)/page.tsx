@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { AppHeader } from "@/components/layout/app-header";
 import { auth } from "@/lib/auth";
 
@@ -20,9 +21,13 @@ export default async function HomePage() {
           </p>
         </section>
         {session?.user ? (
-          <p className="text-sm text-neutral-700">
-            Signed in as <strong>{session.user.name ?? session.user.email}</strong>.
-          </p>
+          <section className="flex flex-col gap-3">
+            <p className="text-sm text-neutral-700">
+              Signed in as{" "}
+              <strong>{session.user.name ?? session.user.email}</strong>.
+            </p>
+            <SignOutButton />
+          </section>
         ) : (
           <section className="flex gap-3">
             <Link

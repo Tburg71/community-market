@@ -2,7 +2,7 @@
 
 import { AuthError } from "next-auth";
 
-import { signIn } from "@/lib/auth";
+import { signIn, signOut } from "@/lib/auth";
 
 export type AuthActionState = {
   error?: string;
@@ -26,4 +26,8 @@ export async function signInAction(
     throw error;
   }
   return {};
+}
+
+export async function signOutAction() {
+  await signOut({ redirectTo: "/" });
 }
