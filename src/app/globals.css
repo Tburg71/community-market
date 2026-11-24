@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root {
+  --color-primary: #1f5c3a;
+  --color-primary-hover: #16452b;
+  --color-primary-tint: #e8f0ea;
+  --color-secondary: #c9772b;
+  --color-neutral-900: #1a1a1a;
+  --color-neutral-700: #4a4a4a;
+  --color-neutral-500: #7a7a7a;
+  --color-neutral-300: #c4c4c4;
+  --color-neutral-200: #e0e0e0;
+  --color-neutral-100: #f7f7f5;
+  --color-neutral-50: #fafaf8;
+  --color-danger: #c62828;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-sticky: 0 -2px 8px rgba(0, 0, 0, 0.08);
+}
+
+@theme inline {
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-tint: var(--color-primary-tint);
+  --color-secondary: var(--color-secondary);
+  --color-neutral-900: var(--color-neutral-900);
+  --color-neutral-700: var(--color-neutral-700);
+  --color-neutral-500: var(--color-neutral-500);
+  --color-neutral-300: var(--color-neutral-300);
+  --color-neutral-200: var(--color-neutral-200);
+  --color-neutral-100: var(--color-neutral-100);
+  --color-neutral-50: var(--color-neutral-50);
+  --color-danger: var(--color-danger);
+  --font-sans: var(--font-sans);
+}
+
+@layer base {
+  body {
+    @apply bg-neutral-50 text-neutral-900 font-sans antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
