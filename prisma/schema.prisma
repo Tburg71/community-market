@@ -8,6 +8,8 @@ datasource db {
   directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
+// --- Enums (v1.16 §5.1) ---
+
 enum RoleKind {
   member
   producer
@@ -15,18 +17,247 @@ enum RoleKind {
   founder
 }
 
-model Person {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  displayName  String   @map("display_name")
-  phoneE164    String   @unique @map("phone_e164")
-  smsOptIn     Boolean  @default(true) @map("sms_opt_in")
-  postalCode   String?  @map("postal_code") @db.VarChar(5)
-  emailVerified DateTime? @map("email_verified")
-  createdAt    DateTime @default(now()) @map("created_ts")
+enum TrustBadgeTier {
+  new
+  established
+  trusted
+}
 
-  roles Role[]
+enum PickupLocationStatus {
+  active
+  removed
+}
+
+enum ProductStatus {
+  active
+  paused
+}
+
+enum ProductGrouping {
+  food
+  livestock
+}
+
+enum SizeUnit {
+  g
+  kg
+  oz
+  lb
+  ml
+  l
+  fl_oz
+  gal
+  half_gallon
+  pint
+  quart
+  each
+  dozen
+  half_dozen
+  other
+}
+
+enum ProductMediaKind {
+  image
+  video
+}
+
+enum ProductChannelKind {
+  buy_now
+  auction
+  trade
+}
+
+enum BatchMode {
+  batch
+  made_to_order
+}
+
+enum BatchStatus {
+  scheduled
+  open
+  closed
+  ready
+  picked_up
+  cancelled
+}
+
+enum AuctionStatus {
+  open
+  closed
+  cancelled
+}
+
+enum BidStatus {
+  active
+  won
+  lost
+  withdrawn
+  provisional
+}
+
+enum OrderStatus {
+  ordered
+  ready
+  picked_up
+  cancelled
+}
+
+enum PaymentPref {
+  cash
+  trade
+  either
+  qr
+}
+
+enum SaleChannel {
+  buy_now
+  auction
+  trade
+  queue
+}
+
+enum FulfillmentKind {
+  pickup
+  delivery
+}
+
+enum PickedUpSource {
+  producer
+  buyer
+  auto
+}
+
+enum QueueEntryStatus {
+  waiting
+  notified
+  fulfilled
+  cancelled
+  expired
+}
+
+enum SkillWantedStatus {
+  active
+  removed
+}
+
+enum KeywordAlertStatus {
+  active
+  paused
+}
+
+enum ProductSubscriptionStatus {
+  active
+  paused
+}
+
+enum PaymentQrPlatform {
+  venmo
+  cashapp
+  paypal
+  monero
+  bitcoin
+  other
+}
+
+enum PaymentQrStatus {
+  active
+  removed
+}
+
+enum MediaUploadKind {
+  image
+  video
+  qr
+  producer_logo
+  producer_profile_video
+}
+
+enum MediaUploadStatus {
+  pending
+  processing
+  ready
+  failed
+  orphaned
+}
+
+enum FeedbackStatus {
+  open
+  planned
+  in_progress
+  done
+  declined
+}
+
+enum AdminActionKind {
+  producer_request_decision
+  role_change
+  person_sanction
+  founder_transfer
+  entity_removal
+  entity_cancellation
+  trust_rating_void
+  feedback_moderation
+  dispute_action
+  system_config_change
+  promotion_change
+  other
+}
+
+enum TargetEntityType {
+  person
+  store
+  product
+  batch
+  auction
+  order
+  order_trust_rating
+  feedback
+  dispute
+  promotion
+  system_config
+}
+
+enum ProducerPlanTier {
+  free
+  paid
+}
+
+// --- Models ---
+
+model Person {
+  id                String          @id @default(cuid())
+  email             String          @unique
+  passwordHash      String          @map("password_hash")
+  displayName       String          @map("display_name")
+  phoneE164         String          @unique @map("phone_e164")
+  smsOptIn          Boolean         @default(true) @map("sms_opt_in")
+  postalCode        String?         @map("postal_code") @db.VarChar(5)
+  trustBadgeTier    TrustBadgeTier  @default(new) @map("trust_badge_tier")
+  trustBadgeUpdated DateTime?       @map("trust_badge_updated_ts")
+  emailVerified     DateTime?       @map("email_verified")
+  createdAt         DateTime        @default(now()) @map("created_ts")
+
+  roles                 Role[]
+  producerProfile       ProducerProfile?
+  producerPlan          ProducerPlan?
+  producerDeliveryConfig ProducerDeliveryConfig?
+  pickupLocations       PickupLocation[]
+  products              Product[]
+  skillsWanted          SkillWanted[]
+  keywordAlerts         KeywordAlert[]
+  productSubscriptions  ProductSubscription[]
+  paymentQrs            PaymentQR[]
+  mediaUploads          MediaUpload[]
+  feedbackPosts         Feedback[]
+  feedbackVotes         FeedbackVote[]
+  adminActions          AdminAction[]       @relation("AdminActor")
+  adminActionTargets    AdminAction[]       @relation("AdminActionTargetPerson")
+  bids                  Bid[]
+  ordersAsMember        Order[]             @relation("OrderMember")
+  ordersAsProducer      Order[]             @relation("OrderProducer")
+  queueEntries          QueueEntry[]
+  ratingsGiven          OrderTrustRating[]  @relation("TrustRatingRater")
+  ratingsReceived       OrderTrustRating[]  @relation("TrustRatingRatee")
 
   @@map("person")
 }
@@ -42,6 +273,407 @@ model Role {
   @@map("role")
 }
 
+model ProducerProfile {
+  personId                 String   @id @map("person_id")
+  slug                     String   @unique @db.VarChar(80)
+  tagline                  String?  @db.VarChar(200)
+  logoMediaUploadId        String?  @map("logo_media_upload_id")
+  profileVideoMediaUploadId String? @map("profile_video_media_upload_id")
+  updatedAt                DateTime @updatedAt @map("updated_ts")
+
+  person              Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  logoMediaUpload     MediaUpload? @relation("ProducerLogo", fields: [logoMediaUploadId], references: [id], onDelete: SetNull)
+  profileVideoUpload  MediaUpload? @relation("ProducerProfileVideo", fields: [profileVideoMediaUploadId], references: [id], onDelete: SetNull)
+
+  @@map("producer_profile")
+}
+
+model OrderTrustRating {
+  id           String    @id @default(cuid())
+  orderId      String    @map("order_id")
+  raterId      String    @map("rater_id")
+  rateeId      String    @map("ratee_id")
+  score        Int
+  feedbackText String?   @map("feedback_text") @db.VarChar(1000)
+  submittedAt  DateTime  @default(now()) @map("submitted_ts")
+  voidedAt     DateTime? @map("voided_ts")
+
+  order Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rater Person @relation("TrustRatingRater", fields: [raterId], references: [id], onDelete: Cascade)
+  ratee Person @relation("TrustRatingRatee", fields: [rateeId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, raterId])
+  @@map("order_trust_rating")
+}
+
+model PickupLocation {
+  id             String               @id @default(cuid())
+  producerId     String               @map("producer_id")
+  label          String?
+  streetAddress  String               @map("street_address")
+  city           String
+  state          String               @db.VarChar(2)
+  postalCode     String               @map("postal_code") @db.VarChar(5)
+  notes          String?
+  pickupHours    Json                 @map("pickup_hours")
+  status         PickupLocationStatus @default(active)
+  createdAt      DateTime             @default(now()) @map("created_ts")
+
+  producer Person  @relation(fields: [producerId], references: [id], onDelete: Cascade)
+  batches  Batch[]
+
+  @@index([producerId])
+  @@map("pickup_location")
+}
+
+model ProducerPlan {
+  id           String           @id @default(cuid())
+  producerId   String           @unique @map("producer_id")
+  tier         ProducerPlanTier @default(free)
+  paidThrough  DateTime?        @map("paid_through_ts")
+  notes        String?
+  updatedAt    DateTime         @updatedAt @map("updated_ts")
+
+  producer Person @relation(fields: [producerId], references: [id], onDelete: Cascade)
+
+  @@map("producer_plan")
+}
+
+model ProducerDeliveryConfig {
+  producerId                String  @id @map("producer_id")
+  deliveryAvailableDefault  Boolean @default(false) @map("delivery_available_default")
+  deliveryRadiusZips        Json?   @map("delivery_radius_zips")
+  deliveryFeeCents          Int?    @map("delivery_fee_cents")
+
+  producer Person @relation(fields: [producerId], references: [id], onDelete: Cascade)
+
+  @@map("producer_delivery_config")
+}
+
+model Product {
+  id                         String          @id @default(cuid())
+  producerId                 String          @map("producer_id")
+  name                       String          @db.VarChar(120)
+  description                String?
+  grouping                   ProductGrouping
+  sizeValue                  Decimal         @map("size_value") @db.Decimal(12, 4)
+  sizeUnit                   SizeUnit        @map("size_unit")
+  sizeUnitNote               String?         @map("size_unit_note")
+  defaultBatchQuantity       Int?            @map("default_batch_quantity")
+  deliveryAvailable          Boolean         @default(false) @map("delivery_available")
+  deliveryRadiusZipsOverride Json?           @map("delivery_radius_zips_override")
+  deliveryFeeCentsOverride   Int?            @map("delivery_fee_cents_override")
+  status                     ProductStatus   @default(active)
+  createdAt                  DateTime        @default(now()) @map("created_ts")
+
+  producer            Person               @relation(fields: [producerId], references: [id], onDelete: Cascade)
+  media               ProductMedia[]
+  channels            ProductChannel[]
+  batches             Batch[]
+  queueEntries        QueueEntry[]
+  subscriptions       ProductSubscription[]
+  mediaUploads        MediaUpload[]
+  orderItems          OrderItem[]
+
+  @@index([producerId])
+  @@map("product")
+}
+
+model ProductMedia {
+  id         String           @id @default(cuid())
+  productId  String           @map("product_id")
+  kind       ProductMediaKind
+  url        String
+  posterUrl  String?          @map("poster_url")
+  position   Int
+  uploadedAt DateTime         @default(now()) @map("uploaded_ts")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_media")
+}
+
+model ProductChannel {
+  productId String             @map("product_id")
+  channel   ProductChannelKind
+  enabled   Boolean            @default(false)
+  config    Json               @default("{}")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([productId, channel])
+  @@map("product_channel")
+}
+
+model Batch {
+  id                      String      @id @default(cuid())
+  productId               String      @map("product_id")
+  creationEventId         String      @map("creation_event_id")
+  pickupLocationId        String      @map("pickup_location_id")
+  mode                    BatchMode
+  productionQuantity      Int?        @map("production_quantity")
+  availableQuantity       Int?        @map("available_quantity")
+  openAt                  DateTime    @map("open_ts")
+  closeAt                 DateTime    @map("close_ts")
+  readyAt                 DateTime    @map("ready_ts")
+  effectivePickupWindow   Json        @map("effective_pickup_window")
+  pickupWindowOverride    Json?       @map("pickup_window_override")
+  paused                  Boolean     @default(false)
+  notes                   String?
+  status                  BatchStatus @default(scheduled)
+  createdAt               DateTime    @default(now()) @map("created_ts")
+  readyActualAt           DateTime?   @map("ready_actual_ts")
+  pickedUpAt              DateTime?   @map("picked_up_ts")
+
+  product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pickupLocation PickupLocation @relation(fields: [pickupLocationId], references: [id], onDelete: Restrict)
+  auctions       Auction[]
+  orders         Order[]
+  queueEntries   QueueEntry[]
+
+  @@index([productId])
+  @@index([creationEventId])
+  @@index([status, openAt])
+  @@map("batch")
+}
+
+model Auction {
+  id                 String        @id @default(cuid())
+  batchId            String        @map("batch_id")
+  quantity           Int
+  reserveCents       Int?          @map("reserve_cents")
+  startsAt           DateTime      @map("starts_ts")
+  endsAt             DateTime      @map("ends_ts")
+  confirmWindowHours Int           @default(24) @map("confirm_window_hours")
+  status             AuctionStatus @default(open)
+  winningBidId       String?       @unique @map("winning_bid_id")
+  createdAt          DateTime      @default(now()) @map("created_ts")
+  closedAt           DateTime?     @map("closed_ts")
+
+  batch      Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  winningBid Bid?  @relation("AuctionWinningBid", fields: [winningBidId], references: [id], onDelete: SetNull)
+  bids       Bid[] @relation("AuctionBids")
+
+  @@index([batchId])
+  @@map("auction")
+}
+
+model Bid {
+  id          String    @id @default(cuid())
+  auctionId   String    @map("auction_id")
+  memberId    String    @map("member_id")
+  amountCents Int       @map("amount_cents")
+  placedAt    DateTime  @default(now()) @map("placed_ts")
+  status      BidStatus @default(active)
+
+  auction           Auction  @relation("AuctionBids", fields: [auctionId], references: [id], onDelete: Cascade)
+  member            Person   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  winningForAuction Auction? @relation("AuctionWinningBid")
+  ordersWon         Order[]  @relation("OrderWinningBid")
+
+  @@index([auctionId])
+  @@index([memberId])
+  @@map("bid")
+}
+
+model Order {
+  id                      String           @id @default(cuid())
+  memberId                String           @map("member_id")
+  producerId              String           @map("producer_id")
+  batchId                 String?          @map("batch_id")
+  status                  OrderStatus      @default(ordered)
+  paymentPreference       PaymentPref      @map("payment_preference")
+  memberNote              String?          @map("member_note")
+  saleChannel             SaleChannel      @map("sale_channel")
+  winningBidId            String?          @unique @map("winning_bid_id")
+  fulfillmentMethod       FulfillmentKind  @map("fulfillment_method")
+  pickupLocationSnapshot  Json?            @map("pickup_location_snapshot")
+  deliveryFeeCents        Int?             @map("delivery_fee_cents")
+  settledAmountCents      Int?             @map("settled_amount_cents")
+  settledNotes            String?          @map("settled_notes")
+  pickedUpSource          PickedUpSource?  @map("picked_up_source")
+  requestedAt             DateTime         @default(now()) @map("requested_ts")
+  readyAt                 DateTime?        @map("ready_ts")
+  pickedUpAt              DateTime?        @map("picked_up_ts")
+
+  member     Person  @relation("OrderMember", fields: [memberId], references: [id], onDelete: Cascade)
+  producer   Person  @relation("OrderProducer", fields: [producerId], references: [id], onDelete: Cascade)
+  batch      Batch?  @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  winningBid Bid?    @relation("OrderWinningBid", fields: [winningBidId], references: [id], onDelete: SetNull)
+  items      OrderItem[]
+  skillsWanted OrderSkillWanted[]
+  trustRatings OrderTrustRating[]
+
+  @@unique([memberId, producerId, batchId])
+  @@index([memberId])
+  @@index([producerId])
+  @@index([batchId])
+  @@map("order")
+}
+
+model OrderItem {
+  id             String @id @default(cuid())
+  orderId        String @map("order_id")
+  productId      String @map("product_id")
+  quantity       Int
+  unitPriceCents Int    @map("unit_price_cents")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("order_item")
+}
+
+model OrderSkillWanted {
+  orderId       String @map("order_id")
+  skillWantedId String @map("skill_wanted_id")
+
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  skillWanted SkillWanted @relation(fields: [skillWantedId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, skillWantedId])
+  @@map("order_skill_wanted")
+}
+
+model QueueEntry {
+  id         String           @id @default(cuid())
+  memberId   String           @map("member_id")
+  productId  String           @map("product_id")
+  batchId    String?          @map("batch_id")
+  quantity   Int
+  position   Int
+  joinedAt   DateTime         @default(now()) @map("joined_ts")
+  targetDate DateTime?        @map("target_date") @db.Date
+  status     QueueEntryStatus @default(waiting)
+  notifiedAt DateTime?        @map("notified_ts")
+
+  member  Person  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  batch   Batch?  @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([productId, status, position])
+  @@index([memberId])
+  @@map("queue_entry")
+}
+
+model SkillWanted {
+  id          String            @id @default(cuid())
+  producerId  String            @map("producer_id")
+  skill       String
+  description String?           @db.VarChar(300)
+  status      SkillWantedStatus @default(active)
+  createdAt   DateTime          @default(now()) @map("created_ts")
+
+  producer     Person             @relation(fields: [producerId], references: [id], onDelete: Cascade)
+  orderLinks   OrderSkillWanted[]
+
+  @@index([producerId])
+  @@map("skill_wanted")
+}
+
+model KeywordAlert {
+  id             String             @id @default(cuid())
+  memberId       String             @map("member_id")
+  keyword        String
+  status         KeywordAlertStatus @default(active)
+  createdAt      DateTime           @default(now()) @map("created_ts")
+  lastNotifiedAt DateTime?          @map("last_notified_ts")
+
+  member Person @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@map("keyword_alert")
+}
+
+model ProductSubscription {
+  id             String                    @id @default(cuid())
+  memberId       String                    @map("member_id")
+  productId      String                    @map("product_id")
+  status         ProductSubscriptionStatus @default(active)
+  createdAt      DateTime                  @default(now()) @map("created_ts")
+  lastNotifiedAt DateTime?                 @map("last_notified_ts")
+
+  member  Person  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@index([productId])
+  @@map("product_subscription")
+}
+
+model PaymentQR {
+  id         String            @id @default(cuid())
+  personId   String            @map("person_id")
+  platform   PaymentQrPlatform
+  label      String?
+  handle     String?           @db.VarChar(100)
+  qrImageUrl String            @map("qr_image_url")
+  note       String?
+  status     PaymentQrStatus   @default(active)
+  createdAt  DateTime          @default(now()) @map("created_ts")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+  @@map("payment_qr")
+}
+
+model MediaUpload {
+  id           String            @id @default(cuid())
+  personId     String            @map("person_id")
+  productId    String?           @map("product_id")
+  kind         MediaUploadKind
+  status       MediaUploadStatus @default(pending)
+  sourceUrl    String            @map("source_url")
+  processedUrl String?           @map("processed_url")
+  posterUrl    String?           @map("poster_url")
+  bytes        Int?
+  contentType  String            @map("content_type")
+  createdAt    DateTime          @default(now()) @map("created_ts")
+  readyAt      DateTime?         @map("ready_ts")
+
+  person              Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  product             Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  producerLogoFor     ProducerProfile[] @relation("ProducerLogo")
+  producerVideoFor    ProducerProfile[] @relation("ProducerProfileVideo")
+
+  @@index([personId])
+  @@index([productId])
+  @@map("media_upload")
+}
+
+model Feedback {
+  id          String         @id @default(cuid())
+  personId    String         @map("person_id")
+  title       String
+  description String?
+  status      FeedbackStatus @default(open)
+  adminNote   String?        @map("admin_note")
+  createdAt   DateTime       @default(now()) @map("created_ts")
+  updatedAt   DateTime       @updatedAt @map("updated_ts")
+
+  person Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  votes  FeedbackVote[]
+
+  @@index([personId])
+  @@map("feedback")
+}
+
+model FeedbackVote {
+  id         String   @id @default(cuid())
+  feedbackId String   @map("feedback_id")
+  personId   String   @map("person_id")
+  createdAt  DateTime @default(now()) @map("created_ts")
+
+  feedback Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  person   Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([feedbackId, personId])
+  @@map("feedback_vote")
+}
+
 model SystemConfig {
   id                               Int      @id @default(1)
   homeCountry                      String   @default("US") @map("home_country")
@@ -51,7 +683,7 @@ model SystemConfig {
   auctionConfirmWindowHoursDefault Int      @default(24) @map("auction_confirm_window_hours_default")
   auctionMinConfirmWindowHours     Int      @default(1) @map("auction_min_confirm_window_hours")
   auctionBidMinimumCents           Int      @default(100) @map("auction_bid_minimum_cents")
-  auctionCloseJobIntervalSeconds     Int      @default(60) @map("auction_close_job_interval_seconds")
+  auctionCloseJobIntervalSeconds   Int      @default(60) @map("auction_close_job_interval_seconds")
   cartHoldMinutes                    Int      @default(30) @map("cart_hold_minutes")
   orderAutoConfirmDays               Int      @default(7) @map("order_auto_confirm_days")
   maxQrsPerPerson                    Int      @default(10) @map("max_qrs_per_person")
@@ -87,4 +719,22 @@ model SystemConfig {
   updatedAt                          DateTime @updatedAt @map("updated_ts")
 
   @@map("system_config")
+}
+
+model AdminAction {
+  id               String           @id @default(cuid())
+  adminId          String           @map("admin_id")
+  action           AdminActionKind
+  targetPersonId   String?          @map("target_person_id")
+  targetEntityType TargetEntityType @map("target_entity_type")
+  targetEntityId   String?          @map("target_entity_id")
+  reason           String
+  createdAt        DateTime         @default(now()) @map("ts")
+
+  admin        Person  @relation("AdminActor", fields: [adminId], references: [id], onDelete: Cascade)
+  targetPerson Person? @relation("AdminActionTargetPerson", fields: [targetPersonId], references: [id], onDelete: SetNull)
+
+  @@index([adminId])
+  @@index([targetEntityType, targetEntityId])
+  @@map("admin_action")
 }
