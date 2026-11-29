@@ -9,6 +9,7 @@ declare module "next-auth" {
   }
 
   interface Session {
+    loginAt?: string;
     user: {
       id: string;
       email?: string | null;
@@ -21,5 +22,6 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     roles?: RoleKind[];
+    loginAt?: string;
   }
 }

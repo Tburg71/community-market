@@ -11,6 +11,7 @@ const EXPECTED_TABLES = [
   "pickup_location",
   "producer_plan",
   "producer_delivery_config",
+  "producer_onboarding",
   "product",
   "product_media",
   "product_channel",
@@ -137,12 +138,12 @@ function loadSchemaSource(): string {
 }
 
 describe("prisma schema (static)", () => {
-  it("defines exactly 26 §5.1 entities and no ProductCapacity", () => {
+  it("defines expected core entities and no ProductCapacity", () => {
     const schema = loadSchemaSource();
     for (const table of EXPECTED_TABLES) {
       expect(schema).toMatch(new RegExp(`@@map\\("${table}"\\)`));
     }
-    expect(EXPECTED_TABLES).toHaveLength(26);
+    expect(EXPECTED_TABLES).toHaveLength(27);
     expect(schema).not.toMatch(/ProductCapacity/);
     expect(schema).not.toMatch(/product_capacity/);
   });

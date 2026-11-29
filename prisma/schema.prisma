@@ -258,8 +258,24 @@ model Person {
   queueEntries          QueueEntry[]
   ratingsGiven          OrderTrustRating[]  @relation("TrustRatingRater")
   ratingsReceived       OrderTrustRating[]  @relation("TrustRatingRatee")
+  producerOnboarding    ProducerOnboarding?
 
   @@map("person")
+}
+
+model ProducerOnboarding {
+  producerId    String    @id @map("producer_id")
+  currentStep   Int       @default(1) @map("current_step")
+  step1Complete Boolean   @default(false) @map("step1_complete")
+  step2Complete Boolean   @default(false) @map("step2_complete")
+  step3Complete Boolean   @default(false) @map("step3_complete")
+  lastSkippedAt DateTime? @map("last_skipped_at")
+  completedAt   DateTime? @map("completed_at")
+  updatedAt     DateTime  @updatedAt @map("updated_ts")
+
+  producer Person @relation(fields: [producerId], references: [id], onDelete: Cascade)
+
+  @@map("producer_onboarding")
 }
 
 model Role {

@@ -15,6 +15,7 @@ export const authConfig = {
         token.roles = user.roles;
         token.email = user.email;
         token.name = user.name;
+        token.loginAt = new Date().toISOString();
       }
       return token;
     },
@@ -23,6 +24,8 @@ export const authConfig = {
         session.user.id = token.sub ?? "";
         session.user.roles = (token.roles as RoleKind[] | undefined) ?? [];
       }
+      session.loginAt =
+        typeof token.loginAt === "string" ? token.loginAt : undefined;
       return session;
     },
   },

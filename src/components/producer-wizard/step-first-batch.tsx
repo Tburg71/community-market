@@ -1,0 +1,142 @@
+"use client";
+
+import { BatchMode } from "@prisma/client";
+
+import { TextField } from "@/components/ui/text-field";
+
+export type BatchStepValues = {
+  mode: BatchMode;
+  productionQuantity: string;
+  pickupDate: string;
+  closePattern: "24h_before" | "12h_before";
+  productId: string;
+  pickupLocationId: string;
+};
+
+type PickupLocationOption = { id: string; label: string };
+type ProductOption = { id: string; name: string };
+
+type FieldErrors = Record<string, string>;
+
+type Props = {
+  values: BatchStepValues;
+  onChange: (values: BatchStepValues) => void;
+  fieldErrors: FieldErrors;
+  products: ProductOption[];
+  locations: PickupLocationOption[];
+};
+
+export function StepFirstBatch({
+  values,
+  onChange,
+  fieldErrors,
+  products,
+  locations,
+}: Props) {
+  return (
+    <>
+      <p className="text-sm text-neutral-700">
+        Schedule your first batch so members can start ordering. You can refine
+        patterns and multi-day batches later.
+      </p>
+      <div className="flex flex-col gap-2">
+        <label htmlFor="productId" className="text-sm font-semibold">
+          Product
+        </label>
+        <select
+          id="productId"
+          className="h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={values.productId}
+          onChange={(e) => onChange({ ...values, productId: e.target.value })}
+        >
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-2">
+        <label htmlFor="pickupLocationId" className="text-sm font-semibold">
+          Pickup location
+        </label>
+        <select
+          id="pickupLocationId"
+          className="h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={values.pickupLocationId}
+          onChange={(e) =>
+            onChange({ ...values, pickupLocationId: e.target.value })
+          }
+        >
+          {locations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-semibold">Batch mode</legend>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="batchMode"
+            checked={values.mode === "batch"}
+            onChange={() => onChange({ ...values, mode: "batch" })}
+          />
+          <span className="text-sm">Batch (fixed quantity)</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="batchMode"
+            checked={values.mode === "made_to_order"}
+            onChange={() => onChange({ ...values, mode: "made_to_order" })}
+          />
+          <span className="text-sm">Made to order</span>
+        </label>
+      </fieldset>
+      {values.mode === "batch" ? (
+        <TextField
+          label="Quantity"
+          name="productionQuantity"
+          required
+          inputMode="numeric"
+          value={values.productionQuantity}
+          onChange={(e) =>
+            onChange({ ...values, productionQuantity: e.target.value })
+          }
+          error={fieldErrors.productionQuantity}
+        />
+      ) : null}
+      <TextField
+        label="Pickup date"
+        name="pickupDate"
+        type="date"
+        required
+        value={values.pickupDate}
+        onChange={(e) => onChange({ ...values, pickupDate: e.target.value })}
+        error={fieldErrors.pickupDate}
+      />
+      <div className="flex flex-col gap-2">
+        <label htmlFor="closePattern" className="text-sm font-semibold">
+          Orders close
+        </label>
+        <select
+          id="closePattern"
+          className="h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={values.closePattern}
+          onChange={(e) =>
+            onChange({
+              ...values,
+              closePattern: e.target.value as BatchStepValues["closePattern"],
+            })
+          }
+        >
+          <option value="24h_before">24 hours before pickup</option>
+          <option value="12h_before">12 hours before pickup</option>
+        </select>
+      </div>
+    </>
+  );
+}
