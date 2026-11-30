@@ -1,0 +1,255 @@
+"use client";
+
+import { ProductGrouping, SizeUnit } from "@prisma/client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+
+import {
+  ProductCoreFields,
+  type ProductCoreValues,
+} from "@/components/product/product-core-fields";
+import {
+  ProductMediaUploader,
+  type StagedMedia,
+} from "@/components/product/product-media-uploader";
+
+type ProductPayload = {
+  id?: string;
+  name: string;
+  description: string | null;
+  grouping: ProductGrouping;
+  sizeValue: string;
+  sizeUnit: SizeUnit;
+  sizeUnitNote: string | null;
+  channels: {
+    buyNow: { enabled: boolean; priceCents: number | null };
+    trade: { enabled: boolean };
+    auction: { enabled: boolean };
+  };
+  defaultBatchQuantity: number | null;
+  deliveryAvailable: boolean;
+  media: Array<{ id: string; kind: "image" | "video"; url: string }>;
+  mediaUploadIds: string[];
+};
+
+type Props = {
+  mode: "create" | "edit";
+  initial?: ProductPayload;
+  caps: { maxImages: number; maxVideos: number; maxVideoSeconds: number };
+};
+
+function dollarsFromCents(cents: number | null | undefined): string {
+  if (cents == null || cents <= 0) return "";
+  return (cents / 100).toFixed(2);
+}
+
+function centsFromDollars(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const num = Number.parseFloat(trimmed);
+  if (Number.isNaN(num) || num <= 0) return null;
+  return Math.round(num * 100);
+}
+
+export function ProductEditor({ mode, initial, caps }: Props) {
+  const router = useRouter();
+  const [tab, setTab] = useState<"core" | "more">("core");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const [core, setCore] = useState<ProductCoreValues>(() => ({
+    name: initial?.name ?? "",
+    description: initial?.description ?? "",
+    grouping: initial?.grouping ?? "food",
+    sizeValue: initial?.sizeValue ?? "1",
+    sizeUnit: initial?.sizeUnit ?? "lb",
+    sizeUnitNote: initial?.sizeUnitNote ?? "",
+    priceDollars: dollarsFromCents(initial?.channels.buyNow.priceCents),
+    acceptTrade: initial?.channels.trade.enabled ?? false,
+    auctionEnabled: initial?.channels.auction.enabled ?? false,
+  }));
+
+  const [more, setMore] = useState({
+    deliveryAvailable: initial?.deliveryAvailable ?? false,
+    defaultBatchQuantity: initial?.defaultBatchQuantity?.toString() ?? "",
+  });
+
+  const [stagedMedia, setStagedMedia] = useState<StagedMedia[]>(() => {
+    const ids = initial?.mediaUploadIds ?? [];
+    return ids.map((uploadId, index) => {
+      const media = initial?.media[index];
+      return {
+        uploadId,
+        kind: media?.kind ?? "image",
+        previewUrl: media?.kind === "image" ? media.url : undefined,
+        posterUrl: media?.kind === "video" ? undefined : undefined,
+      };
+    });
+  });
+
+  const mediaUploadIds = useMemo(
+    () => stagedMedia.map((s) => s.uploadId),
+    [stagedMedia],
+  );
+
+  async function handleSubmit() {
+    setFormError(null);
+    setFieldErrors({});
+    const body = {
+      name: core.name.trim(),
+      description: core.description.trim() || null,
+      grouping: core.grouping,
+      sizeValue: Number.parseFloat(core.sizeValue),
+      sizeUnit: core.sizeUnit,
+      sizeUnitNote:
+        core.sizeUnit === "other" ? core.sizeUnitNote.trim() || null : null,
+      priceCents: centsFromDollars(core.priceDollars),
+      acceptTrade: core.acceptTrade,
+      auctionEnabled: core.auctionEnabled,
+      deliveryAvailable: more.deliveryAvailable,
+      defaultBatchQuantity: more.defaultBatchQuantity.trim()
+        ? Number.parseInt(more.defaultBatchQuantity, 10)
+        : null,
+      mediaUploadIds,
+    };
+
+    const url =
+      mode === "create" ? "/api/products" : `/api/products/${initial?.id}`;
+    const method = mode === "create" ? "POST" : "PATCH";
+
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = (await res.json()) as {
+      error?: string;
+      details?: { fieldErrors?: Record<string, string[]> };
+      product?: { id: string };
+    };
+
+    if (!res.ok) {
+      if (json.details?.fieldErrors) {
+        const next: Record<string, string> = {};
+        for (const [key, messages] of Object.entries(json.details.fieldErrors)) {
+          if (messages[0]) next[key] = messages[0];
+        }
+        setFieldErrors(next);
+      }
+      setFormError(json.error ?? "Could not save product");
+      return;
+    }
+
+    const id = json.product?.id ?? initial?.id;
+    if (id) {
+      router.push(`/producer/products/${id}?saved=1`);
+      router.refresh();
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-4 pb-24"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSubmit();
+      }}
+    >
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className={`min-h-11 flex-1 rounded-md border text-sm font-semibold ${
+            tab === "core"
+              ? "border-primary bg-primary-tint text-primary"
+              : "border-neutral-200 bg-white"
+          }`}
+          onClick={() => setTab("core")}
+        >
+          Core
+        </button>
+        <button
+          type="button"
+          className={`min-h-11 flex-1 rounded-md border text-sm font-semibold ${
+            tab === "more"
+              ? "border-primary bg-primary-tint text-primary"
+              : "border-neutral-200 bg-white"
+          }`}
+          onClick={() => setTab("more")}
+        >
+          More options
+        </button>
+      </div>
+
+      {tab === "core" ? (
+        <ProductCoreFields
+          values={core}
+          onChange={setCore}
+          fieldErrors={fieldErrors}
+        />
+      ) : (
+        <>
+          <ProductMediaUploader
+            productId={initial?.id}
+            maxImages={caps.maxImages}
+            maxVideos={caps.maxVideos}
+            maxVideoSeconds={caps.maxVideoSeconds}
+            staged={stagedMedia}
+            onChange={setStagedMedia}
+          />
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={more.deliveryAvailable}
+              onChange={(e) =>
+                setMore({ ...more, deliveryAvailable: e.target.checked })
+              }
+            />
+            Offer delivery for this product
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-semibold text-neutral-900">
+              Default batch quantity
+            </span>
+            <input
+              className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+              inputMode="numeric"
+              value={more.defaultBatchQuantity}
+              onChange={(e) =>
+                setMore({ ...more, defaultBatchQuantity: e.target.value })
+              }
+            />
+          </label>
+        </>
+      )}
+
+      {formError ? <p className="text-sm text-danger">{formError}</p> : null}
+
+      <div className="flex flex-col gap-2">
+        {tab === "core" ? (
+          <button
+            type="button"
+            className="min-h-11 text-sm font-semibold text-primary"
+            onClick={() => setTab("more")}
+          >
+            More options →
+          </button>
+        ) : null}
+        <button
+          type="submit"
+          className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white"
+        >
+          {mode === "create" ? "Create product" : "Save"}
+        </button>
+        {mode === "edit" ? (
+          <Link
+            href={`/producer/products/${initial?.id}`}
+            className="min-h-11 flex items-center justify-center text-sm text-neutral-700"
+          >
+            Cancel
+          </Link>
+        ) : null}
+      </div>
+    </form>
+  );
+}

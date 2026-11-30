@@ -1,0 +1,152 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { requireProducerPage } from "@/lib/producer/page-guard";
+import { getProducerProduct } from "@/lib/product/service";
+import { prisma } from "@/lib/db";
+
+type PageProps = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: string }>;
+};
+
+function formatPrice(cents: number | null): string {
+  if (cents == null) return "";
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+export default async function ProducerProductDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const { userId } = await requireProducerPage();
+  const { id } = await params;
+  const query = await searchParams;
+  const product = await getProducerProduct(userId, id);
+  if (!product) notFound();
+
+  const batches = await prisma.batch.findMany({
+    where: { productId: id },
+    orderBy: { openAt: "asc" },
+    take: 20,
+  });
+
+  const priceLine = [
+    formatPrice(product.channels.buyNow.priceCents),
+    product.channels.trade.enabled ? "Accept trade" : null,
+    product.channels.auction.enabled ? "Bid enabled" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          href="/producer/products"
+          className="text-sm font-semibold text-primary"
+        >
+          ← Products
+        </Link>
+        <Link
+          href={`/producer/products/${id}/edit`}
+          className="text-sm font-semibold text-primary"
+        >
+          Edit
+        </Link>
+      </div>
+
+      {query.saved === "1" ? (
+        <p
+          className="rounded-md bg-primary-tint px-3 py-2 text-sm text-primary"
+          role="status"
+        >
+          Product saved. Create a batch to make it available.
+        </p>
+      ) : null}
+
+      <MediaStrip media={product.media} />
+
+      <div>
+        <h1 className="text-xl font-semibold text-neutral-900">{product.name}</h1>
+        <p className="text-sm text-neutral-600">
+          {product.grouping === "food" ? "Food" : "Livestock"} ·{" "}
+          {product.sizeValue} {product.sizeUnit}
+        </p>
+        <p className="mt-1 text-sm text-neutral-800">{priceLine}</p>
+        {product.description ? (
+          <p className="mt-2 text-sm text-neutral-700 whitespace-pre-wrap">
+            {product.description}
+          </p>
+        ) : null}
+      </div>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
+        {batches.length === 0 ? (
+          <p className="text-sm text-neutral-500">No batches yet.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {batches.map((batch) => (
+              <li
+                key={batch.id}
+                className="rounded-md border border-neutral-200 bg-white p-3 text-sm"
+              >
+                <p className="font-semibold text-neutral-900 capitalize">
+                  {batch.status.replace("_", " ")}
+                </p>
+                <p className="text-neutral-600">
+                  Opens {batch.openAt.toLocaleString()}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-sm text-neutral-500">Batch creation arrives in T3.1.</p>
+      </section>
+
+      <ProductDetailActions
+        productId={product.id}
+        status={product.status}
+        canDelete={product.activeBatchCount === 0}
+      />
+    </main>
+  );
+}
+
+function MediaStrip({
+  media,
+}: {
+  media: Array<{ kind: string; url: string; posterUrl: string | null }>;
+}) {
+  if (media.length === 0) {
+    return (
+      <div className="flex h-32 items-center justify-center rounded-md bg-neutral-100 text-sm text-neutral-500">
+        No photos yet
+      </div>
+    );
+  }
+  return (
+    <div className="flex gap-2 overflow-x-auto">
+      {media.map((item) =>
+        item.kind === "image" ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={item.url}
+            src={item.url}
+            alt=""
+            className="h-28 w-28 shrink-0 rounded-md object-cover"
+          />
+        ) : (
+          <div
+            key={item.url}
+            className="flex h-28 w-28 shrink-0 items-center justify-center rounded-md bg-neutral-900 text-xs text-white"
+          >
+            Video
+          </div>
+        ),
+      )}
+    </div>
+  );
+}

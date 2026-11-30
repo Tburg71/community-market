@@ -25,6 +25,12 @@ export default async function ProducerDashboardPage({
       </p>
       <div className="flex flex-col gap-2">
         <Link
+          href="/producer/products"
+          className="min-h-11 flex items-center justify-center rounded-md bg-primary text-sm font-semibold text-white"
+        >
+          Products
+        </Link>
+        <Link
           href="/producer/settings/locations"
           className="min-h-11 flex items-center justify-center rounded-md border border-neutral-200 bg-white text-sm font-semibold text-primary"
         >

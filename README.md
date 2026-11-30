@@ -25,6 +25,12 @@ npm run db:seed
 
 Use **pooled** `DATABASE_URL` for the Next.js app; **`DATABASE_URL_UNPOOLED`** for Prisma migrations (see `prisma/schema.prisma`). Local dev can set both to the same Postgres URL.
 
+### Product media (T2.3)
+
+Without R2/Mux credentials, the app uses **local media storage** (`.data/media`) and a **Mux mock** upload URL. Set `R2_*` and `MUX_*` in `.env` for real pipelines (see `.env.example`).
+
+Orphan cleanup: `npm run media:orphan-cleanup` or `POST /api/cron/media-orphan-cleanup` with `Authorization: Bearer $CRON_SECRET` in production.
+
 ## Verification gate
 
 ```bash

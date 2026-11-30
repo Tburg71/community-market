@@ -1,86 +1,88 @@
-import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
 import { requireProducerAccess } from "@/lib/api/producer-auth";
-import { prisma } from "@/lib/db";
-import { parseWizardProductBody } from "@/lib/product/wizard-product-validation";
+import {
+  parseProductCreateBody,
+  parseWizardProductBody,
+} from "@/lib/product/product-validation";
+import {
+  createProduct,
+  listProducerProducts,
+} from "@/lib/product/service";
+
+export async function GET() {
+  const authResult = await requireProducerAccess();
+  if (!authResult.ok) return authResult.response;
+
+  const products = await listProducerProducts(authResult.userId);
+  return NextResponse.json({ products });
+}
 
 export async function POST(request: Request) {
   const authResult = await requireProducerAccess();
   if (!authResult.ok) return authResult.response;
 
   const json: unknown = await request.json().catch(() => null);
-  const parsed = parseWizardProductBody(json);
-  if (!parsed.ok) {
+  const parsedFull = parseProductCreateBody(json);
+  if (parsedFull.ok) {
+    try {
+      const product = await createProduct(
+        authResult.userId,
+        parsedFull.value,
+      );
+      return NextResponse.json({ product }, { status: 201 });
+    } catch (error) {
+      const status =
+        typeof error === "object" &&
+        error !== null &&
+        "status" in error &&
+        typeof (error as { status: unknown }).status === "number"
+          ? (error as { status: number }).status
+          : 500;
+      const message =
+        error instanceof Error ? error.message : "Could not create product";
+      if (status !== 500) {
+        return NextResponse.json({ error: message }, { status });
+      }
+      console.error("products POST failed", error);
+      return NextResponse.json(
+        { error: "Could not create product" },
+        { status: 500 },
+      );
+    }
+  }
+
+  const parsedWizard = parseWizardProductBody(json);
+  if (!parsedWizard.ok) {
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error },
+      { error: "Validation failed", details: parsedWizard.error },
       { status: 422 },
     );
   }
 
-  const {
-    name,
-    description,
-    grouping,
-    sizeValue,
-    sizeUnit,
-    sizeUnitNote,
-    priceCents,
-    acceptTrade,
-  } = parsed.value;
-
-  const hasBuyNow = priceCents != null && priceCents > 0;
-
   try {
-    const product = await prisma.$transaction(async (tx) => {
-      const created = await tx.product.create({
-        data: {
-          producerId: authResult.userId,
-          name,
-          description,
-          grouping,
-          sizeValue: new Prisma.Decimal(sizeValue),
-          sizeUnit,
-          sizeUnitNote,
-          status: "active",
-        },
-      });
-
-      const channelRows: Prisma.ProductChannelCreateManyInput[] = [];
-      if (hasBuyNow) {
-        channelRows.push({
-          productId: created.id,
-          channel: "buy_now",
-          enabled: true,
-          config: { price_cents: priceCents },
-        });
-      }
-      if (acceptTrade) {
-        channelRows.push({
-          productId: created.id,
-          channel: "trade",
-          enabled: true,
-          config: {},
-        });
-      }
-      if (channelRows.length > 0) {
-        await tx.productChannel.createMany({ data: channelRows });
-      }
-
-      return created;
+    const product = await createProduct(authResult.userId, {
+      ...parsedWizard.value,
+      mediaUploadIds: [],
+      defaultBatchQuantity: null,
+      deliveryAvailable: false,
+      deliveryRadiusZipsOverride: undefined,
+      deliveryFeeCentsOverride: null,
     });
-
-    return NextResponse.json(
-      {
-        product: {
-          id: product.id,
-          name: product.name,
-          grouping: product.grouping,
-        },
-      },
-      { status: 201 },
-    );
+    return NextResponse.json({ product }, { status: 201 });
   } catch (error) {
+    const status =
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      typeof (error as { status: unknown }).status === "number"
+        ? (error as { status: number }).status
+        : 500;
+    const message =
+      error instanceof Error ? error.message : "Could not create product";
+    if (status !== 500) {
+      return NextResponse.json({ error: message }, { status });
+    }
     console.error("products POST failed", error);
     return NextResponse.json(
       { error: "Could not create product" },
