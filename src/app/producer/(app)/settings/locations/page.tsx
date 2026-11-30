@@ -19,8 +19,15 @@ export default async function PickupLocationsPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-8">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-neutral-900">
+      <div className="flex items-center gap-2">
+        <Link
+          href="/producer/settings"
+          className="min-h-11 min-w-11 flex items-center justify-center text-primary"
+          aria-label="Back to settings"
+        >
+          ←
+        </Link>
+        <h1 className="flex-1 text-lg font-semibold text-neutral-900">
           Pickup locations
         </h1>
         <Link
