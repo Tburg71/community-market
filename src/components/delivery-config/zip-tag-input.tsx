@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { parseZipTagInput } from "@/lib/delivery-config/validation";
 
@@ -13,8 +13,13 @@ type ZipTagInputProps = {
 export function ZipTagInput({ zips, onChange, disabled }: ZipTagInputProps) {
   const [draft, setDraft] = useState("");
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
 
   function addZip(raw: string) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return;
+    }
     const zip = parseZipTagInput(raw);
     if (!zip) {
       setInlineError("Enter a 5-digit US ZIP code");
@@ -66,15 +71,23 @@ export function ZipTagInput({ zips, onChange, disabled }: ZipTagInputProps) {
               addZip(draft);
             }
           }}
-          onBlur={() => {
+          onBlur={(e) => {
+            if (
+              addButtonRef.current &&
+              e.relatedTarget === addButtonRef.current
+            ) {
+              return;
+            }
             if (draft.trim()) addZip(draft);
           }}
         />
       </div>
       <button
+        ref={addButtonRef}
         type="button"
         className="self-start text-sm font-semibold text-primary"
         disabled={disabled}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => addZip(draft)}
       >
         + Add ZIP

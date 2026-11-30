@@ -33,5 +33,7 @@ describe("delivery config validation", () => {
   it("parses zip tag tokens", () => {
     expect(parseZipTagInput("62704,")).toBe("62704");
     expect(parseZipTagInput("12")).toBe(null);
+    expect(parseZipTagInput("")).toBe(null);
+    expect(parseZipTagInput("   ")).toBe(null);
   });
 });
