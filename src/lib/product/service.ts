@@ -1,5 +1,6 @@
 import { Prisma, type MediaUploadKind } from "@prisma/client";
 
+import { getDeliveryDefaultsForNewProduct } from "@/lib/delivery-config/service";
 import { prisma } from "@/lib/db";
 import { syncProductMediaFromUploads } from "@/lib/media/attach-product-media";
 import { replaceProductChannels } from "@/lib/product/channels";
@@ -69,6 +70,18 @@ export async function createProduct(
   producerId: string,
   body: ProductCreateBody,
 ) {
+  const deliveryDefaults = await getDeliveryDefaultsForNewProduct(producerId);
+  const deliveryAvailable =
+    body.deliveryAvailable ?? deliveryDefaults.deliveryAvailable;
+  const zipsOverride =
+    body.deliveryRadiusZipsOverride === undefined
+      ? deliveryDefaults.deliveryRadiusZipsOverride
+      : body.deliveryRadiusZipsOverride;
+  const feeOverride =
+    body.deliveryFeeCentsOverride === undefined
+      ? deliveryDefaults.deliveryFeeCentsOverride
+      : body.deliveryFeeCentsOverride;
+
   return prisma.$transaction(async (tx) => {
     const created = await tx.product.create({
       data: {
@@ -80,14 +93,10 @@ export async function createProduct(
         sizeUnit: body.sizeUnit,
         sizeUnitNote: body.sizeUnitNote ?? null,
         defaultBatchQuantity: body.defaultBatchQuantity ?? null,
-        deliveryAvailable: body.deliveryAvailable ?? false,
+        deliveryAvailable,
         deliveryRadiusZipsOverride:
-          body.deliveryRadiusZipsOverride === undefined
-            ? undefined
-            : body.deliveryRadiusZipsOverride === null
-              ? Prisma.DbNull
-              : body.deliveryRadiusZipsOverride,
-        deliveryFeeCentsOverride: body.deliveryFeeCentsOverride ?? null,
+          zipsOverride === null ? Prisma.DbNull : zipsOverride,
+        deliveryFeeCentsOverride: feeOverride,
         status: "active",
       },
     });

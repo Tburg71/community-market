@@ -31,10 +31,10 @@ export default async function ProducerDashboardPage({
           Products
         </Link>
         <Link
-          href="/producer/settings/locations"
+          href="/producer/settings"
           className="min-h-11 flex items-center justify-center rounded-md border border-neutral-200 bg-white text-sm font-semibold text-primary"
         >
-          Pickup locations
+          Settings
         </Link>
       </div>
     </main>

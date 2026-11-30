@@ -5,6 +5,7 @@ import {
   parseProductCreateBody,
   parseWizardProductBody,
 } from "@/lib/product/product-validation";
+import { getDeliveryDefaultsForNewProduct } from "@/lib/delivery-config/service";
 import {
   createProduct,
   listProducerProducts,
@@ -61,13 +62,16 @@ export async function POST(request: Request) {
   }
 
   try {
+    const deliveryDefaults = await getDeliveryDefaultsForNewProduct(
+      authResult.userId,
+    );
     const product = await createProduct(authResult.userId, {
       ...parsedWizard.value,
       mediaUploadIds: [],
       defaultBatchQuantity: null,
-      deliveryAvailable: false,
-      deliveryRadiusZipsOverride: undefined,
-      deliveryFeeCentsOverride: null,
+      deliveryAvailable: deliveryDefaults.deliveryAvailable,
+      deliveryRadiusZipsOverride: deliveryDefaults.deliveryRadiusZipsOverride,
+      deliveryFeeCentsOverride: deliveryDefaults.deliveryFeeCentsOverride,
     });
     return NextResponse.json({ product }, { status: 201 });
   } catch (error) {
