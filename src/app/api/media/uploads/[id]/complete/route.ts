@@ -1,0 +1,48 @@
+import { NextResponse } from "next/server";
+
+import { requireProducerAccess } from "@/lib/api/producer-auth";
+import { processReadyImageUpload } from "@/lib/media/process-image-upload";
+import { finalizeVideoUpload } from "@/lib/media/finalize-video-upload";
+import { prisma } from "@/lib/db";
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+export async function POST(request: Request, context: RouteContext) {
+  const authResult = await requireProducerAccess();
+  if (!authResult.ok) return authResult.response;
+
+  const { id } = await context.params;
+  const upload = await prisma.mediaUpload.findFirst({
+    where: { id, personId: authResult.userId },
+  });
+  if (!upload) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const json: unknown = await request.json().catch(() => ({}));
+  const body =
+    json && typeof json === "object"
+      ? (json as {
+          durationSeconds?: number;
+          assetId?: string;
+          playbackId?: string;
+        })
+      : {};
+
+  if (upload.kind === "image") {
+    const result = await processReadyImageUpload(id, authResult.userId);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+  } else if (upload.kind === "video") {
+    const result = await finalizeVideoUpload(id, authResult.userId, body);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+  } else {
+    return NextResponse.json({ error: "Unsupported upload kind" }, { status: 422 });
+  }
+
+  const refreshed = await prisma.mediaUpload.findUnique({ where: { id } });
+  return NextResponse.json({ upload: refreshed });
+}
