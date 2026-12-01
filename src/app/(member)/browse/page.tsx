@@ -1,10 +1,32 @@
-import { AppHeader } from "@/components/layout/app-header";
+import { redirect } from "next/navigation";
 
-export default function Page() {
+import { BrowseView } from "@/components/member/browse-view";
+import { AppHeader } from "@/components/layout/app-header";
+import { auth } from "@/lib/auth";
+
+export default async function BrowsePage() {
+  const session = await auth();
+  if (!session?.user) {
+    redirect("/signin?callbackUrl=/browse");
+  }
+
   return (
     <>
-      <AppHeader title="Browse" />
-      <main className="px-4 py-6 pb-20 text-sm text-neutral-700">Coming in a later task.</main>
+      <AppHeader
+        title="Browse"
+        backHref="/"
+        action={
+          <a
+            href="/settings/profile"
+            className="flex h-11 w-11 items-center justify-center text-xs font-semibold text-primary"
+          >
+            ZIP
+          </a>
+        }
+      />
+      <main>
+        <BrowseView />
+      </main>
     </>
   );
 }

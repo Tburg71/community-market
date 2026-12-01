@@ -5,10 +5,12 @@ import type { ReactNode } from "react";
 export function AppHeader({
   title,
   showBack = true,
+  backHref = "/",
   action,
 }: {
   title: string;
   showBack?: boolean;
+  backHref?: string;
   action?: ReactNode;
 }) {
   return (
@@ -16,7 +18,7 @@ export function AppHeader({
       <div className="flex w-11 justify-start">
         {showBack ? (
           <Link
-            href="/"
+            href={backHref}
             className="flex h-11 w-11 items-center justify-center rounded-md text-neutral-900"
             aria-label="Back"
           >

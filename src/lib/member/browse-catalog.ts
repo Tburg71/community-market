@@ -1,0 +1,228 @@
+import type { Batch, Product, ProductChannel, ProductMedia } from "@prisma/client";
+
+import {
+  resolveEffectiveProductDelivery,
+  type EffectiveProductDelivery,
+} from "@/lib/delivery-config/inheritance";
+import type { DeliveryConfigDto } from "@/lib/delivery-config/serialize";
+import {
+  browseDeliveryLabel,
+  type BrowseDeliveryLabel,
+} from "@/lib/member/delivery-eligibility";
+
+export type PickupWindowJson = {
+  start_ts?: string;
+  end_ts?: string;
+};
+
+export function sortBatchesByPickup<
+  T extends { effectivePickupWindow: unknown },
+>(batches: T[]): T[] {
+  return [...batches].sort((a, b) => {
+    const ta = pickupWindowStart(a.effectivePickupWindow)?.getTime() ?? Infinity;
+    const tb = pickupWindowStart(b.effectivePickupWindow)?.getTime() ?? Infinity;
+    return ta - tb;
+  });
+}
+
+export function pickupWindowStart(
+  effectivePickupWindow: unknown,
+): Date | null {
+  if (
+    typeof effectivePickupWindow === "object" &&
+    effectivePickupWindow !== null &&
+    "start_ts" in effectivePickupWindow &&
+    typeof (effectivePickupWindow as PickupWindowJson).start_ts === "string"
+  ) {
+    const d = new Date((effectivePickupWindow as PickupWindowJson).start_ts!);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+export function formatAvailabilityDate(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
+export type AvailabilitySummary =
+  | { kind: "available"; label: string; soonestPickupAt: string | null }
+  | { kind: "sold_out"; label: string; soonestPickupAt: string | null }
+  | { kind: "no_batches"; label: string; soonestPickupAt: null };
+
+export function summarizeAvailability(
+  batches: Pick<
+    Batch,
+    "status" | "availableQuantity" | "mode" | "effectivePickupWindow"
+  >[],
+): AvailabilitySummary {
+  const relevant = batches
+    .filter((b) => b.status === "open" || b.status === "scheduled")
+    .map((b) => ({
+      batch: b,
+      pickupAt: pickupWindowStart(b.effectivePickupWindow),
+    }))
+    .sort((a, b) => {
+      const ta = a.pickupAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      const tb = b.pickupAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      return ta - tb;
+    });
+
+  const openBatches = relevant.filter((r) => r.batch.status === "open");
+  if (openBatches.length === 0) {
+    if (relevant.length === 0) {
+      return { kind: "no_batches", label: "No batches open", soonestPickupAt: null };
+    }
+    const first = relevant[0];
+    const label = first.pickupAt
+      ? `Opens ${formatAvailabilityDate(first.pickupAt)}`
+      : "Scheduled";
+    return {
+      kind: "available",
+      label,
+      soonestPickupAt: first.pickupAt?.toISOString() ?? null,
+    };
+  }
+
+  const withStock = openBatches.filter((r) => {
+    if (r.batch.mode === "made_to_order") return true;
+    return (r.batch.availableQuantity ?? 0) > 0;
+  });
+
+  const soonest = withStock[0] ?? openBatches[0];
+  const soonestAt = soonest.pickupAt?.toISOString() ?? null;
+
+  if (withStock.length === 0) {
+    return {
+      kind: "sold_out",
+      label: "Sold out",
+      soonestPickupAt: soonestAt,
+    };
+  }
+
+  const dateLabel = soonest.pickupAt
+    ? formatAvailabilityDate(soonest.pickupAt)
+    : "Soon";
+  return {
+    kind: "available",
+    label: `Available ${dateLabel}`,
+    soonestPickupAt: soonestAt,
+  };
+}
+
+export function readBuyNowPriceCents(channels: ProductChannel[]): number | null {
+  const buyNow = channels.find((c) => c.channel === "buy_now");
+  if (!buyNow?.enabled) return null;
+  const config = buyNow.config as { price_cents?: number };
+  return typeof config.price_cents === "number" ? config.price_cents : null;
+}
+
+export type BrowseCatalogItem = {
+  id: string;
+  name: string;
+  description: string | null;
+  grouping: Product["grouping"];
+  sizeValue: string;
+  sizeUnit: Product["sizeUnit"];
+  sizeUnitNote: string | null;
+  priceCents: number | null;
+  acceptTrade: boolean;
+  createdAt: string;
+  orderCount: number;
+  thumbnailUrl: string | null;
+  availability: AvailabilitySummary;
+  delivery: BrowseDeliveryLabel;
+  effectiveDelivery: EffectiveProductDelivery;
+  openBatchCount: number;
+  producer: {
+    id: string;
+    displayName: string;
+    trustBadgeTier: string;
+    slug: string | null;
+    logoUrl: string | null;
+    city: string | null;
+    postalCode: string | null;
+  };
+};
+
+export function buildBrowseCatalogItem(input: {
+  product: Product & {
+    channels: ProductChannel[];
+    media: ProductMedia[];
+    batches: (Batch & {
+      pickupLocation?: { city: string; postalCode: string };
+    })[];
+  };
+  producer: {
+    id: string;
+    displayName: string;
+    trustBadgeTier: string;
+    producerProfile: {
+      slug: string;
+      logoMediaUpload: {
+        processedUrl: string | null;
+        sourceUrl: string;
+      } | null;
+    } | null;
+    producerDeliveryConfig: DeliveryConfigDto | null;
+  };
+  pickupCityZip: { city: string | null; postalCode: string | null };
+  orderCount: number;
+  memberPostalCode: string | null;
+}): BrowseCatalogItem {
+  const deliveryConfig: DeliveryConfigDto = input.producer.producerDeliveryConfig ?? {
+    deliveryAvailableDefault: false,
+    deliveryRadiusZips: null,
+    deliveryFeeCents: null,
+  };
+  const effective = resolveEffectiveProductDelivery(
+    input.product,
+    deliveryConfig,
+  );
+  const delivery = browseDeliveryLabel(effective, input.memberPostalCode);
+  const thumbnail =
+    input.product.media.find((m) => m.kind === "image") ??
+    input.product.media[0] ??
+    null;
+  const sortedBatches = sortBatchesByPickup(input.product.batches);
+  const openBatchCount = sortedBatches.filter(
+    (b) => b.status === "open" || b.status === "scheduled",
+  ).length;
+  const firstBatchLocation = sortedBatches[0]?.pickupLocation ?? null;
+
+  return {
+    id: input.product.id,
+    name: input.product.name,
+    description: input.product.description,
+    grouping: input.product.grouping,
+    sizeValue: input.product.sizeValue.toString(),
+    sizeUnit: input.product.sizeUnit,
+    sizeUnitNote: input.product.sizeUnitNote,
+    priceCents: readBuyNowPriceCents(input.product.channels),
+    acceptTrade:
+      input.product.channels.find((c) => c.channel === "trade")?.enabled ??
+      false,
+    createdAt: input.product.createdAt.toISOString(),
+    orderCount: input.orderCount,
+    thumbnailUrl: thumbnail?.url ?? null,
+    availability: summarizeAvailability(sortedBatches),
+    delivery,
+    effectiveDelivery: effective,
+    openBatchCount,
+    producer: {
+      id: input.producer.id,
+      displayName: input.producer.displayName,
+      trustBadgeTier: input.producer.trustBadgeTier,
+      slug: input.producer.producerProfile?.slug ?? null,
+      logoUrl:
+        input.producer.producerProfile?.logoMediaUpload?.processedUrl ??
+        input.producer.producerProfile?.logoMediaUpload?.sourceUrl ??
+        null,
+      city: firstBatchLocation?.city ?? input.pickupCityZip.city,
+      postalCode: firstBatchLocation?.postalCode ?? input.pickupCityZip.postalCode,
+    },
+  };
+}
