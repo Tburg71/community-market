@@ -14,10 +14,19 @@ export function ZipTagInput({ zips, onChange, disabled }: ZipTagInputProps) {
   const [draft, setDraft] = useState("");
   const [inlineError, setInlineError] = useState<string | null>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  /** After blur commits a ZIP, the next explicit Add on an empty draft is a no-op (PR #11). */
+  const skipExplicitEmptyErrorRef = useRef(false);
 
-  function addZip(raw: string) {
+  function addZip(raw: string, options?: { explicit?: boolean }) {
     const trimmed = raw.trim();
     if (!trimmed) {
+      if (options?.explicit) {
+        if (skipExplicitEmptyErrorRef.current) {
+          skipExplicitEmptyErrorRef.current = false;
+          return;
+        }
+        setInlineError("Enter a 5-digit US ZIP code");
+      }
       return;
     }
     const zip = parseZipTagInput(raw);
@@ -28,11 +37,17 @@ export function ZipTagInput({ zips, onChange, disabled }: ZipTagInputProps) {
     if (zips.includes(zip)) {
       setDraft("");
       setInlineError(null);
+      if (!options?.explicit) {
+        skipExplicitEmptyErrorRef.current = true;
+      }
       return;
     }
     onChange([...zips, zip].sort());
     setDraft("");
     setInlineError(null);
+    if (!options?.explicit) {
+      skipExplicitEmptyErrorRef.current = true;
+    }
   }
 
   return (
@@ -68,7 +83,7 @@ export function ZipTagInput({ zips, onChange, disabled }: ZipTagInputProps) {
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === ",") {
               e.preventDefault();
-              addZip(draft);
+              addZip(draft, { explicit: true });
             }
           }}
           onBlur={(e) => {
@@ -88,7 +103,7 @@ export function ZipTagInput({ zips, onChange, disabled }: ZipTagInputProps) {
         className="self-start text-sm font-semibold text-primary"
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => addZip(draft)}
+        onClick={() => addZip(draft, { explicit: true })}
       >
         + Add ZIP
       </button>
