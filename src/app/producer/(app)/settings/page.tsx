@@ -50,6 +50,15 @@ export default async function ProducerSettingsHubPage() {
             <span className="text-sm text-neutral-600">{deliveryHint} →</span>
           </Link>
         </li>
+        <li>
+          <Link
+            href="/producer/settings/profile"
+            className="flex min-h-12 items-center justify-between rounded-md border border-neutral-200 bg-white px-4 py-3 shadow-card"
+          >
+            <span className="font-semibold text-neutral-900">Public profile</span>
+            <span className="text-sm text-neutral-600">Branding →</span>
+          </Link>
+        </li>
       </ul>
     </main>
   );

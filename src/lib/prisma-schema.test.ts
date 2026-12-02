@@ -7,6 +7,7 @@ const EXPECTED_TABLES = [
   "person",
   "role",
   "producer_profile",
+  "producer_profile_slug_redirect",
   "order_trust_rating",
   "pickup_location",
   "producer_plan",
@@ -143,7 +144,7 @@ describe("prisma schema (static)", () => {
     for (const table of EXPECTED_TABLES) {
       expect(schema).toMatch(new RegExp(`@@map\\("${table}"\\)`));
     }
-    expect(EXPECTED_TABLES).toHaveLength(27);
+    expect(EXPECTED_TABLES).toHaveLength(28);
     expect(schema).not.toMatch(/ProductCapacity/);
     expect(schema).not.toMatch(/product_capacity/);
   });

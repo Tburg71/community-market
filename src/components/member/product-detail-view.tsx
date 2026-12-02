@@ -168,6 +168,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
           displayName={product.producer.displayName}
           trustBadgeTier={product.producer.trustBadgeTier}
           logoUrl={product.producer.logoUrl}
+          profileSlug={product.producer.slug}
         />
         <p className="text-lg font-semibold text-neutral-900">
           {priceLine ? `${priceLine} / ${sizeLine.split(" ").slice(1).join(" ")}` : sizeLine}
@@ -285,13 +286,21 @@ export function ProductDetailView({ productId }: { productId: string }) {
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
           ABOUT THIS PRODUCER
         </h2>
-        <p className="mt-1 text-sm font-semibold text-neutral-900">
-          {product.producer.displayName}
-        </p>
-        <p className="mt-1 text-sm text-neutral-700">
-          {detail.producerTagline ??
-            "Producer public profile coming in task T2.6."}
-        </p>
+        {product.producer.slug ? (
+          <Link
+            href={`/producers/${product.producer.slug}`}
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary"
+          >
+            {product.producer.displayName}
+          </Link>
+        ) : (
+          <p className="mt-1 text-sm font-semibold text-neutral-900">
+            {product.producer.displayName}
+          </p>
+        )}
+        {detail.producerTagline ? (
+          <p className="mt-1 text-sm text-neutral-700">{detail.producerTagline}</p>
+        ) : null}
         {detail.producerSkills.length > 0 ? (
           <p className="mt-2 text-sm text-neutral-700">
             Looking for: {detail.producerSkills.join(", ")}
