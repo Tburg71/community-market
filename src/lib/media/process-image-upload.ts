@@ -15,7 +15,11 @@ export async function processReadyImageUpload(
   producerId: string,
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
   const upload = await prisma.mediaUpload.findFirst({
-    where: { id: uploadId, personId: producerId, kind: "image" },
+    where: {
+      id: uploadId,
+      personId: producerId,
+      kind: { in: ["image", "producer_logo"] },
+    },
   });
   if (!upload) {
     return { ok: false, error: "Upload not found", status: 404 };

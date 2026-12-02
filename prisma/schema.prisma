@@ -261,6 +261,7 @@ model Person {
   ratingsGiven          OrderTrustRating[]  @relation("TrustRatingRater")
   ratingsReceived       OrderTrustRating[]  @relation("TrustRatingRatee")
   producerOnboarding    ProducerOnboarding?
+  producerSlugRedirects ProducerProfileSlugRedirect[]
 
   @@map("person")
 }
@@ -304,6 +305,16 @@ model ProducerProfile {
   profileVideoUpload  MediaUpload? @relation("ProducerProfileVideo", fields: [profileVideoMediaUploadId], references: [id], onDelete: SetNull)
 
   @@map("producer_profile")
+}
+
+model ProducerProfileSlugRedirect {
+  slug      String   @id @db.VarChar(80)
+  personId  String   @map("person_id")
+  createdAt DateTime @default(now()) @map("created_ts")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@map("producer_profile_slug_redirect")
 }
 
 model OrderTrustRating {

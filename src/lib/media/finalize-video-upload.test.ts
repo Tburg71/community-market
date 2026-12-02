@@ -59,6 +59,20 @@ describe("finalizeVideoUpload", () => {
     );
   });
 
+  it("accepts producer profile video within cap", async () => {
+    findFirst.mockResolvedValue({
+      id: "up3",
+      personId: "p1",
+      kind: "producer_profile_video",
+      status: "pending",
+      sourceUrl: "asset-3",
+    });
+    vi.mocked(fetchMuxAssetDurationSeconds).mockResolvedValue(55);
+
+    const result = await finalizeVideoUpload("up3", "p1");
+    expect(result.ok).toBe(true);
+  });
+
   it("accepts video within cap", async () => {
     findFirst.mockResolvedValue({
       id: "up2",

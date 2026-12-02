@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 import { TrustBadge } from "@/components/member/trust-badge";
 
@@ -13,11 +14,26 @@ export function ProducerLine({
   displayName,
   trustBadgeTier,
   logoUrl,
+  profileSlug,
 }: {
   displayName: string;
   trustBadgeTier: string;
   logoUrl: string | null;
+  profileSlug?: string | null;
 }) {
+  const nameNode = profileSlug ? (
+    <Link
+      href={`/producers/${profileSlug}`}
+      className="min-w-0 truncate text-sm font-semibold text-primary"
+    >
+      {displayName}
+    </Link>
+  ) : (
+    <span className="min-w-0 truncate text-sm text-neutral-700">
+      {displayName}
+    </span>
+  );
+
   return (
     <div className="flex items-center gap-2">
       {logoUrl ? (
@@ -37,7 +53,7 @@ export function ProducerLine({
           {initials(displayName)}
         </span>
       )}
-      <span className="min-w-0 truncate text-sm text-neutral-700">{displayName}</span>
+      {nameNode}
       <TrustBadge tier={trustBadgeTier} />
     </div>
   );

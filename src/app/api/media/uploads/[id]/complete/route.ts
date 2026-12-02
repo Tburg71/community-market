@@ -29,12 +29,15 @@ export async function POST(request: Request, context: RouteContext) {
         })
       : {};
 
-  if (upload.kind === "image") {
+  if (upload.kind === "image" || upload.kind === "producer_logo") {
     const result = await processReadyImageUpload(id, authResult.userId);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
-  } else if (upload.kind === "video") {
+  } else if (
+    upload.kind === "video" ||
+    upload.kind === "producer_profile_video"
+  ) {
     const result = await finalizeVideoUpload(id, authResult.userId, body);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

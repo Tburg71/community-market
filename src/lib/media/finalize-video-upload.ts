@@ -11,7 +11,11 @@ export async function finalizeVideoUpload(
   options?: { durationSeconds?: number; assetId?: string; playbackId?: string },
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
   const upload = await prisma.mediaUpload.findFirst({
-    where: { id: uploadId, personId: producerId, kind: "video" },
+    where: {
+      id: uploadId,
+      personId: producerId,
+      kind: { in: ["video", "producer_profile_video"] },
+    },
   });
   if (!upload) {
     return { ok: false, error: "Upload not found", status: 404 };

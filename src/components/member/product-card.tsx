@@ -25,11 +25,11 @@ export function ProductCard({
   );
 
   return (
-    <Link
-      href={`/p/${product.id}`}
-      className="flex gap-3 rounded-md border border-neutral-200 bg-white p-3 shadow-[var(--shadow-card)]"
-    >
-      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md bg-neutral-100">
+    <article className="flex gap-3 rounded-md border border-neutral-200 bg-white p-3 shadow-[var(--shadow-card)]">
+      <Link
+        href={`/p/${product.id}`}
+        className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md bg-neutral-100"
+      >
         {product.thumbnailUrl ? (
           <Image
             src={product.thumbnailUrl}
@@ -44,32 +44,37 @@ export function ProductCard({
             No photo
           </span>
         )}
-      </div>
+      </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {showGrouping ? (
           <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
             {groupingLabel(product.grouping)}
           </span>
         ) : null}
-        <h2 className="truncate text-base font-semibold text-neutral-900">
-          {product.name}
-        </h2>
+        <Link href={`/p/${product.id}`}>
+          <h2 className="truncate text-base font-semibold text-neutral-900">
+            {product.name}
+          </h2>
+        </Link>
         <ProducerLine
           displayName={product.producer.displayName}
           trustBadgeTier={product.producer.trustBadgeTier}
           logoUrl={product.producer.logoUrl}
+          profileSlug={product.producer.slug}
         />
-        <p className="text-sm text-neutral-700">
-          {size} · {formatPrice(product.priceCents)}
-        </p>
-        <p className="text-sm font-medium text-primary">
-          {product.availability.label}
-          {product.openBatchCount > 1
-            ? ` · ${product.openBatchCount} dates`
-            : ""}
-        </p>
-        <p className="text-sm text-neutral-700">{product.delivery.shortLabel}</p>
+        <Link href={`/p/${product.id}`} className="flex flex-col gap-1">
+          <p className="text-sm text-neutral-700">
+            {size} · {formatPrice(product.priceCents)}
+          </p>
+          <p className="text-sm font-medium text-primary">
+            {product.availability.label}
+            {product.openBatchCount > 1
+              ? ` · ${product.openBatchCount} dates`
+              : ""}
+          </p>
+          <p className="text-sm text-neutral-700">{product.delivery.shortLabel}</p>
+        </Link>
       </div>
-    </Link>
+    </article>
   );
 }
