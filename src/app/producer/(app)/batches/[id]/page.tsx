@@ -1,0 +1,94 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { requireProducerPage } from "@/lib/producer/page-guard";
+import { getProducerBatch } from "@/lib/batch/service";
+import { pickupWindowStart } from "@/lib/member/browse-catalog";
+
+type PageProps = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ created?: string }>;
+};
+
+function formatWhen(date: Date | null): string {
+  if (!date) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export default async function ProducerBatchDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const { userId } = await requireProducerPage();
+  const { id } = await params;
+  const query = await searchParams;
+
+  const batch = await getProducerBatch(userId, id);
+  if (!batch) notFound();
+
+  const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
+
+  return (
+    <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
+      <div className="flex items-center gap-2">
+        <Link
+          href={`/producer/products/${batch.productId}`}
+          className="text-sm font-semibold text-primary"
+        >
+          ← Product
+        </Link>
+      </div>
+
+      {query.created === "1" ? (
+        <p
+          className="rounded-md bg-primary-tint px-3 py-2 text-sm text-primary"
+          role="status"
+        >
+          Batch created.
+        </p>
+      ) : null}
+
+      <div>
+        <p className="text-sm text-neutral-600">
+          {batch.product?.name ?? "Batch"}
+        </p>
+        <h1 className="text-lg font-semibold capitalize text-neutral-900">
+          {batch.status.replace("_", " ")}
+        </h1>
+      </div>
+
+      <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-4 text-sm">
+        <h2 className="font-semibold text-neutral-900">Batch details</h2>
+        <p>
+          Mode:{" "}
+          {batch.mode === "batch" ? "Batch" : "Made to order"}
+        </p>
+        <p>
+          Quantity: {batch.productionQuantity ?? "—"} · Available:{" "}
+          {batch.availableQuantity == null
+            ? "Unlimited"
+            : batch.availableQuantity}
+        </p>
+        <p>Close: {formatWhen(new Date(batch.closeAt))}</p>
+        <p>Ready (target): {formatWhen(new Date(batch.readyAt))}</p>
+        <p>Pickup: {formatWhen(pickupStart)}</p>
+        {batch.pickupLocation ? (
+          <p className="text-neutral-600">
+            {batch.pickupLocation.label ?? batch.pickupLocation.city},{" "}
+            {batch.pickupLocation.postalCode}
+          </p>
+        ) : null}
+      </section>
+
+      <p className="text-sm text-neutral-500">
+        Full batch management (mark ready, orders, pause) ships in T3.3–T3.4.
+      </p>
+    </main>
+  );
+}

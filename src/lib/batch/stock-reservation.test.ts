@@ -1,0 +1,95 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BATCH_SOLD_OUT_MESSAGE } from "./types";
+import { reserveBatchStock } from "./stock-reservation";
+
+type LockedRow = {
+  id: string;
+  mode: "batch" | "made_to_order";
+  status: "open" | "scheduled" | "closed";
+  available_quantity: number | null;
+  production_quantity: number | null;
+  paused: boolean;
+  close_ts: Date;
+};
+
+/**
+ * In-memory mutex approximating SELECT … FOR UPDATE serialization for tests
+ * without requiring a live database (UC-SC-96).
+ */
+function createLockingBatchStore(initial: LockedRow) {
+  let row = { ...initial };
+  let held = false;
+  const waiters: Array<() => void> = [];
+
+  const acquire = async () => {
+    while (held) {
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+    held = true;
+  };
+
+  const release = () => {
+    held = false;
+    const next = waiters.shift();
+    next?.();
+  };
+
+  const tx = {
+    __releaseBatchRowLock: release,
+    $queryRaw: vi.fn(async () => {
+      await acquire();
+      return [{ ...row }];
+    }),
+    batch: {
+      update: vi.fn(
+        async ({ data }: { data: { availableQuantity: number } }) => {
+          try {
+            row = { ...row, available_quantity: data.availableQuantity };
+          } finally {
+            release();
+          }
+        },
+      ),
+    },
+  };
+
+  return { tx: tx as never, getRow: () => row };
+}
+
+describe("reserveBatchStock concurrency", () => {
+  const closeFuture = new Date(Date.now() + 86_400_000);
+
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("allows only one of two reservations when quantity equals remaining stock", async () => {
+    const { tx, getRow } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "open",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture,
+    });
+
+    const results = await Promise.allSettled([
+      reserveBatchStock(tx, { batchId: "batch_1", quantity: 3 }),
+      reserveBatchStock(tx, { batchId: "batch_1", quantity: 3 }),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    const failure = rejected[0];
+    expect(failure.status).toBe("rejected");
+    if (failure.status === "rejected") {
+      expect(failure.reason).toMatchObject({ message: BATCH_SOLD_OUT_MESSAGE });
+    }
+    expect(getRow().available_quantity).toBe(0);
+  });
+});
