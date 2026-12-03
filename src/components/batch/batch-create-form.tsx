@@ -1,0 +1,327 @@
+"use client";
+
+import { BatchMode } from "@prisma/client";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+
+import { TextField } from "@/components/ui/text-field";
+
+type ProductOption = { id: string; name: string };
+type LocationOption = {
+  id: string;
+  label: string | null;
+  city: string;
+  hoursLabel: string;
+};
+
+type ClosePattern = "24h_before" | "12h_before" | "explicit";
+
+type Props = {
+  products: ProductOption[];
+  locations: LocationOption[];
+  initialProductId?: string;
+};
+
+type FieldErrors = Record<string, string>;
+
+export function BatchCreateForm({ products, locations, initialProductId }: Props) {
+  const router = useRouter();
+  const [productId, setProductId] = useState(
+    initialProductId ?? products[0]?.id ?? "",
+  );
+  const [pickupLocationId, setPickupLocationId] = useState(
+    locations[0]?.id ?? "",
+  );
+  const [mode, setMode] = useState<BatchMode>("batch");
+  const [productionQuantity, setProductionQuantity] = useState("3");
+  const [pickupDate, setPickupDate] = useState("");
+  const [closePattern, setClosePattern] = useState<ClosePattern>("24h_before");
+  const [explicitCloseLocal, setExplicitCloseLocal] = useState("");
+  const [overrideMode, setOverrideMode] = useState<"inherit" | "arrange" | "custom">(
+    "inherit",
+  );
+  const [overrideStart, setOverrideStart] = useState("");
+  const [overrideEnd, setOverrideEnd] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const selectedLocation = useMemo(
+    () => locations.find((l) => l.id === pickupLocationId),
+    [locations, pickupLocationId],
+  );
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    setSubmitError(null);
+    setFieldErrors({});
+
+    const body: Record<string, unknown> = {
+      productId,
+      pickupLocationId,
+      mode,
+      pickupDate,
+      closePattern,
+    };
+
+    if (mode === "batch") {
+      body.productionQuantity = Number(productionQuantity);
+    } else if (productionQuantity.trim() !== "") {
+      body.productionQuantity = Number(productionQuantity);
+    }
+
+    if (closePattern === "explicit" && explicitCloseLocal) {
+      body.closeAt = new Date(explicitCloseLocal).toISOString();
+    }
+
+    if (overrideMode === "arrange") {
+      body.pickupWindowOverride = { type: "arrange_directly" };
+    } else if (overrideMode === "custom" && overrideStart && overrideEnd) {
+      body.pickupWindowOverride = {
+        type: "window",
+        start_ts: new Date(overrideStart).toISOString(),
+        end_ts: new Date(overrideEnd).toISOString(),
+      };
+    }
+
+    const response = await fetch("/api/batches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    const payload = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      details?: { fieldErrors?: Record<string, string[]> };
+      batch?: { id: string };
+    };
+
+    setSubmitting(false);
+
+    if (!response.ok) {
+      if (payload.details?.fieldErrors) {
+        const next: FieldErrors = {};
+        for (const [key, messages] of Object.entries(payload.details.fieldErrors)) {
+          next[key] = messages[0] ?? "Invalid";
+        }
+        setFieldErrors(next);
+      }
+      setSubmitError(payload.error ?? "Could not create batch");
+      return;
+    }
+
+    const batchId = payload.batch?.id;
+    if (batchId) {
+      router.push(`/producer/batches/${batchId}?created=1`);
+      router.refresh();
+    }
+  }
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+      <p className="text-sm text-neutral-700">
+        Mode cannot be changed after the batch opens. Cancel and recreate to
+        switch between batch and made to order.
+      </p>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="batchProduct" className="text-sm font-semibold">
+          Product
+        </label>
+        <select
+          id="batchProduct"
+          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={productId}
+          onChange={(e) => setProductId(e.target.value)}
+        >
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        {fieldErrors.productId ? (
+          <p className="text-sm text-red-600">{fieldErrors.productId}</p>
+        ) : null}
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-semibold">Batch mode</legend>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="batchMode"
+            checked={mode === "batch"}
+            onChange={() => setMode("batch")}
+          />
+          <span className="text-sm">Batch (fixed quantity)</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="batchMode"
+            checked={mode === "made_to_order"}
+            onChange={() => setMode("made_to_order")}
+          />
+          <span className="text-sm">Made to order</span>
+        </label>
+      </fieldset>
+
+      {mode === "batch" ? (
+        <TextField
+          label="Quantity"
+          name="productionQuantity"
+          required
+          inputMode="numeric"
+          value={productionQuantity}
+          onChange={(e) => setProductionQuantity(e.target.value)}
+          error={fieldErrors.productionQuantity}
+        />
+      ) : (
+        <TextField
+          label="Safety cap (optional)"
+          name="productionQuantity"
+          inputMode="numeric"
+          value={productionQuantity}
+          onChange={(e) => setProductionQuantity(e.target.value)}
+          error={fieldErrors.productionQuantity}
+        />
+      )}
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="pickupLocationId" className="text-sm font-semibold">
+          Pickup location
+        </label>
+        <select
+          id="pickupLocationId"
+          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={pickupLocationId}
+          onChange={(e) => setPickupLocationId(e.target.value)}
+        >
+          {locations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label ?? l.city}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <TextField
+        label="Pickup date"
+        name="pickupDate"
+        type="date"
+        required
+        value={pickupDate}
+        onChange={(e) => setPickupDate(e.target.value)}
+        error={fieldErrors.pickupDate}
+      />
+
+      {selectedLocation ? (
+        <p className="text-sm text-neutral-600">
+          Pickup hours: {selectedLocation.hoursLabel}
+        </p>
+      ) : null}
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-semibold">Pickup window</legend>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="pickupOverride"
+            checked={overrideMode === "inherit"}
+            onChange={() => setOverrideMode("inherit")}
+          />
+          <span className="text-sm">Use location hours</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="pickupOverride"
+            checked={overrideMode === "arrange"}
+            onChange={() => setOverrideMode("arrange")}
+          />
+          <span className="text-sm">Arrange directly with buyers</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="pickupOverride"
+            checked={overrideMode === "custom"}
+            onChange={() => setOverrideMode("custom")}
+          />
+          <span className="text-sm">Custom window</span>
+        </label>
+      </fieldset>
+
+      {overrideMode === "custom" ? (
+        <>
+          <TextField
+            label="Window start"
+            name="overrideStart"
+            type="datetime-local"
+            value={overrideStart}
+            onChange={(e) => setOverrideStart(e.target.value)}
+          />
+          <TextField
+            label="Window end"
+            name="overrideEnd"
+            type="datetime-local"
+            value={overrideEnd}
+            onChange={(e) => setOverrideEnd(e.target.value)}
+          />
+        </>
+      ) : null}
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="closePattern" className="text-sm font-semibold">
+          Orders close
+        </label>
+        <select
+          id="closePattern"
+          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={closePattern}
+          onChange={(e) => setClosePattern(e.target.value as ClosePattern)}
+        >
+          <option value="24h_before">24 hours before pickup</option>
+          <option value="12h_before">12 hours before pickup</option>
+          <option value="explicit">Explicit date and time</option>
+        </select>
+      </div>
+
+      {closePattern === "explicit" ? (
+        <TextField
+          label="Close at"
+          name="closeAt"
+          type="datetime-local"
+          required
+          value={explicitCloseLocal}
+          onChange={(e) => setExplicitCloseLocal(e.target.value)}
+          error={fieldErrors.closeAt}
+        />
+      ) : null}
+
+      <div className="rounded-md bg-neutral-50 px-3 py-2 text-sm text-neutral-600 opacity-60">
+        Batch notes (announcements) arrive in v1.16.
+      </div>
+
+      {submitError ? (
+        <p className="text-sm text-red-600" role="alert">
+          {submitError}
+        </p>
+      ) : null}
+
+      <button
+        type="submit"
+        disabled={submitting || products.length === 0 || locations.length === 0}
+        className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        {submitting ? "Creating…" : "Create batch"}
+      </button>
+
+      <p className="text-center text-sm text-neutral-600">
+        <span className="opacity-50">Create batches for the week → (T3.2)</span>
+      </p>
+    </form>
+  );
+}

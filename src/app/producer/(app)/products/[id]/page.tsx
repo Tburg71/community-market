@@ -93,9 +93,12 @@ export default async function ProducerProductDetailPage({
                 key={batch.id}
                 className="rounded-md border border-neutral-200 bg-white p-3 text-sm"
               >
-                <p className="font-semibold text-neutral-900 capitalize">
+                <Link
+                  href={`/producer/batches/${batch.id}`}
+                  className="block font-semibold text-primary capitalize"
+                >
                   {batch.status.replace("_", " ")}
-                </p>
+                </Link>
                 <p className="text-neutral-600">
                   Opens {batch.openAt.toLocaleString()}
                 </p>
@@ -103,7 +106,12 @@ export default async function ProducerProductDetailPage({
             ))}
           </ul>
         )}
-        <p className="text-sm text-neutral-500">Batch creation arrives in T3.1.</p>
+        <Link
+          href={`/producer/batches/new?productId=${id}`}
+          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
+        >
+          Create batch
+        </Link>
       </section>
 
       <ProductDetailActions

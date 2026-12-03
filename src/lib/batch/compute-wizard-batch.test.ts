@@ -15,9 +15,9 @@ describe("computeWizardBatchSchedule", () => {
       now,
     });
 
-    expect(schedule.closeAt.getTime()).toBeLessThan(
-      schedule.readyAt.getTime(),
-    );
+    const pickupStart = new Date(schedule.effectivePickupWindow.start_ts);
+    expect(schedule.closeAt.getTime()).toBeLessThan(schedule.readyAt.getTime());
+    expect(schedule.readyAt.getTime()).toBeLessThan(pickupStart.getTime());
     expect(schedule.openAt.getTime()).toBeGreaterThan(now.getTime());
     expect(schedule.status).toBe("scheduled");
     expect(schedule.effectivePickupWindow.start_ts).toMatch(/T/);
