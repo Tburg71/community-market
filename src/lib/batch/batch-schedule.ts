@@ -93,7 +93,7 @@ export function zonedDateTimeToUtc(
   return guess;
 }
 
-function dayOfWeekForDate(
+export function dayOfWeekForDate(
   year: number,
   month: number,
   day: number,

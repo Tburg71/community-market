@@ -1,6 +1,7 @@
 "use client";
 
 import { BatchMode } from "@prisma/client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -320,7 +321,9 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
       </button>
 
       <p className="text-center text-sm text-neutral-600">
-        <span className="opacity-50">Create batches for the week → (T3.2)</span>
+        <Link href="/producer/batches/new-week" className="font-semibold text-primary">
+          Create batches for the week
+        </Link>
       </p>
     </form>
   );

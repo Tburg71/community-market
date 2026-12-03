@@ -25,6 +25,7 @@ export type SerializedBatch = {
     label: string | null;
     city: string;
     postalCode: string;
+    state: string;
   };
 };
 
@@ -33,7 +34,7 @@ export function serializeBatch(
     product?: Pick<Product, "id" | "name">;
     pickupLocation?: Pick<
       PickupLocation,
-      "id" | "label" | "city" | "postalCode"
+      "id" | "label" | "city" | "postalCode" | "state"
     >;
   },
 ): SerializedBatch {
@@ -65,6 +66,7 @@ export function serializeBatch(
           label: batch.pickupLocation.label,
           city: batch.pickupLocation.city,
           postalCode: batch.pickupLocation.postalCode,
+          state: batch.pickupLocation.state,
         }
       : undefined,
   };

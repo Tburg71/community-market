@@ -1,0 +1,473 @@
+"use client";
+
+import { BatchMode } from "@prisma/client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+
+import {
+  buildMultiBatchPreview,
+  type MultiBatchPreviewRow,
+} from "@/lib/batch/multi-batch-preview";
+import { timezoneForUsState } from "@/lib/batch/state-timezone";
+import type { MultiBatchFrequency } from "@/lib/batch/multi-batch-dates";
+import { PICKUP_DAYS_OF_WEEK, type PickupDayOfWeek } from "@/lib/pickup-location/types";
+import { TextField } from "@/components/ui/text-field";
+
+type ProductOption = { id: string; name: string };
+
+type LocationOption = {
+  id: string;
+  label: string | null;
+  city: string;
+  hoursLabel: string;
+  usState: string;
+  pickupHours: {
+    day_of_week: PickupDayOfWeek;
+    start_time: string;
+    end_time: string;
+  }[];
+};
+
+type Props = {
+  products: ProductOption[];
+  locations: LocationOption[];
+  initialProductId?: string;
+};
+
+const DAY_LABELS: Record<PickupDayOfWeek, string> = {
+  monday: "Mon",
+  tuesday: "Tue",
+  wednesday: "Wed",
+  thursday: "Thu",
+  friday: "Fri",
+  saturday: "Sat",
+  sunday: "Sun",
+};
+
+function tomorrowYmd(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function addDaysYmd(base: string, days: number): string {
+  const [y, m, d] = base.split("-").map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d + days));
+  return `${utc.getUTCFullYear()}-${String(utc.getUTCMonth() + 1).padStart(2, "0")}-${String(utc.getUTCDate()).padStart(2, "0")}`;
+}
+
+function formatPreviewPickup(
+  row: MultiBatchPreviewRow,
+  timeZone: string,
+): string {
+  if (!row.pickupStart) return row.pickupDate;
+  const start = new Date(row.pickupStart);
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return fmt.format(start);
+}
+
+export function BatchMultiCreateForm({
+  products,
+  locations,
+  initialProductId,
+}: Props) {
+  const router = useRouter();
+  const defaultFrom = tomorrowYmd();
+
+  const [productId, setProductId] = useState(
+    initialProductId ?? products[0]?.id ?? "",
+  );
+  const [pickupLocationId, setPickupLocationId] = useState(
+    locations[0]?.id ?? "",
+  );
+  const [mode, setMode] = useState<BatchMode>("batch");
+  const [productionQuantity, setProductionQuantity] = useState("3");
+  const [fromDate, setFromDate] = useState(defaultFrom);
+  const [toDate, setToDate] = useState(addDaysYmd(defaultFrom, 6));
+  const [frequency, setFrequency] =
+    useState<MultiBatchFrequency>("daily");
+  const [specificDays, setSpecificDays] = useState<PickupDayOfWeek[]>([
+    "monday",
+    "wednesday",
+    "friday",
+  ]);
+  const [closePattern, setClosePattern] = useState<"24h_before" | "12h_before">(
+    "24h_before",
+  );
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const selectedLocation = useMemo(
+    () => locations.find((l) => l.id === pickupLocationId),
+    [locations, pickupLocationId],
+  );
+
+  const preview = useMemo(() => {
+    if (!selectedLocation || !fromDate || !toDate || fromDate > toDate) {
+      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+    }
+    try {
+      return buildMultiBatchPreview({
+        fromDate,
+        toDate,
+        frequency,
+        specificDays:
+          frequency === "specific_days" ? specificDays : undefined,
+        closePattern,
+        pickupHours: selectedLocation.pickupHours,
+        usState: selectedLocation.usState,
+      });
+    } catch {
+      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+    }
+  }, [
+    selectedLocation,
+    fromDate,
+    toDate,
+    frequency,
+    specificDays,
+    closePattern,
+  ]);
+
+  useEffect(() => {
+    setSubmitError(null);
+  }, [fromDate, toDate, frequency, closePattern]);
+
+  function toggleDay(day: PickupDayOfWeek) {
+    setSpecificDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day],
+    );
+  }
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (preview.validCount === 0) {
+      setSubmitError(
+        "No valid batches in this range. Adjust dates or close-time pattern.",
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setSubmitError(null);
+
+    const body: Record<string, unknown> = {
+      productId,
+      pickupLocationId,
+      mode,
+      fromDate,
+      toDate,
+      frequency,
+      closePattern,
+    };
+
+    if (mode === "batch") {
+      body.productionQuantity = Number(productionQuantity);
+    } else if (productionQuantity.trim() !== "") {
+      body.productionQuantity = Number(productionQuantity);
+    }
+
+    if (frequency === "specific_days") {
+      body.specificDays = specificDays;
+    }
+
+    const response = await fetch("/api/batches/multi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    const payload = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      creationEventId?: string;
+    };
+
+    setSubmitting(false);
+
+    if (!response.ok) {
+      setSubmitError(payload.error ?? "Could not create batches");
+      return;
+    }
+
+    const eventId = payload.creationEventId;
+    if (eventId) {
+      router.push(`/producer/batches/group/${eventId}?created=${preview.validCount}`);
+      router.refresh();
+    }
+  }
+
+  const timeZone = selectedLocation
+    ? timezoneForUsState(selectedLocation.usState)
+    : "America/Chicago";
+
+  const mismatchDays = preview.preview.filter((row) => row.warning);
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+      <p className="text-sm text-neutral-700">
+        Create up to two weeks of batches with shared settings. Invalid dates are
+        skipped automatically.
+      </p>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="multiProduct" className="text-sm font-semibold">
+          Product
+        </label>
+        <select
+          id="multiProduct"
+          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={productId}
+          onChange={(e) => setProductId(e.target.value)}
+        >
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-semibold">Batch mode</legend>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="multiBatchMode"
+            checked={mode === "batch"}
+            onChange={() => setMode("batch")}
+          />
+          <span className="text-sm">Batch (fixed quantity)</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="multiBatchMode"
+            checked={mode === "made_to_order"}
+            onChange={() => setMode("made_to_order")}
+          />
+          <span className="text-sm">Made to order</span>
+        </label>
+      </fieldset>
+
+      {mode === "batch" ? (
+        <TextField
+          label="Quantity per batch"
+          name="productionQuantity"
+          required
+          inputMode="numeric"
+          value={productionQuantity}
+          onChange={(e) => setProductionQuantity(e.target.value)}
+        />
+      ) : (
+        <TextField
+          label="Safety cap per batch (optional)"
+          name="productionQuantity"
+          inputMode="numeric"
+          value={productionQuantity}
+          onChange={(e) => setProductionQuantity(e.target.value)}
+        />
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <TextField
+          label="From"
+          name="fromDate"
+          type="date"
+          required
+          value={fromDate}
+          onChange={(e) => setFromDate(e.target.value)}
+        />
+        <TextField
+          label="To"
+          name="toDate"
+          type="date"
+          required
+          value={toDate}
+          onChange={(e) => setToDate(e.target.value)}
+        />
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-semibold">Frequency</legend>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="frequency"
+            checked={frequency === "daily"}
+            onChange={() => setFrequency("daily")}
+          />
+          <span className="text-sm">Daily</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="frequency"
+            checked={frequency === "weekdays"}
+            onChange={() => setFrequency("weekdays")}
+          />
+          <span className="text-sm">Weekdays (Mon–Fri)</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+          <input
+            type="radio"
+            name="frequency"
+            checked={frequency === "specific_days"}
+            onChange={() => setFrequency("specific_days")}
+          />
+          <span className="text-sm">Specific days</span>
+        </label>
+      </fieldset>
+
+      {frequency === "specific_days" ? (
+        <div className="flex flex-wrap gap-2">
+          {PICKUP_DAYS_OF_WEEK.map((day) => (
+            <button
+              key={day}
+              type="button"
+              className={`min-h-11 min-w-11 rounded-md border px-3 text-sm font-semibold ${
+                specificDays.includes(day)
+                  ? "border-primary bg-primary-tint text-primary"
+                  : "border-neutral-200 bg-white text-neutral-800"
+              }`}
+              onClick={() => toggleDay(day)}
+            >
+              {DAY_LABELS[day]}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="multiPickupLocation" className="text-sm font-semibold">
+          Pickup location
+        </label>
+        <select
+          id="multiPickupLocation"
+          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={pickupLocationId}
+          onChange={(e) => setPickupLocationId(e.target.value)}
+        >
+          {locations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label ?? l.city}
+            </option>
+          ))}
+        </select>
+        {selectedLocation ? (
+          <p className="text-sm text-neutral-600">
+            Pickup hours: {selectedLocation.hoursLabel}
+          </p>
+        ) : null}
+      </div>
+
+      {mismatchDays.length > 0 ? (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Some batch dates do not match this location&apos;s pickup hours. Those
+          batches will use the nearest configured window.
+        </p>
+      ) : null}
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="multiClosePattern" className="text-sm font-semibold">
+          Orders close
+        </label>
+        <select
+          id="multiClosePattern"
+          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+          value={closePattern}
+          onChange={(e) =>
+            setClosePattern(e.target.value as "24h_before" | "12h_before")
+          }
+        >
+          <option value="24h_before">24 hours before pickup</option>
+          <option value="12h_before">12 hours before pickup</option>
+        </select>
+      </div>
+
+      <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-3">
+        <h2 className="text-sm font-semibold text-neutral-900">
+          Preview ({preview.validCount} valid
+          {preview.skippedCount > 0
+            ? `, ${preview.skippedCount} skipped`
+            : ""}
+          )
+        </h2>
+        {preview.preview.length === 0 ? (
+          <p className="text-sm text-neutral-600">
+            Choose dates to preview batches.
+          </p>
+        ) : (
+          <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+            {preview.preview.map((row) => (
+              <li
+                key={row.pickupDate}
+                className={`rounded-md px-2 py-2 text-sm ${
+                  row.valid
+                    ? "bg-neutral-50 text-neutral-800"
+                    : "bg-red-50 text-red-800"
+                }`}
+              >
+                <p className="font-medium">
+                  {formatPreviewPickup(row, timeZone)}
+                </p>
+                {row.valid && row.closeAt ? (
+                  <p className="text-neutral-600">
+                    Closes{" "}
+                    {new Intl.DateTimeFormat("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    }).format(new Date(row.closeAt))}
+                  </p>
+                ) : null}
+                {row.warning ? (
+                  <p className="text-amber-800">{row.warning}</p>
+                ) : null}
+                {row.error ? <p>{row.error}</p> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {submitError ? (
+        <p className="text-sm text-red-600" role="alert">
+          {submitError}
+        </p>
+      ) : null}
+
+      <button
+        type="submit"
+        disabled={
+          submitting ||
+          preview.validCount === 0 ||
+          products.length === 0 ||
+          locations.length === 0
+        }
+        className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        {submitting
+          ? "Creating…"
+          : `Create ${preview.validCount} batch${preview.validCount === 1 ? "" : "es"}`}
+      </button>
+
+      <p className="text-center text-sm text-neutral-600">
+        <Link href="/producer/batches/new" className="font-semibold text-primary">
+          Create a single batch instead
+        </Link>
+      </p>
+    </form>
+  );
+}
