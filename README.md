@@ -31,6 +31,8 @@ Without R2/Mux credentials, the app uses **local media storage** (`.data/media`)
 
 Orphan cleanup: `npm run media:orphan-cleanup` or `POST /api/cron/media-orphan-cleanup` with `Authorization: Bearer $CRON_SECRET` in production.
 
+Batch lifecycle (open / close jobs, every minute in production): `npm run batch:lifecycle` or `POST /api/cron/batch-lifecycle` with the same `Authorization: Bearer $CRON_SECRET` header. Producer **mark ready** is `POST /api/batches/{id}/mark-ready` (authenticated producer session).
+
 ## Verification gate
 
 ```bash

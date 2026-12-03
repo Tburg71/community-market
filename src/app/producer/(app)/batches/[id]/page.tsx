@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { requireProducerPage } from "@/lib/producer/page-guard";
+import { BatchManagementActions } from "@/components/batch/batch-management-actions";
 import { getProducerBatch } from "@/lib/batch/service";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
+import { requireProducerPage } from "@/lib/producer/page-guard";
+import { prisma } from "@/lib/db";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -33,6 +35,10 @@ export default async function ProducerBatchDetailPage({
   if (!batch) notFound();
 
   const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
+
+  const orderCount = await prisma.order.count({
+    where: { batchId: id },
+  });
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
@@ -86,9 +92,11 @@ export default async function ProducerBatchDetailPage({
         ) : null}
       </section>
 
-      <p className="text-sm text-neutral-500">
-        Full batch management (mark ready, orders, pause) ships in T3.3–T3.4.
-      </p>
+      <BatchManagementActions
+        batchId={batch.id}
+        status={batch.status}
+        orderCount={orderCount}
+      />
     </main>
   );
 }
