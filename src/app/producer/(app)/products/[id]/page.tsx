@@ -112,6 +112,12 @@ export default async function ProducerProductDetailPage({
         >
           Create batch
         </Link>
+        <Link
+          href={`/producer/batches/new-week?productId=${id}`}
+          className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
+        >
+          Create batches for the week
+        </Link>
       </section>
 
       <ProductDetailActions

@@ -1,0 +1,110 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { BatchGroupActions } from "@/components/batch/batch-group-actions";
+import { pickupWindowStart } from "@/lib/member/browse-catalog";
+import { getProducerBatchGroup } from "@/lib/batch/service";
+import { timezoneForUsState } from "@/lib/batch/state-timezone";
+import { requireProducerPage } from "@/lib/producer/page-guard";
+
+type PageProps = {
+  params: Promise<{ eventId: string }>;
+  searchParams: Promise<{ created?: string }>;
+};
+
+function formatPickupLine(
+  effectivePickupWindow: unknown,
+  usState: string,
+): string {
+  const start = pickupWindowStart(effectivePickupWindow);
+  if (!start) return "—";
+  const timeZone = timezoneForUsState(usState);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(start);
+}
+
+export default async function BatchGroupPage({ params, searchParams }: PageProps) {
+  const { userId } = await requireProducerPage();
+  const { eventId } = await params;
+  const query = await searchParams;
+
+  const group = await getProducerBatchGroup(userId, eventId);
+  if (!group) notFound();
+
+  return (
+    <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
+      <div className="flex items-center gap-2">
+        <Link
+          href={`/producer/products/${group.product.id}`}
+          className="text-sm font-semibold text-primary"
+        >
+          ← Product
+        </Link>
+      </div>
+
+      {query.created ? (
+        <p
+          className="rounded-md bg-primary-tint px-3 py-2 text-sm text-primary"
+          role="status"
+        >
+          {query.created} batch{query.created === "1" ? "" : "es"} created.
+        </p>
+      ) : null}
+
+      <div>
+        <p className="text-sm text-neutral-600">{group.product.name}</p>
+        <h1 className="text-lg font-semibold text-neutral-900">
+          {group.dateRangeLabel}
+        </h1>
+        <p className="text-sm text-neutral-600">
+          {group.batches.length} batches · created{" "}
+          {new Intl.DateTimeFormat("en-US", {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          }).format(new Date(group.createdAt))}
+        </p>
+      </div>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
+        <ul className="flex flex-col gap-2">
+          {group.batches.map((batch) => (
+            <li key={batch.id}>
+              <Link
+                href={`/producer/batches/${batch.id}`}
+                className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-neutral-200 bg-white px-3 py-2"
+              >
+                <span className="text-sm font-medium text-neutral-900">
+                  {formatPickupLine(
+                    batch.effectivePickupWindow,
+                    batch.pickupLocation?.state ?? "IL",
+                  )}
+                </span>
+                <span className="text-sm capitalize text-neutral-600">
+                  {batch.status.replace("_", " ")} · {batch.orderCount} order
+                  {batch.orderCount === 1 ? "" : "s"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-800">
+        <p className="font-semibold">Total</p>
+        <p>
+          {group.totalOrders} order{group.totalOrders === 1 ? "" : "s"} across{" "}
+          {group.batches.length} batches
+        </p>
+      </section>
+
+      <BatchGroupActions creationEventId={group.creationEventId} />
+    </main>
+  );
+}

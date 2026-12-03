@@ -2,11 +2,21 @@ import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@/lib/db";
+import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { parsePickupHoursJson } from "@/lib/pickup-location/validation";
 
 import { computeBatchSchedule } from "./batch-schedule";
-import type { BatchCreateBody, BatchPatchBody } from "./batch-validation";
+import type {
+  BatchCreateBody,
+  BatchPatchBody,
+  MultiBatchBody,
+} from "./batch-validation";
+import {
+  buildMultiBatchPreview,
+  type MultiBatchPreviewRow,
+} from "./multi-batch-preview";
 import { serializeBatch, type SerializedBatch } from "./serialize";
+import { timezoneForUsState } from "./state-timezone";
 import {
   BATCH_MODE_IMMUTABLE_MESSAGE,
   BATCH_CLOSE_IN_PAST_MESSAGE,
@@ -44,17 +54,26 @@ function mapScheduleError(error: unknown): never {
   throw new BatchServiceError(message, 422);
 }
 
-export async function createBatch(
+export type MultiBatchResult = {
+  creationEventId: string | null;
+  preview: MultiBatchPreviewRow[];
+  validCount: number;
+  skippedCount: number;
+  created: SerializedBatch[];
+};
+
+async function loadProductAndLocation(
   producerId: string,
-  body: BatchCreateBody,
-): Promise<SerializedBatch> {
+  productId: string,
+  pickupLocationId: string,
+) {
   const [product, location] = await Promise.all([
     prisma.product.findFirst({
-      where: { id: body.productId, producerId, status: "active" },
+      where: { id: productId, producerId, status: "active" },
     }),
     prisma.pickupLocation.findFirst({
       where: {
-        id: body.pickupLocationId,
+        id: pickupLocationId,
         producerId,
         status: "active",
       },
@@ -72,6 +91,27 @@ export async function createBatch(
   if (!pickupHours?.length) {
     throw new BatchServiceError("Pickup location has invalid hours", 422);
   }
+
+  return { product, location, pickupHours };
+}
+
+const batchInclude = {
+  product: { select: { id: true, name: true } },
+  pickupLocation: {
+    select: { id: true, label: true, city: true, postalCode: true, state: true },
+  },
+} as const;
+
+export async function createBatch(
+  producerId: string,
+  body: BatchCreateBody,
+  options?: { creationEventId?: string },
+): Promise<SerializedBatch> {
+  const { product, location, pickupHours } = await loadProductAndLocation(
+    producerId,
+    body.productId,
+    body.pickupLocationId,
+  );
 
   const now = new Date();
   let schedule;
@@ -98,7 +138,7 @@ export async function createBatch(
   const batch = await prisma.batch.create({
     data: {
       productId: product.id,
-      creationEventId: randomUUID(),
+      creationEventId: options?.creationEventId ?? randomUUID(),
       pickupLocationId: location.id,
       mode: body.mode,
       productionQuantity:
@@ -117,15 +157,225 @@ export async function createBatch(
       status: schedule.status,
       notes: body.notes ?? null,
     },
-    include: {
-      product: { select: { id: true, name: true } },
-      pickupLocation: {
-        select: { id: true, label: true, city: true, postalCode: true },
-      },
-    },
+    include: batchInclude,
   });
 
   return serializeBatch(batch);
+}
+
+export async function createMultiBatches(
+  producerId: string,
+  body: MultiBatchBody,
+): Promise<MultiBatchResult> {
+  const { product, location, pickupHours } = await loadProductAndLocation(
+    producerId,
+    body.productId,
+    body.pickupLocationId,
+  );
+
+  const now = new Date();
+  const { preview, validCount, skippedCount } = buildMultiBatchPreview({
+    fromDate: body.fromDate,
+    toDate: body.toDate,
+    frequency: body.frequency,
+    specificDays: body.specificDays,
+    closePattern: body.closePattern,
+    pickupHours,
+    usState: location.state,
+    now,
+  });
+
+  if (body.previewOnly) {
+    return {
+      creationEventId: null,
+      preview,
+      validCount,
+      skippedCount,
+      created: [],
+    };
+  }
+
+  if (validCount === 0) {
+    throw new BatchServiceError(
+      "No valid batches in this range. Adjust dates or close-time pattern.",
+      422,
+    );
+  }
+
+  const creationEventId = randomUUID();
+  const created: SerializedBatch[] = [];
+
+  await prisma.$transaction(async (tx) => {
+    for (const row of preview) {
+      if (!row.valid) continue;
+
+      let schedule;
+      try {
+        schedule = computeBatchSchedule({
+          pickupDate: row.pickupDate,
+          pickupHours,
+          usState: location.state,
+          closePattern: body.closePattern,
+          now,
+        });
+      } catch {
+        continue;
+      }
+
+      const availableQuantity = initialAvailableQuantity(
+        body.mode,
+        body.productionQuantity,
+      );
+
+      const batch = await tx.batch.create({
+        data: {
+          productId: product.id,
+          creationEventId,
+          pickupLocationId: location.id,
+          mode: body.mode,
+          productionQuantity:
+            body.mode === "batch"
+              ? body.productionQuantity!
+              : body.productionQuantity ?? null,
+          availableQuantity,
+          openAt: schedule.openAt,
+          closeAt: schedule.closeAt,
+          readyAt: schedule.readyAt,
+          effectivePickupWindow:
+            schedule.effectivePickupWindow as Prisma.InputJsonValue,
+          status: schedule.status,
+        },
+        include: batchInclude,
+      });
+
+      created.push(serializeBatch(batch));
+    }
+  });
+
+  if (created.length === 0) {
+    throw new BatchServiceError(
+      "No valid batches in this range. Adjust dates or close-time pattern.",
+      422,
+    );
+  }
+
+  return {
+    creationEventId,
+    preview,
+    validCount: created.length,
+    skippedCount,
+    created,
+  };
+}
+
+export type BatchGroupSummary = {
+  creationEventId: string;
+  product: { id: string; name: string };
+  createdAt: string;
+  dateRangeLabel: string;
+  batches: (SerializedBatch & { orderCount: number })[];
+  totalOrders: number;
+};
+
+export async function getProducerBatchGroup(
+  producerId: string,
+  creationEventId: string,
+): Promise<BatchGroupSummary | null> {
+  const batches = await prisma.batch.findMany({
+    where: {
+      creationEventId,
+      product: { producerId },
+    },
+    orderBy: { openAt: "asc" },
+    include: {
+      ...batchInclude,
+      _count: { select: { orders: true } },
+    },
+  });
+
+  if (batches.length === 0) return null;
+
+  const product = batches[0].product;
+  if (!product) return null;
+
+  const usState = batches[0].pickupLocation?.state ?? "IL";
+  const timeZone = timezoneForUsState(usState);
+
+  const formatPickupInstant = (instant: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    }).format(instant);
+
+  const firstPickup = pickupWindowStart(batches[0].effectivePickupWindow);
+  const lastPickup = pickupWindowStart(
+    batches[batches.length - 1].effectivePickupWindow,
+  );
+
+  const dateRangeLabel =
+    batches.length === 1 && firstPickup
+      ? formatPickupInstant(firstPickup)
+      : firstPickup && lastPickup
+        ? `${formatPickupInstant(firstPickup)} – ${formatPickupInstant(lastPickup)}`
+        : "Batch group";
+
+  const serialized = batches.map((batch) => ({
+    ...serializeBatch(batch),
+    orderCount: batch._count.orders,
+  }));
+
+  const totalOrders = serialized.reduce((sum, b) => sum + b.orderCount, 0);
+
+  return {
+    creationEventId,
+    product: { id: product.id, name: product.name },
+    createdAt: batches[0].createdAt.toISOString(),
+    dateRangeLabel,
+    batches: serialized,
+    totalOrders,
+  };
+}
+
+const CANCELLABLE_BATCH_STATUSES = new Set([
+  "scheduled",
+  "open",
+  "closed",
+  "ready",
+]);
+
+export async function cancelProducerBatchGroup(
+  producerId: string,
+  creationEventId: string,
+): Promise<{ cancelledCount: number; skippedCount: number }> {
+  const batches = await prisma.batch.findMany({
+    where: {
+      creationEventId,
+      product: { producerId },
+    },
+    select: { id: true, status: true },
+  });
+
+  if (batches.length === 0) {
+    throw new BatchServiceError("Batch group not found", 404);
+  }
+
+  const toCancel = batches.filter((b) =>
+    CANCELLABLE_BATCH_STATUSES.has(b.status),
+  );
+  const skippedCount = batches.length - toCancel.length;
+
+  if (toCancel.length === 0) {
+    return { cancelledCount: 0, skippedCount };
+  }
+
+  await prisma.batch.updateMany({
+    where: { id: { in: toCancel.map((b) => b.id) } },
+    data: { status: "cancelled" },
+  });
+
+  return { cancelledCount: toCancel.length, skippedCount };
 }
 
 export async function createWizardBatch(
@@ -144,13 +394,6 @@ export async function createWizardBatch(
     notes: null,
   });
 }
-
-const batchInclude = {
-  product: { select: { id: true, name: true } },
-  pickupLocation: {
-    select: { id: true, label: true, city: true, postalCode: true },
-  },
-} as const;
 
 export async function listProducerBatches(
   producerId: string,

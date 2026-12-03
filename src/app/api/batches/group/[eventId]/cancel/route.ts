@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+
+import { requireProducerAccess } from "@/lib/api/producer-auth";
+import {
+  BatchServiceError,
+  cancelProducerBatchGroup,
+} from "@/lib/batch/service";
+
+type RouteContext = {
+  params: Promise<{ eventId: string }>;
+};
+
+export async function POST(_request: Request, context: RouteContext) {
+  const authResult = await requireProducerAccess();
+  if (!authResult.ok) return authResult.response;
+
+  const { eventId } = await context.params;
+
+  try {
+    const result = await cancelProducerBatchGroup(authResult.userId, eventId);
+    return NextResponse.json(result);
+  } catch (error) {
+    if (error instanceof BatchServiceError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status },
+      );
+    }
+    console.error("batch group cancel failed", error);
+    return NextResponse.json(
+      { error: "Could not cancel batch group" },
+      { status: 500 },
+    );
+  }
+}
