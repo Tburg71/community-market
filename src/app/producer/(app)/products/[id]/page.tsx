@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { BatchStatusInline } from "@/components/batch/batch-status-inline";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
@@ -26,11 +27,22 @@ export default async function ProducerProductDetailPage({
   const product = await getProducerProduct(userId, id);
   if (!product) notFound();
 
-  const batches = await prisma.batch.findMany({
-    where: { productId: id },
-    orderBy: { openAt: "asc" },
-    take: 20,
-  });
+  const [batches, batchGroups] = await Promise.all([
+    prisma.batch.findMany({
+      where: { productId: id },
+      orderBy: { openAt: "asc" },
+      take: 20,
+    }),
+    prisma.batch.groupBy({
+      by: ["creationEventId"],
+      where: { productId: id },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const multiBatchGroups = batchGroups
+    .filter((row) => row._count._all > 1)
+    .sort((a, b) => b._count._all - a._count._all);
 
   const priceLine = [
     formatPrice(product.channels.buyNow.priceCents),
@@ -82,6 +94,31 @@ export default async function ProducerProductDetailPage({
         ) : null}
       </div>
 
+      {multiBatchGroups.length > 0 ? (
+        <section className="flex flex-col gap-2 rounded-md border border-primary/25 bg-primary-tint/40 p-3">
+          <h2 className="text-sm font-semibold text-neutral-900">Batch groups</h2>
+          <p className="text-sm text-neutral-600">
+            Week and multi-day creates are managed together — cancel all, or open
+            one batch at a time below.
+          </p>
+          <ul className="flex flex-col gap-2">
+            {multiBatchGroups.map((group) => (
+              <li key={group.creationEventId}>
+                <Link
+                  href={`/producer/batches/group/${group.creationEventId}`}
+                  className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-primary/30 bg-white px-3 py-2 text-sm font-semibold text-primary"
+                >
+                  <span>Manage batch group</span>
+                  <span className="font-medium text-neutral-700">
+                    {group._count._all} batches
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
         {batches.length === 0 ? (
@@ -95,9 +132,9 @@ export default async function ProducerProductDetailPage({
               >
                 <Link
                   href={`/producer/batches/${batch.id}`}
-                  className="block font-semibold text-primary capitalize"
+                  className="block font-semibold text-primary"
                 >
-                  {batch.status.replace("_", " ")}
+                  <BatchStatusInline status={batch.status} paused={batch.paused} />
                 </Link>
                 <p className="text-neutral-600">
                   Opens {batch.openAt.toLocaleString()}

@@ -9,12 +9,14 @@ type Props = {
   creationEventId: string;
   cancellableBatchCount: number;
   activeOrderCount: number;
+  totalBatchCount: number;
 };
 
 export function BatchGroupActions({
   creationEventId,
   cancellableBatchCount,
   activeOrderCount,
+  totalBatchCount,
 }: Props) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -63,6 +65,9 @@ export function BatchGroupActions({
       ? "No batches in this group can be cancelled."
       : `This will cancel up to ${cancellableBatchCount} batch${cancellableBatchCount === 1 ? "" : "es"}, including ${activeOrderCount} active order${activeOrderCount === 1 ? "" : "s"}, queue entries, and bids. Affected members will be notified. This cannot be undone.`;
 
+  const noneCancellable =
+    cancellableBatchCount === 0 && totalBatchCount > 0;
+
   return (
     <div className="flex flex-col gap-2">
       {message ? (
@@ -79,10 +84,17 @@ export function BatchGroupActions({
         type="button"
         onClick={() => setConfirmOpen(true)}
         disabled={submitting || cancellableBatchCount === 0}
-        className="min-h-11 rounded-md border border-red-600 px-4 text-sm font-semibold text-red-700 disabled:opacity-50"
+        className="min-h-11 rounded-md border border-red-600 px-4 text-sm font-semibold text-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+        aria-disabled={submitting || cancellableBatchCount === 0}
       >
         Cancel all batches
       </button>
+      {noneCancellable ? (
+        <p className="text-sm text-neutral-600">
+          No batches in this group can be cancelled — they are already cancelled,
+          picked up, or otherwise complete.
+        </p>
+      ) : null}
 
       <ConfirmationDialog
         open={confirmOpen}
