@@ -3,22 +3,26 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+
 type Props = {
   creationEventId: string;
+  cancellableBatchCount: number;
+  activeOrderCount: number;
 };
 
-export function BatchGroupActions({ creationEventId }: Props) {
+export function BatchGroupActions({
+  creationEventId,
+  cancellableBatchCount,
+  activeOrderCount,
+}: Props) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   async function cancelAll() {
-    const confirmed = window.confirm(
-      "Cancel all batches in this group? Orders on those batches will need full cancellation handling in a later release.",
-    );
-    if (!confirmed) return;
-
     setSubmitting(true);
     setError(null);
     setMessage(null);
@@ -31,9 +35,12 @@ export function BatchGroupActions({ creationEventId }: Props) {
       error?: string;
       cancelledCount?: number;
       skippedCount?: number;
+      ordersCancelled?: number;
+      membersNotified?: number;
     };
 
     setSubmitting(false);
+    setConfirmOpen(false);
 
     if (!response.ok) {
       setError(payload.error ?? "Could not cancel batches");
@@ -42,13 +49,19 @@ export function BatchGroupActions({ creationEventId }: Props) {
 
     const cancelled = payload.cancelledCount ?? 0;
     const skipped = payload.skippedCount ?? 0;
+    const orders = payload.ordersCancelled ?? 0;
     setMessage(
       cancelled > 0
-        ? `${cancelled} batch${cancelled === 1 ? "" : "es"} cancelled${skipped > 0 ? ` (${skipped} unchanged)` : ""}.`
+        ? `${cancelled} batch${cancelled === 1 ? "" : "es"} cancelled${orders > 0 ? ` · ${orders} order${orders === 1 ? "" : "s"} cancelled` : ""}${skipped > 0 ? ` (${skipped} unchanged)` : ""}.`
         : "No batches were eligible to cancel.",
     );
     router.refresh();
   }
+
+  const body =
+    cancellableBatchCount === 0
+      ? "No batches in this group can be cancelled."
+      : `This will cancel up to ${cancellableBatchCount} batch${cancellableBatchCount === 1 ? "" : "es"}, including ${activeOrderCount} active order${activeOrderCount === 1 ? "" : "s"}, queue entries, and bids. Affected members will be notified. This cannot be undone.`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -64,15 +77,25 @@ export function BatchGroupActions({ creationEventId }: Props) {
       ) : null}
       <button
         type="button"
-        onClick={cancelAll}
-        disabled={submitting}
+        onClick={() => setConfirmOpen(true)}
+        disabled={submitting || cancellableBatchCount === 0}
         className="min-h-11 rounded-md border border-red-600 px-4 text-sm font-semibold text-red-700 disabled:opacity-50"
       >
-        {submitting ? "Cancelling…" : "Cancel all batches"}
+        Cancel all batches
       </button>
-      <p className="text-xs text-neutral-500">
-        Full order, queue, and bid cascade notifications ship in T3.4.
-      </p>
+
+      <ConfirmationDialog
+        open={confirmOpen}
+        title="Cancel all batches in this group?"
+        body={body}
+        confirmLabel="Cancel all batches"
+        destructive
+        submitting={submitting}
+        onCancel={() => {
+          if (!submitting) setConfirmOpen(false);
+        }}
+        onConfirm={() => void cancelAll()}
+      />
     </div>
   );
 }

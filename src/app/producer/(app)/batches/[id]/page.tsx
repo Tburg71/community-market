@@ -36,9 +36,13 @@ export default async function ProducerBatchDetailPage({
 
   const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
 
-  const orderCount = await prisma.order.count({
-    where: { batchId: id },
-  });
+  const [orderCount, activeOrderCount, openAuctionCount] = await Promise.all([
+    prisma.order.count({ where: { batchId: id } }),
+    prisma.order.count({
+      where: { batchId: id, status: { in: ["ordered", "ready"] } },
+    }),
+    prisma.auction.count({ where: { batchId: id, status: "open" } }),
+  ]);
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
@@ -95,7 +99,11 @@ export default async function ProducerBatchDetailPage({
       <BatchManagementActions
         batchId={batch.id}
         status={batch.status}
+        paused={batch.paused}
+        closeAtIso={batch.closeAt}
         orderCount={orderCount}
+        activeOrderCount={activeOrderCount}
+        openAuctionCount={openAuctionCount}
       />
     </main>
   );

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cancelBatchErrorForStatus,
+  closeBatchEarlyErrorForStatus,
   isBatchCloseDue,
   isBatchOpenDue,
   markBatchReadyErrorForStatus,
@@ -31,5 +33,14 @@ describe("batch lifecycle transitions", () => {
   it("allows mark ready from open or closed", () => {
     expect(markBatchReadyErrorForStatus("open")).toBeNull();
     expect(markBatchReadyErrorForStatus("closed")).toBeNull();
+  });
+
+  it("rejects cancel and close-early on terminal batches (UC-SC-20)", () => {
+    expect(cancelBatchErrorForStatus("picked_up")).toMatch(/cannot be cancelled/i);
+    const now = new Date("2026-06-01T12:00:00.000Z");
+    const closeAt = new Date("2026-06-02T12:00:00.000Z");
+    expect(closeBatchEarlyErrorForStatus("cancelled", closeAt, now)).toMatch(
+      /closed/i,
+    );
   });
 });
