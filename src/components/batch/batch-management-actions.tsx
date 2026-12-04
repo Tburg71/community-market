@@ -23,26 +23,39 @@ function canCloseBatchEarlyStatus(
 
 type Props = {
   batchId: string;
+  productId: string;
   status: string;
   paused: boolean;
   closeAtIso: string;
   orderCount: number;
   activeOrderCount: number;
   openAuctionCount: number;
+  canDelete: boolean;
+  canArchive: boolean;
 };
 
 const MARK_READY_STATUSES = new Set(["open", "closed"]);
 
-type DialogKind = "markReady" | "pause" | "closeEarly" | "cancel" | null;
+type DialogKind =
+  | "markReady"
+  | "pause"
+  | "closeEarly"
+  | "cancel"
+  | "delete"
+  | "archive"
+  | null;
 
 export function BatchManagementActions({
   batchId,
+  productId,
   status,
   paused,
   closeAtIso,
   orderCount,
   activeOrderCount,
   openAuctionCount,
+  canDelete,
+  canArchive,
 }: Props) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -98,10 +111,28 @@ export function BatchManagementActions({
           confirmLabel: "Cancel batch",
           destructive: true,
         };
+      case "delete":
+        return {
+          title: "Delete this batch?",
+          body:
+            "This permanently removes the batch. It only works when there are no orders. This can't be undone.",
+          confirmLabel: "Delete batch",
+          destructive: true,
+        };
+      case "archive":
+        return {
+          title: "Archive this batch?",
+          body:
+            orderCount > 0
+              ? `This hides the batch from your product list. ${orderCount} order${orderCount === 1 ? "" : "s"} and history stay on the platform.`
+              : "This hides the batch from your product list. Order history stays on the platform.",
+          confirmLabel: "Archive batch",
+          destructive: false,
+        };
       default:
         return null;
     }
-  }, [dialog, activeOrderCount, openAuctionCount]);
+  }, [dialog, activeOrderCount, openAuctionCount, orderCount]);
 
   async function runAction(kind: DialogKind) {
     if (!kind) return;
@@ -115,8 +146,12 @@ export function BatchManagementActions({
     if (kind === "pause") url = `/api/batches/${batchId}/pause`;
     if (kind === "closeEarly") url = `/api/batches/${batchId}/close-early`;
     if (kind === "cancel") url = `/api/batches/${batchId}/cancel`;
+    if (kind === "delete") url = `/api/batches/${batchId}`;
+    if (kind === "archive") url = `/api/batches/${batchId}/archive`;
 
-    const response = await fetch(url, { method: "POST" });
+    const method =
+      kind === "delete" ? "DELETE" : kind === "archive" ? "POST" : "POST";
+    const response = await fetch(url, { method });
     const payload = (await response.json().catch(() => ({}))) as Record<
       string,
       unknown
@@ -162,6 +197,10 @@ export function BatchManagementActions({
             ? `Batch cancelled. ${members} member${members === 1 ? "" : "s"} will be notified.`
             : "Batch cancelled.",
       );
+    } else if (kind === "delete" || kind === "archive") {
+      router.push(`/producer/products/${productId}`);
+      router.refresh();
+      return;
     }
 
     router.refresh();
@@ -273,6 +312,26 @@ export function BatchManagementActions({
             onClick={() => setDialog("cancel")}
           >
             Cancel batch
+          </button>
+        ) : null}
+        {canDelete ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-md border border-danger px-4 py-2 text-sm font-semibold text-danger disabled:opacity-60"
+            disabled={submitting}
+            onClick={() => setDialog("delete")}
+          >
+            Delete batch
+          </button>
+        ) : null}
+        {canArchive ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-md border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-800 disabled:opacity-60"
+            disabled={submitting}
+            onClick={() => setDialog("archive")}
+          >
+            Archive batch
           </button>
         ) : null}
       </div>

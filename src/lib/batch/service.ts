@@ -18,6 +18,11 @@ import {
 import { serializeBatch, type SerializedBatch } from "./serialize";
 import { timezoneForUsState } from "./state-timezone";
 import {
+  canArchiveProducerBatch,
+  canDeleteProducerBatch,
+  producerVisibleBatchWhere,
+} from "./producer-batch-retention";
+import {
   BATCH_MODE_IMMUTABLE_MESSAGE,
   BATCH_CLOSE_IN_PAST_MESSAGE,
   BATCH_PICKUP_IN_PAST_MESSAGE,
@@ -288,6 +293,7 @@ export async function getProducerBatchGroup(
     where: {
       creationEventId,
       product: { producerId },
+      ...producerVisibleBatchWhere,
     },
     orderBy: { openAt: "asc" },
     include: {
@@ -356,6 +362,7 @@ export async function cancelProducerBatchGroup(
     where: {
       creationEventId,
       product: { producerId },
+      ...producerVisibleBatchWhere,
     },
     select: { id: true, status: true },
   });
@@ -430,7 +437,7 @@ export async function listProducerBatches(
   producerId: string,
 ): Promise<SerializedBatch[]> {
   const batches = await prisma.batch.findMany({
-    where: { product: { producerId } },
+    where: { product: { producerId }, ...producerVisibleBatchWhere },
     orderBy: [{ openAt: "desc" }],
     include: batchInclude,
   });
@@ -539,18 +546,56 @@ export async function deleteProducerBatch(
     throw new BatchServiceError("Not found", 404);
   }
 
-  if (existing.status !== "scheduled") {
+  const retention = {
+    status: existing.status,
+    orderCount: existing._count.orders,
+    archivedAt: existing.archivedAt,
+  };
+  if (!canDeleteProducerBatch(retention)) {
     throw new BatchServiceError(
-      "Only scheduled batches with no activity can be deleted. Use cancel instead.",
-      422,
-    );
-  }
-  if (existing._count.orders > 0) {
-    throw new BatchServiceError(
-      "Remove orders before deleting this batch.",
+      existing._count.orders > 0
+        ? "Batches with orders cannot be deleted. Archive the batch to hide it from your list."
+        : "This batch cannot be deleted. Cancel or archive it instead.",
       422,
     );
   }
 
   await prisma.batch.delete({ where: { id: batchId } });
+}
+
+export async function archiveProducerBatch(
+  producerId: string,
+  batchId: string,
+): Promise<SerializedBatch> {
+  const existing = await prisma.batch.findFirst({
+    where: { id: batchId, product: { producerId } },
+    include: {
+      ...batchInclude,
+      _count: { select: { orders: true } },
+    },
+  });
+  if (!existing) {
+    throw new BatchServiceError("Not found", 404);
+  }
+
+  const retention = {
+    status: existing.status,
+    orderCount: existing._count.orders,
+    archivedAt: existing.archivedAt,
+  };
+  if (!canArchiveProducerBatch(retention)) {
+    throw new BatchServiceError(
+      retention.archivedAt != null
+        ? "This batch is already archived."
+        : "This batch cannot be archived yet.",
+      422,
+    );
+  }
+
+  const batch = await prisma.batch.update({
+    where: { id: batchId },
+    data: { archivedAt: new Date() },
+    include: batchInclude,
+  });
+  return serializeBatch(batch);
 }

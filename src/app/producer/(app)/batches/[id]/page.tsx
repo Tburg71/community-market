@@ -3,6 +3,10 @@ import { notFound } from "next/navigation";
 
 import { BatchManagementActions } from "@/components/batch/batch-management-actions";
 import { BatchStatusInline } from "@/components/batch/batch-status-inline";
+import {
+  canArchiveProducerBatch,
+  canDeleteProducerBatch,
+} from "@/lib/batch/producer-batch-retention";
 import { isBatchPauseVisible } from "@/lib/batch/producer-status-label";
 import { getProducerBatch } from "@/lib/batch/service";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
@@ -38,13 +42,26 @@ export default async function ProducerBatchDetailPage({
 
   const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
 
-  const [orderCount, activeOrderCount, openAuctionCount] = await Promise.all([
+  const [orderCount, activeOrderCount, openAuctionCount, archivedRow] =
+    await Promise.all([
     prisma.order.count({ where: { batchId: id } }),
     prisma.order.count({
       where: { batchId: id, status: { in: ["ordered", "ready"] } },
     }),
     prisma.auction.count({ where: { batchId: id, status: "open" } }),
+    prisma.batch.findUnique({
+      where: { id },
+      select: { archivedAt: true },
+    }),
   ]);
+
+  const retentionInput = {
+    status: batch.status,
+    orderCount,
+    archivedAt: archivedRow?.archivedAt ?? null,
+  };
+  const canDelete = canDeleteProducerBatch(retentionInput);
+  const canArchive = canArchiveProducerBatch(retentionInput);
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
@@ -106,12 +123,15 @@ export default async function ProducerBatchDetailPage({
 
       <BatchManagementActions
         batchId={batch.id}
+        productId={batch.productId}
         status={batch.status}
         paused={batch.paused}
         closeAtIso={batch.closeAt}
         orderCount={orderCount}
         activeOrderCount={activeOrderCount}
         openAuctionCount={openAuctionCount}
+        canDelete={canDelete}
+        canArchive={canArchive}
       />
     </main>
   );

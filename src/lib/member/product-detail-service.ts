@@ -1,5 +1,6 @@
 import type { BatchStatus } from "@prisma/client";
 
+import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { prisma } from "@/lib/db";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import {
@@ -71,6 +72,7 @@ export async function loadMemberProductDetail(
           where: {
             status: { in: DETAIL_BATCH_STATUSES },
             paused: false,
+            ...memberListableBatchWhere,
           },
           include: {
             pickupLocation: true,

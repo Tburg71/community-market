@@ -81,6 +81,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-23 | Producer | Plan | View my plan | §6.12, §12.2 | Approved |
 | UC-P-24 | Producer | Profile | Manage public profile branding | §6.13, §5.18 | Approved |
 | UC-P-25 | Producer | Trust | Rate buyer after transaction | §7.24, §5.19 | Approved |
+| UC-P-26 | Producer | Batches | Delete or archive a batch | §5.3, §6.5 | Approved |
 | UC-A-01 | Admin | Auth | Admin sign in | §10, §13 | Approved |
 | UC-A-02 | Admin | Triage | Review Triage (open items + signals) | §9.16 | Approved |
 | UC-A-03 | Admin | Producers | Approve or deny a producer application | §9.1, §6.1 | Approved |
@@ -996,6 +997,23 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   3. After reveal, sees buyer's rating on this order only.
 - **Postconditions:** `OrderTrustRating` row exists; buyer badge may update.
 - **Traces to:** §7.24, §5.19
+
+### UC-P-26 — Delete or archive a batch
+- **Actor:** Producer
+- **Preconditions:** Batch belongs to producer's product; batch not already archived for archive path.
+- **Main flow — delete:**
+  1. Opens batch management (P11).
+  2. When batch has **zero orders** and status is `scheduled`, `open`, or `cancelled`, **Delete batch** is shown.
+  3. Confirms in dialog (§3.11) → `DELETE /api/batches/{id}` → batch row removed → navigates to product detail (P7).
+- **Main flow — archive:**
+  1. When delete is not allowed and batch is not archived, **Archive batch** is shown (batch has orders and/or terminal status `closed`, `ready`, or `picked_up`; `cancelled` with zero orders uses delete instead).
+  2. Confirms in dialog → `POST /api/batches/{id}/archive` → `archived_at` set → navigates to product detail (P7).
+  3. Batch no longer appears on producer batch lists or member buyable catalog; orders still reference batch id.
+- **Alternates:**
+  - A1: Delete not allowed (orders exist or status ineligible) → 422; UI offers archive when applicable.
+  - A2: Archive not allowed (delete eligible or already archived) → 422.
+- **Postconditions:** Batch deleted or archived per rules in §5.3.
+- **Traces to:** §5.3, §6.5
 
 ---
 
@@ -2406,6 +2424,20 @@ Each constraint use case describes what the system must **prevent**. These becom
 - **Expected behavior:** Voided rows ignored; tiers reflect remaining eligible ratings.
 - **Traces to:** §5.19, §9.14
 
+### UC-SC-129 — Reject batch delete when ineligible
+- **Actor:** System
+- **Trigger:** `DELETE /api/batches/{id}` when batch has orders, status is not `scheduled`/`open`/`cancelled`, or batch is archived
+- **Rule:** Delete only when `order count = 0` and status ∈ {`scheduled`, `open`, `cancelled`} and `archived_at` null.
+- **Expected behavior:** 422 with message; when orders exist, copy suggests archive.
+- **Traces to:** §5.3
+
+### UC-SC-130 — Reject batch archive when ineligible
+- **Actor:** System
+- **Trigger:** `POST /api/batches/{id}/archive` when batch is delete-eligible, already archived, or does not meet archive rules
+- **Rule:** Archive only when not delete-eligible and (`order count > 0` or status ∈ {`closed`, `ready`, `picked_up`}).
+- **Expected behavior:** 422; no update to `archived_at`.
+- **Traces to:** §5.3
+
 ---
 
 ## Summary
@@ -2421,7 +2453,8 @@ Each constraint use case describes what the system must **prevent**. These becom
 | Rate limit / abuse | UC-SC-102 to UC-SC-108 | 7 |
 | Time-based | UC-SC-109 to UC-SC-120 | 12 |
 | Transaction trust | UC-SC-121 to UC-SC-128 | 8 |
-| **Total** | | **128** |
+| Batch retention | UC-SC-129 to UC-SC-130 | 2 |
+| **Total** | | **130** |
 
 ---
 

@@ -2471,21 +2471,21 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 │  [Food] · 1 gallon                      │  Grouping badge + size
 │  $8.00 · Accept trade                   │
 │                                         │
-│  BATCHES                                │  Section
+│  BATCH GROUPS                           │  Section (when multi-batch groups exist)
+│  [ Manage batch group · N batches ]     │  → P12
+│                                         │
+│  BATCHES                                │  Section (`producer-product-batch-list`)
 │  ┌───────────────────────────────────┐  │
-│  │ Sat, Nov 14    3 available        │  │  Batch row (tap for P11)
-│  │ 8:00–11:00am · The farm stand    │  │
-│  │ 2 orders · [Close batch]          │  │
+│  │ [Open]                            │  │  Status inline (tap → P11)
+│  │ Opens Sat, Nov 14, 8:00 AM        │  │
 │  └───────────────────────────────────┘  │
-│  ┌───────────────────────────────────┐  │
-│  │ Sun, Nov 15    1 available        │  │
-│  │ 8:00–11:00am · The farm stand    │  │
-│  │ 0 orders                          │  │
+│  ┌───────────────────────────────────┐  │  Paused batch row
+│  │ [Open]  [Paused]                  │  │  Amber border + fill
+│  │ Opens Sun, Nov 15, 8:00 AM        │  │  Helper + [Resume]
 │  └───────────────────────────────────┘  │
-│  ┌───────────────────────────────────┐  │
-│  │ Mon, Nov 16    Sold out           │  │
-│  │ 8:00–11:00am · The farm stand    │  │
-│  │ 3 orders                          │  │
+│  ┌─ primary tint · group border ─────┐  │  Multi-batch group (same creation_event_id)
+│  │ [Group]              3-batch group │  │
+│  │   │ [Open] · Opens Mon…           │  │  Nested rows → P11
 │  └───────────────────────────────────┘  │
 │                                         │
 │  [ + Create batch ]                     │
@@ -2510,6 +2510,13 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 **States**
 - **No batches:** empty state with CTAs.
 - **Paused product:** badge + banner "This product is paused. Buyers can't see it."
+
+**Producer product batch list notes**
+- Lists only non-archived batches (`archived_at` null).
+- Rows show lifecycle status (`BatchStatusInline`), **Opens** datetime, and link to P11.
+- **Paused** batches (not `cancelled` / `picked_up`): amber border and background, **Paused** pill, helper copy, and inline **Resume** (POST resume API).
+- Batches sharing a `creation_event_id` when count > 1 render inside a **group** card with primary tint, **Group** chip, and link to P12; consecutive same-event rows are grouped.
+- Standalone batches render as simple bordered rows.
 
 ---
 
@@ -2579,6 +2586,7 @@ Already drafted in the earlier wireframe example (State A). Summary:
 - Pickup hours display (inherited from location) + override link
 - Close-time pattern selector (24h / 12h / explicit)
 - Derived close-time display
+- **Ordering opens** — optional datetime-local; helper: leave blank to open ~1 minute from now; must be future and before derived close
 - Batch notes (v1.16 — greyed in v1.15)
 - Primary CTA "Create batch"
 - Secondary "Create batches for the week →" link
@@ -2607,6 +2615,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 - Pickup location
 - Pickup hours warning if days don't match
 - Close-time pattern
+- **Ordering opens** — optional shared datetime for all batches in the group; same validation as P9; preview rows show per-batch open time when set
 - Live preview of all batches being created (each validated individually)
 - Primary CTA "Create N batches"
 
@@ -2660,6 +2669,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 ├─────────────────────────────────────────┤
 │  [ Mark ready ]                         │  Primary action
 │  [ Close early ]  [ Pause ]  [ Cancel ] │  Secondary actions
+│  [ Delete batch ]   [ Archive batch ]   │  When eligible (see Actions)
 └─────────────────────────────────────────┘
 ```
 
@@ -2677,6 +2687,9 @@ Already drafted in the earlier wireframe example (State B). Summary:
 - "Close early" → confirmation dialog → batch closes; existing orders unaffected.
 - "Pause" → confirmation dialog → new orders blocked; existing orders unaffected; if auction open, cancels auction.
 - "Cancel" → confirmation dialog with strong warning → cancels batch, cancels orders, notifies members.
+- **"Delete batch"** (secondary danger outline) — shown when batch has **zero orders** and status is `scheduled`, `open`, or `cancelled`. Confirmation: permanent removal, only when no orders. `DELETE /api/batches/{id}` → redirect to product detail (P7).
+- **"Archive batch"** (secondary neutral) — shown when delete is not allowed and batch is not archived (typically: has orders, or terminal status `closed` / `ready` / `picked_up`; cancelled with zero orders uses **Delete** instead). Confirmation: hides from producer lists; orders and platform history remain. `POST /api/batches/{id}/archive` → redirect to product detail (P7).
+- Mutually exclusive: delete OR archive visible for a given batch state, not both.
 - "Create auction" → P21.
 - "View orders" → P13 filtered to this batch.
 - "View queue" → queue detail (v1.15: read-only list).
@@ -2724,7 +2737,8 @@ Already drafted in the earlier wireframe example (State B). Summary:
 ```
 
 **Notes**
-- This screen is only reachable from the batch creation success flow (after P10) or from a "Group" link in the batches list.
+- This screen is only reachable from the batch creation success flow (after P10), the **Batch groups** section on P7, or the **Group** chip on a product batch list row.
+- Lists only non-archived batches in the group.
 - Individual batches are tapped to go to P11.
 - "Cancel all batches" cancels all in the group (each order cancelled, each member notified). Strong confirmation required.
 
