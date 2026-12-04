@@ -454,6 +454,7 @@ model Batch {
   createdAt               DateTime    @default(now()) @map("created_ts")
   readyActualAt           DateTime?   @map("ready_actual_ts")
   pickedUpAt              DateTime?   @map("picked_up_ts")
+  archivedAt              DateTime?   @map("archived_at")
 
   product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
   pickupLocation PickupLocation @relation(fields: [pickupLocationId], references: [id], onDelete: Restrict)

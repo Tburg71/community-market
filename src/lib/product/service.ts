@@ -23,7 +23,7 @@ const productInclude = {
 async function getBatchCounts(productIds: string[]) {
   const batches = await prisma.batch.groupBy({
     by: ["productId", "status"],
-    where: { productId: { in: productIds } },
+    where: { productId: { in: productIds }, archivedAt: null },
     _count: { _all: true },
   });
   const map = new Map<string, { batchCount: number; activeBatchCount: number }>();

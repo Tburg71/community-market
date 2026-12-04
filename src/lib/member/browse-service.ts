@@ -2,6 +2,7 @@ import type { BatchStatus } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
+import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { buildBrowseCatalogItem, type BrowseCatalogItem } from "@/lib/member/browse-catalog";
 import {
   resolveBrowseGroupingFilter,
@@ -38,6 +39,7 @@ export async function loadMemberBrowseCatalog(
           where: {
             status: { in: LISTABLE_BATCH_STATUSES },
             paused: false,
+            ...memberListableBatchWhere,
           },
           include: {
             pickupLocation: {

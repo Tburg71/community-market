@@ -6,6 +6,7 @@ import {
   type ProducerProductBatchListItem,
 } from "@/components/batch/producer-product-batch-list";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { producerVisibleBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
@@ -33,12 +34,12 @@ export default async function ProducerProductDetailPage({
 
   const [batchesRaw, batchGroups] = await Promise.all([
     prisma.batch.findMany({
-      where: { productId: id },
+      where: { productId: id, ...producerVisibleBatchWhere },
       orderBy: { openAt: "asc" },
     }),
     prisma.batch.groupBy({
       by: ["creationEventId"],
-      where: { productId: id },
+      where: { productId: id, ...producerVisibleBatchWhere },
       _count: { _all: true },
     }),
   ]);
