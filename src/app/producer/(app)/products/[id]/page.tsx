@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import {
+  ProducerProductBatchList,
+  type ProducerProductBatchListItem,
+} from "@/components/batch/producer-product-batch-list";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
 import { prisma } from "@/lib/db";
@@ -26,11 +31,31 @@ export default async function ProducerProductDetailPage({
   const product = await getProducerProduct(userId, id);
   if (!product) notFound();
 
-  const batches = await prisma.batch.findMany({
-    where: { productId: id },
-    orderBy: { openAt: "asc" },
-    take: 20,
-  });
+  const [batchesRaw, batchGroups] = await Promise.all([
+    prisma.batch.findMany({
+      where: { productId: id },
+      orderBy: { openAt: "asc" },
+    }),
+    prisma.batch.groupBy({
+      by: ["creationEventId"],
+      where: { productId: id },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const multiBatchGroups = batchGroups
+    .filter((row) => row._count._all > 1)
+    .sort((a, b) => b._count._all - a._count._all);
+
+  const batches = sortProductBatchListRows(batchesRaw, 20);
+  const batchListItems: ProducerProductBatchListItem[] = batches.map(
+    (batch) => ({
+      id: batch.id,
+      status: batch.status,
+      paused: batch.paused,
+      openAtLabel: batch.openAt.toLocaleString(),
+    }),
+  );
 
   const priceLine = [
     formatPrice(product.channels.buyNow.priceCents),
@@ -82,30 +107,34 @@ export default async function ProducerProductDetailPage({
         ) : null}
       </div>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
-        {batches.length === 0 ? (
-          <p className="text-sm text-neutral-500">No batches yet.</p>
-        ) : (
+      {multiBatchGroups.length > 0 ? (
+        <section className="flex flex-col gap-2 rounded-md border border-primary/25 bg-primary-tint/40 p-3">
+          <h2 className="text-sm font-semibold text-neutral-900">Batch groups</h2>
+          <p className="text-sm text-neutral-600">
+            Week and multi-day creates are managed together — cancel all, or open
+            one batch at a time below.
+          </p>
           <ul className="flex flex-col gap-2">
-            {batches.map((batch) => (
-              <li
-                key={batch.id}
-                className="rounded-md border border-neutral-200 bg-white p-3 text-sm"
-              >
+            {multiBatchGroups.map((group) => (
+              <li key={group.creationEventId}>
                 <Link
-                  href={`/producer/batches/${batch.id}`}
-                  className="block font-semibold text-primary capitalize"
+                  href={`/producer/batches/group/${group.creationEventId}`}
+                  className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-primary/30 bg-white px-3 py-2 text-sm font-semibold text-primary"
                 >
-                  {batch.status.replace("_", " ")}
+                  <span>Manage batch group</span>
+                  <span className="font-medium text-neutral-700">
+                    {group._count._all} batches
+                  </span>
                 </Link>
-                <p className="text-neutral-600">
-                  Opens {batch.openAt.toLocaleString()}
-                </p>
               </li>
             ))}
           </ul>
-        )}
+        </section>
+      ) : null}
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
+        <ProducerProductBatchList batches={batchListItems} />
         <Link
           href={`/producer/batches/new?productId=${id}`}
           className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BatchGroupActions } from "@/components/batch/batch-group-actions";
+import { BatchStatusInline } from "@/components/batch/batch-status-inline";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { getProducerBatchGroup } from "@/lib/batch/service";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
@@ -83,6 +84,22 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
         </p>
       </div>
 
+      <section className="flex flex-col gap-3 rounded-md border border-neutral-200 bg-white p-4">
+        <div>
+          <h2 className="text-sm font-semibold text-neutral-900">Group actions</h2>
+          <p className="mt-1 text-sm text-neutral-600">
+            Cancel every batch in this group at once. Tap a batch below to pause or
+            close a single day.
+          </p>
+        </div>
+        <BatchGroupActions
+          creationEventId={group.creationEventId}
+          cancellableBatchCount={cancellableBatchCount}
+          activeOrderCount={activeOrderCount}
+          totalBatchCount={group.batches.length}
+        />
+      </section>
+
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
         <ul className="flex flex-col gap-2">
@@ -98,9 +115,12 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
                     batch.pickupLocation?.state ?? "IL",
                   )}
                 </span>
-                <span className="text-sm capitalize text-neutral-600">
-                  {batch.status.replace("_", " ")} · {batch.orderCount} order
-                  {batch.orderCount === 1 ? "" : "s"}
+                <span className="text-sm text-neutral-600">
+                  <BatchStatusInline status={batch.status} paused={batch.paused} />
+                  <span className="ml-1">
+                    · {batch.orderCount} order
+                    {batch.orderCount === 1 ? "" : "s"}
+                  </span>
                 </span>
               </Link>
             </li>
@@ -116,11 +136,6 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
         </p>
       </section>
 
-      <BatchGroupActions
-        creationEventId={group.creationEventId}
-        cancellableBatchCount={cancellableBatchCount}
-        activeOrderCount={activeOrderCount}
-      />
     </main>
   );
 }

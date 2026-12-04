@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BatchManagementActions } from "@/components/batch/batch-management-actions";
+import { BatchStatusInline } from "@/components/batch/batch-status-inline";
+import { isBatchPauseVisible } from "@/lib/batch/producer-status-label";
 import { getProducerBatch } from "@/lib/batch/service";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { requireProducerPage } from "@/lib/producer/page-guard";
@@ -68,9 +70,15 @@ export default async function ProducerBatchDetailPage({
         <p className="text-sm text-neutral-600">
           {batch.product?.name ?? "Batch"}
         </p>
-        <h1 className="text-lg font-semibold capitalize text-neutral-900">
-          {batch.status.replace("_", " ")}
+        <h1 className="text-lg font-semibold text-neutral-900">
+          <BatchStatusInline status={batch.status} paused={batch.paused} />
         </h1>
+        {isBatchPauseVisible(batch.status, batch.paused) ? (
+          <p className="mt-1 text-sm text-neutral-600">
+            Buyers cannot place new orders while this batch is paused. Lifecycle
+            status stays {batch.status.replace("_", " ")}.
+          </p>
+        ) : null}
       </div>
 
       <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-4 text-sm">
