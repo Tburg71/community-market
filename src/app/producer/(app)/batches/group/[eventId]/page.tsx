@@ -6,6 +6,7 @@ import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { getProducerBatchGroup } from "@/lib/batch/service";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
 import { requireProducerPage } from "@/lib/producer/page-guard";
+import { prisma } from "@/lib/db";
 
 type PageProps = {
   params: Promise<{ eventId: string }>;
@@ -34,6 +35,17 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
 
   const group = await getProducerBatchGroup(userId, eventId);
   if (!group) notFound();
+
+  const batchIds = group.batches.map((batch) => batch.id);
+  const cancellableBatchCount = group.batches.filter((batch) =>
+    ["scheduled", "open", "closed", "ready"].includes(batch.status),
+  ).length;
+  const activeOrderCount = await prisma.order.count({
+    where: {
+      batchId: { in: batchIds },
+      status: { in: ["ordered", "ready"] },
+    },
+  });
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
@@ -104,7 +116,11 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
         </p>
       </section>
 
-      <BatchGroupActions creationEventId={group.creationEventId} />
+      <BatchGroupActions
+        creationEventId={group.creationEventId}
+        cancellableBatchCount={cancellableBatchCount}
+        activeOrderCount={activeOrderCount}
+      />
     </main>
   );
 }

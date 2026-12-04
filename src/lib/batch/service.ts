@@ -338,17 +338,17 @@ export async function getProducerBatchGroup(
   };
 }
 
-const CANCELLABLE_BATCH_STATUSES = new Set([
-  "scheduled",
-  "open",
-  "closed",
-  "ready",
-]);
-
 export async function cancelProducerBatchGroup(
   producerId: string,
   creationEventId: string,
-): Promise<{ cancelledCount: number; skippedCount: number }> {
+): Promise<{
+  cancelledCount: number;
+  skippedCount: number;
+  ordersCancelled: number;
+  queueEntriesCancelled: number;
+  auctionsCancelled: number;
+  membersNotified: number;
+}> {
   const batches = await prisma.batch.findMany({
     where: {
       creationEventId,
@@ -361,21 +361,49 @@ export async function cancelProducerBatchGroup(
     throw new BatchServiceError("Batch group not found", 404);
   }
 
-  const toCancel = batches.filter((b) =>
-    CANCELLABLE_BATCH_STATUSES.has(b.status),
-  );
-  const skippedCount = batches.length - toCancel.length;
+  const { cancelProducerBatch } = await import("./batch-control");
 
-  if (toCancel.length === 0) {
-    return { cancelledCount: 0, skippedCount };
+  let cancelledCount = 0;
+  let skippedCount = 0;
+  let ordersCancelled = 0;
+  let queueEntriesCancelled = 0;
+  let auctionsCancelled = 0;
+  let membersNotified = 0;
+
+  for (const row of batches) {
+    try {
+      const result = await cancelProducerBatch(producerId, row.id);
+      if (result.alreadyCancelled) {
+        skippedCount += 1;
+        continue;
+      }
+      if (result.batch.status === "cancelled") {
+        cancelledCount += 1;
+        ordersCancelled += result.ordersCancelled;
+        queueEntriesCancelled += result.queueEntriesCancelled;
+        auctionsCancelled += result.auctionsCancelled;
+        membersNotified += result.membersNotified;
+      }
+    } catch (error) {
+      if (
+        error instanceof BatchServiceError &&
+        error.status === 422
+      ) {
+        skippedCount += 1;
+        continue;
+      }
+      throw error;
+    }
   }
 
-  await prisma.batch.updateMany({
-    where: { id: { in: toCancel.map((b) => b.id) } },
-    data: { status: "cancelled" },
-  });
-
-  return { cancelledCount: toCancel.length, skippedCount };
+  return {
+    cancelledCount,
+    skippedCount,
+    ordersCancelled,
+    queueEntriesCancelled,
+    auctionsCancelled,
+    membersNotified,
+  };
 }
 
 export async function createWizardBatch(
