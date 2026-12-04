@@ -1,0 +1,11 @@
+/**
+ * Producer transactional SMS for new orders is deferred to the notifications phase.
+ */
+export function dispatchOrderCreatedNotification(input: {
+  orderId: string;
+  producerId: string;
+  memberId: string;
+  batchId: string | null;
+}): void {
+  console.info("order created notification (SMS deferred)", input);
+}

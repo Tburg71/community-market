@@ -1,0 +1,175 @@
+import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
+import { resolveEffectiveProductDelivery } from "@/lib/delivery-config/inheritance";
+import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
+import { prisma } from "@/lib/db";
+import {
+  pickupWindowStart,
+  readBuyNowPriceCents,
+} from "@/lib/member/browse-catalog";
+import {
+  evaluateDeliveryEligibilityWithFee,
+  type DeliveryEligibility,
+} from "@/lib/member/delivery-eligibility";
+import {
+  formatPrice,
+  formatSizeLine,
+  type ProductDetailBatch,
+} from "@/lib/member/product-detail-service";
+
+import { batchHasActiveBids } from "./active-bids";
+
+function pickupEndTs(window: unknown): Date | null {
+  if (
+    typeof window === "object" &&
+    window !== null &&
+    "end_ts" in window &&
+    typeof (window as { end_ts?: string }).end_ts === "string"
+  ) {
+    const d = new Date((window as { end_ts: string }).end_ts);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+export type CheckoutContextDto = {
+  product: {
+    id: string;
+    name: string;
+    sizeLine: string;
+    priceCents: number;
+    producerDisplayName: string;
+    thumbnailUrl: string | null;
+    acceptTrade: boolean;
+  };
+  batch: ProductDetailBatch & {
+    maxQuantity: number | null;
+    hasActiveBid: boolean;
+  };
+  deliveryEligibility: DeliveryEligibility;
+  deliveryFeeCents: number | null;
+  paymentOptions: Array<"cash" | "trade" | "either">;
+};
+
+export async function loadCheckoutContext(
+  memberId: string,
+  productId: string,
+  batchId: string,
+): Promise<CheckoutContextDto | null> {
+  const [person, batch] = await Promise.all([
+    prisma.person.findUnique({
+      where: { id: memberId },
+      select: { postalCode: true },
+    }),
+    prisma.batch.findFirst({
+      where: {
+        id: batchId,
+        productId,
+        paused: false,
+        ...memberListableBatchWhere,
+      },
+      include: {
+        product: {
+          include: {
+            channels: true,
+            media: { orderBy: { position: "asc" } },
+            producer: {
+              select: {
+                displayName: true,
+                producerDeliveryConfig: true,
+              },
+            },
+          },
+        },
+        pickupLocation: true,
+      },
+    }),
+  ]);
+
+  if (!person || !batch || batch.product.status !== "active") {
+    return null;
+  }
+
+  const product = batch.product;
+  const priceCents = readBuyNowPriceCents(product.channels);
+  if (priceCents === null) {
+    return null;
+  }
+
+  const acceptTrade =
+    product.channels.find((c) => c.channel === "trade")?.enabled ?? false;
+
+  const deliveryConfig = serializeDeliveryConfig(
+    product.producer.producerDeliveryConfig,
+  );
+  const effective = resolveEffectiveProductDelivery(product, deliveryConfig);
+  const deliveryEligibility = evaluateDeliveryEligibilityWithFee(
+    effective,
+    person.postalCode,
+  );
+
+  const start = pickupWindowStart(batch.effectivePickupWindow);
+  const end = pickupEndTs(batch.effectivePickupWindow);
+  const soldOut =
+    batch.status === "open" &&
+    batch.mode === "batch" &&
+    (batch.availableQuantity ?? 0) <= 0;
+
+  const maxQuantity =
+    batch.mode === "made_to_order" && batch.availableQuantity == null
+      ? 99
+      : batch.mode === "made_to_order" && batch.availableQuantity != null
+        ? batch.availableQuantity
+        : batch.availableQuantity;
+
+  const hasActiveBid = await batchHasActiveBids(prisma, batch.id);
+
+  const thumbnail =
+    product.media.find((m) => m.kind === "image") ?? product.media[0] ?? null;
+
+  const paymentOptions: CheckoutContextDto["paymentOptions"] = acceptTrade
+    ? ["cash", "trade", "either"]
+    : ["cash", "either"];
+
+  return {
+    product: {
+      id: product.id,
+      name: product.name,
+      sizeLine: formatSizeLine(
+        product.sizeValue.toString(),
+        product.sizeUnit,
+        product.sizeUnitNote,
+      ),
+      priceCents,
+      producerDisplayName: product.producer.displayName,
+      thumbnailUrl: thumbnail?.url ?? null,
+      acceptTrade,
+    },
+    batch: {
+      id: batch.id,
+      status: batch.status,
+      mode: batch.mode,
+      availableQuantity: batch.availableQuantity,
+      pickupStart: start?.toISOString() ?? null,
+      pickupEnd: end?.toISOString() ?? null,
+      pickupLabel: start
+        ? new Intl.DateTimeFormat("en-US", {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          }).format(start)
+        : "TBD",
+      locationLabel:
+        batch.pickupLocation.label ?? batch.pickupLocation.streetAddress,
+      city: batch.pickupLocation.city,
+      postalCode: batch.pickupLocation.postalCode,
+      soldOut,
+      maxQuantity,
+      hasActiveBid,
+    },
+    deliveryEligibility,
+    deliveryFeeCents: effective.deliveryFeeCents,
+    paymentOptions,
+  };
+}
+
+export { formatPrice };
