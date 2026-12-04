@@ -41,6 +41,8 @@ export default async function NewBatchPage({ searchParams }: PageProps) {
       label: loc.label,
       city: loc.city,
       hoursLabel: formatPickupHoursSummary(hours),
+      usState: loc.state,
+      pickupHours: hours,
     };
   });
 

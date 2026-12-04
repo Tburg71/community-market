@@ -240,3 +240,82 @@ export function computeBatchSchedule(input: BatchScheduleInput): BatchSchedule {
     status,
   };
 }
+
+export type BatchCreateClientValidationInput = {
+  pickupDate: string;
+  pickupHours: PickupHoursWindow[];
+  usState: string;
+  closePattern: CloseTimePattern;
+  explicitCloseLocal?: string;
+  openAtLocal?: string;
+  pickupWindowOverride?: PickupWindowOverride | null;
+};
+
+/** Client-side validation for P9/P10 batch create forms. */
+export function validateBatchCreateScheduleClient(
+  input: BatchCreateClientValidationInput,
+): Record<string, string> {
+  const now = new Date();
+  const errors: Record<string, string> = {};
+
+  const openAtLocal = input.openAtLocal?.trim() ?? "";
+  let openAt: Date | null = null;
+  if (openAtLocal) {
+    openAt = new Date(openAtLocal);
+    if (Number.isNaN(openAt.getTime())) {
+      errors.openAt = "Enter a valid date and time";
+      return errors;
+    }
+    if (!(openAt > now)) {
+      errors.openAt = "Ordering must open in the future";
+      return errors;
+    }
+  }
+
+  let explicitCloseAt: Date | null = null;
+  if (input.closePattern === "explicit") {
+    const closeLocal = input.explicitCloseLocal?.trim() ?? "";
+    if (!closeLocal) {
+      errors.closeAt = "Explicit close time is required";
+      return errors;
+    }
+    explicitCloseAt = new Date(closeLocal);
+    if (Number.isNaN(explicitCloseAt.getTime())) {
+      errors.closeAt = "Enter a valid date and time";
+      return errors;
+    }
+  }
+
+  try {
+    computeBatchSchedule({
+      pickupDate: input.pickupDate,
+      pickupHours: input.pickupHours,
+      usState: input.usState,
+      closePattern: input.closePattern,
+      explicitCloseAt,
+      pickupWindowOverride: input.pickupWindowOverride ?? null,
+      openAt,
+      now,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not build batch schedule";
+    if (
+      openAt &&
+      (message === "Close time must be after open time" ||
+        message === BATCH_CLOSE_IN_PAST_MESSAGE)
+    ) {
+      errors.openAt = "Ordering must open before orders close";
+    } else if (message === "Explicit close time is required") {
+      errors.closeAt = "Explicit close time is required";
+    } else if (message === BATCH_CLOSE_IN_PAST_MESSAGE) {
+      errors.closeAt = "Close time must be in the future";
+    } else if (message === BATCH_PICKUP_IN_PAST_MESSAGE) {
+      errors.pickupDate = "Pickup date must be in the future";
+    } else {
+      errors.pickupDate = message;
+    }
+  }
+
+  return errors;
+}

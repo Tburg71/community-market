@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { validateBatchCreateScheduleClient } from "@/lib/batch/batch-schedule";
 import {
   buildMultiBatchPreview,
   type MultiBatchPreviewRow,
@@ -105,6 +106,8 @@ export function BatchMultiCreateForm({
   const [closePattern, setClosePattern] = useState<"24h_before" | "12h_before">(
     "24h_before",
   );
+  const [openAtLocal, setOpenAtLocal] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -112,6 +115,12 @@ export function BatchMultiCreateForm({
     () => locations.find((l) => l.id === pickupLocationId),
     [locations, pickupLocationId],
   );
+
+  const sharedOpenAt = useMemo(() => {
+    if (!openAtLocal.trim()) return null;
+    const parsed = new Date(openAtLocal);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }, [openAtLocal]);
 
   const preview = useMemo(() => {
     if (!selectedLocation || !fromDate || !toDate || fromDate > toDate) {
@@ -127,6 +136,7 @@ export function BatchMultiCreateForm({
         closePattern,
         pickupHours: selectedLocation.pickupHours,
         usState: selectedLocation.usState,
+        openAt: sharedOpenAt,
       });
     } catch {
       return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
@@ -138,11 +148,13 @@ export function BatchMultiCreateForm({
     frequency,
     specificDays,
     closePattern,
+    sharedOpenAt,
   ]);
 
   useEffect(() => {
     setSubmitError(null);
-  }, [fromDate, toDate, frequency, closePattern]);
+    setFieldErrors({});
+  }, [fromDate, toDate, frequency, closePattern, openAtLocal]);
 
   function toggleDay(day: PickupDayOfWeek) {
     setSpecificDays((prev) =>
@@ -152,15 +164,55 @@ export function BatchMultiCreateForm({
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
+    setSubmitError(null);
+    setFieldErrors({});
+
+    if (openAtLocal.trim()) {
+      const openAt = new Date(openAtLocal);
+      if (Number.isNaN(openAt.getTime())) {
+        setFieldErrors({ openAt: "Enter a valid date and time" });
+        return;
+      }
+      if (!(openAt > new Date())) {
+        setFieldErrors({ openAt: "Ordering must open in the future" });
+        return;
+      }
+      const firstValid = preview.preview.find((row) => row.valid && row.closeAt);
+      if (firstValid?.closeAt && !(new Date(firstValid.closeAt) > openAt)) {
+        setFieldErrors({
+          openAt: "Ordering must open before orders close",
+        });
+        return;
+      }
+    }
+
+    if (selectedLocation && preview.preview.length > 0) {
+      const sampleDate =
+        preview.preview.find((row) => row.valid)?.pickupDate ??
+        preview.preview[0]?.pickupDate;
+      if (sampleDate) {
+        const clientErrors = validateBatchCreateScheduleClient({
+          pickupDate: sampleDate,
+          pickupHours: selectedLocation.pickupHours,
+          usState: selectedLocation.usState,
+          closePattern,
+          openAtLocal,
+        });
+        if (clientErrors.openAt) {
+          setFieldErrors({ openAt: clientErrors.openAt });
+          return;
+        }
+      }
+    }
+
     if (preview.validCount === 0) {
       setSubmitError(
-        "No valid batches in this range. Adjust dates or close-time pattern.",
+        "No valid batches in this range. Adjust dates, open time, or close-time pattern.",
       );
       return;
     }
 
     setSubmitting(true);
-    setSubmitError(null);
 
     const body: Record<string, unknown> = {
       productId,
@@ -180,6 +232,10 @@ export function BatchMultiCreateForm({
 
     if (frequency === "specific_days") {
       body.specificDays = specificDays;
+    }
+
+    if (openAtLocal.trim()) {
+      body.openAt = new Date(openAtLocal).toISOString();
     }
 
     const response = await fetch("/api/batches/multi", {
@@ -379,6 +435,21 @@ export function BatchMultiCreateForm({
       ) : null}
 
       <div className="flex flex-col gap-2">
+        <TextField
+          label="Ordering opens"
+          name="multiOpenAt"
+          type="datetime-local"
+          value={openAtLocal}
+          onChange={(e) => setOpenAtLocal(e.target.value)}
+          error={fieldErrors.openAt}
+        />
+        <p className="text-sm text-neutral-600">
+          Leave blank to open each batch about 1 minute from creation. When set,
+          the same open time applies to every batch in this group.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-2">
         <label htmlFor="multiClosePattern" className="text-sm font-semibold">
           Orders close
         </label>
@@ -421,6 +492,18 @@ export function BatchMultiCreateForm({
                 <p className="font-medium">
                   {formatPreviewPickup(row, timeZone)}
                 </p>
+                {row.valid && row.openAt ? (
+                  <p className="text-neutral-600">
+                    Opens{" "}
+                    {new Intl.DateTimeFormat("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                      timeZone,
+                    }).format(new Date(row.openAt))}
+                  </p>
+                ) : null}
                 {row.valid && row.closeAt ? (
                   <p className="text-neutral-600">
                     Closes{" "}
@@ -429,6 +512,7 @@ export function BatchMultiCreateForm({
                       day: "numeric",
                       hour: "numeric",
                       minute: "2-digit",
+                      timeZone,
                     }).format(new Date(row.closeAt))}
                   </p>
                 ) : null}

@@ -4,7 +4,11 @@ import {
   BATCH_CLOSE_IN_PAST_MESSAGE,
   BATCH_PICKUP_IN_PAST_MESSAGE,
 } from "./types";
-import { computeBatchSchedule, zonedDateTimeToUtc } from "./batch-schedule";
+import {
+  computeBatchSchedule,
+  validateBatchCreateScheduleClient,
+  zonedDateTimeToUtc,
+} from "./batch-schedule";
 
 describe("computeBatchSchedule", () => {
   it("derives close before pickup in producer timezone (Central)", () => {
@@ -26,6 +30,24 @@ describe("computeBatchSchedule", () => {
       new Date(schedule.effectivePickupWindow.start_ts).getTime(),
     );
     expect(schedule.openAt.getTime()).toBeGreaterThan(now.getTime());
+    expect(schedule.status).toBe("scheduled");
+  });
+
+  it("uses custom openAt when provided", () => {
+    const now = new Date("2026-12-01T12:00:00.000Z");
+    const customOpen = new Date("2026-12-02T15:00:00.000Z");
+    const schedule = computeBatchSchedule({
+      pickupDate: "2026-12-15",
+      pickupHours: [
+        { day_of_week: "monday", start_time: "10:00", end_time: "14:00" },
+      ],
+      usState: "TX",
+      closePattern: "24h_before",
+      openAt: customOpen,
+      now,
+    });
+
+    expect(schedule.openAt.toISOString()).toBe(customOpen.toISOString());
     expect(schedule.status).toBe("scheduled");
   });
 
@@ -74,6 +96,35 @@ describe("computeBatchSchedule", () => {
         now,
       }),
     ).toThrow(BATCH_CLOSE_IN_PAST_MESSAGE);
+  });
+});
+
+describe("validateBatchCreateScheduleClient", () => {
+  const pickupHours = [
+    { day_of_week: "monday" as const, start_time: "10:00", end_time: "14:00" },
+  ];
+
+  it("rejects open time after close time", () => {
+    const errors = validateBatchCreateScheduleClient({
+      pickupDate: "2026-12-15",
+      pickupHours,
+      usState: "IL",
+      closePattern: "explicit",
+      explicitCloseLocal: "2026-12-05T10:00",
+      openAtLocal: "2026-12-10T10:00",
+    });
+    expect(errors.openAt).toBe("Ordering must open before orders close");
+  });
+
+  it("allows blank open time (server default)", () => {
+    const errors = validateBatchCreateScheduleClient({
+      pickupDate: "2026-12-15",
+      pickupHours,
+      usState: "IL",
+      closePattern: "24h_before",
+      openAtLocal: "",
+    });
+    expect(Object.keys(errors)).toHaveLength(0);
   });
 });
 

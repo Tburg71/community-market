@@ -63,6 +63,27 @@ describe("buildMultiBatchPreview", () => {
     vi.useRealTimers();
   });
 
+  it("applies shared openAt to preview rows", () => {
+    const now = new Date("2026-12-01T12:00:00.000Z");
+    const sharedOpen = new Date("2026-12-02T15:00:00.000Z");
+    const { preview } = buildMultiBatchPreview({
+      fromDate: "2026-12-10",
+      toDate: "2026-12-11",
+      frequency: "daily",
+      closePattern: "24h_before",
+      pickupHours,
+      usState: "IL",
+      openAt: sharedOpen,
+      now,
+    });
+
+    expect(
+      preview
+        .filter((row) => row.valid)
+        .every((row) => row.openAt === sharedOpen.toISOString()),
+    ).toBe(true);
+  });
+
   it("warns when pickup hours do not match batch day", () => {
     const now = new Date("2026-12-02T18:00:00.000Z");
     const { preview } = buildMultiBatchPreview({
