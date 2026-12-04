@@ -174,6 +174,7 @@ export async function createMultiBatches(
   );
 
   const now = new Date();
+  const sharedOpenAt = body.openAt ? new Date(body.openAt) : null;
   const { preview, validCount, skippedCount } = buildMultiBatchPreview({
     fromDate: body.fromDate,
     toDate: body.toDate,
@@ -182,6 +183,7 @@ export async function createMultiBatches(
     closePattern: body.closePattern,
     pickupHours,
     usState: location.state,
+    openAt: sharedOpenAt,
     now,
   });
 
@@ -216,6 +218,7 @@ export async function createMultiBatches(
           pickupHours,
           usState: location.state,
           closePattern: body.closePattern,
+          openAt: sharedOpenAt,
           now,
         });
       } catch {

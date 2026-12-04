@@ -22,6 +22,7 @@ export type MultiBatchPreviewRow = {
   warning: string | null;
   error: string | null;
   closeAt: string | null;
+  openAt: string | null;
   pickupStart: string | null;
   pickupEnd: string | null;
 };
@@ -31,6 +32,7 @@ export type MultiBatchPreviewInput = {
   pickupHours: PickupHoursWindow[];
   usState: string;
   closePattern: CloseTimePattern;
+  openAt?: Date | null;
   now: Date;
 };
 
@@ -61,7 +63,8 @@ function hoursMismatchWarning(
 export function previewMultiBatchRows(
   input: MultiBatchPreviewInput,
 ): MultiBatchPreviewRow[] {
-  const { pickupDates, pickupHours, usState, closePattern, now } = input;
+  const { pickupDates, pickupHours, usState, closePattern, openAt, now } =
+    input;
 
   return pickupDates.map((pickupDate) => {
     const timeZone = timezoneForUsState(usState);
@@ -79,6 +82,7 @@ export function previewMultiBatchRows(
         pickupHours,
         usState,
         closePattern,
+        openAt: openAt ?? null,
         now,
       });
 
@@ -89,6 +93,7 @@ export function previewMultiBatchRows(
         warning: mismatchWarning,
         error: null,
         closeAt: schedule.closeAt.toISOString(),
+        openAt: schedule.openAt.toISOString(),
         pickupStart: schedule.effectivePickupWindow.start_ts,
         pickupEnd: schedule.effectivePickupWindow.end_ts,
       };
@@ -106,6 +111,7 @@ export function previewMultiBatchRows(
         warning: mismatchWarning,
         error: isSkippable ? message : message,
         closeAt: null,
+        openAt: null,
         pickupStart: null,
         pickupEnd: null,
       };
@@ -134,6 +140,7 @@ export type BuildMultiBatchPreviewInput = {
   closePattern: CloseTimePattern;
   pickupHours: PickupHoursWindow[];
   usState: string;
+  openAt?: Date | null;
   now?: Date;
 };
 
@@ -155,6 +162,7 @@ export function buildMultiBatchPreview(input: BuildMultiBatchPreviewInput): {
     pickupHours: input.pickupHours,
     usState: input.usState,
     closePattern: input.closePattern,
+    openAt: input.openAt ?? null,
     now: input.now ?? new Date(),
   });
 

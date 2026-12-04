@@ -161,6 +161,7 @@ const multiBatchBodySchema = z
       .optional()
       .nullable(),
     closePattern: z.enum(["24h_before", "12h_before"]),
+    openAt: z.string().datetime().optional().nullable(),
     previewOnly: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {

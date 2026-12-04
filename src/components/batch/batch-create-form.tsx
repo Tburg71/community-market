@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import {
+  validateBatchCreateScheduleClient,
+} from "@/lib/batch/batch-schedule";
+import type { PickupWindowOverride } from "@/lib/batch/types";
+import type { PickupDayOfWeek } from "@/lib/pickup-location/types";
 import { TextField } from "@/components/ui/text-field";
 
 type ProductOption = { id: string; name: string };
@@ -13,6 +18,12 @@ type LocationOption = {
   label: string | null;
   city: string;
   hoursLabel: string;
+  usState: string;
+  pickupHours: {
+    day_of_week: PickupDayOfWeek;
+    start_time: string;
+    end_time: string;
+  }[];
 };
 
 type ClosePattern = "24h_before" | "12h_before" | "explicit";
@@ -38,6 +49,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
   const [pickupDate, setPickupDate] = useState("");
   const [closePattern, setClosePattern] = useState<ClosePattern>("24h_before");
   const [explicitCloseLocal, setExplicitCloseLocal] = useState("");
+  const [openAtLocal, setOpenAtLocal] = useState("");
   const [overrideMode, setOverrideMode] = useState<"inherit" | "arrange" | "custom">(
     "inherit",
   );
@@ -54,9 +66,37 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    setSubmitting(true);
     setSubmitError(null);
     setFieldErrors({});
+
+    let pickupWindowOverride: PickupWindowOverride | null = null;
+    if (overrideMode === "arrange") {
+      pickupWindowOverride = { type: "arrange_directly" };
+    } else if (overrideMode === "custom" && overrideStart && overrideEnd) {
+      pickupWindowOverride = {
+        type: "window",
+        start_ts: new Date(overrideStart).toISOString(),
+        end_ts: new Date(overrideEnd).toISOString(),
+      };
+    }
+
+    if (selectedLocation) {
+      const clientErrors = validateBatchCreateScheduleClient({
+        pickupDate,
+        pickupHours: selectedLocation.pickupHours,
+        usState: selectedLocation.usState,
+        closePattern,
+        explicitCloseLocal,
+        openAtLocal,
+        pickupWindowOverride,
+      });
+      if (Object.keys(clientErrors).length > 0) {
+        setFieldErrors(clientErrors);
+        return;
+      }
+    }
+
+    setSubmitting(true);
 
     const body: Record<string, unknown> = {
       productId,
@@ -76,14 +116,12 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
       body.closeAt = new Date(explicitCloseLocal).toISOString();
     }
 
-    if (overrideMode === "arrange") {
-      body.pickupWindowOverride = { type: "arrange_directly" };
-    } else if (overrideMode === "custom" && overrideStart && overrideEnd) {
-      body.pickupWindowOverride = {
-        type: "window",
-        start_ts: new Date(overrideStart).toISOString(),
-        end_ts: new Date(overrideEnd).toISOString(),
-      };
+    if (openAtLocal.trim()) {
+      body.openAt = new Date(openAtLocal).toISOString();
+    }
+
+    if (pickupWindowOverride) {
+      body.pickupWindowOverride = pickupWindowOverride;
     }
 
     const response = await fetch("/api/batches", {
@@ -273,6 +311,20 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
           />
         </>
       ) : null}
+
+      <div className="flex flex-col gap-2">
+        <TextField
+          label="Ordering opens"
+          name="openAt"
+          type="datetime-local"
+          value={openAtLocal}
+          onChange={(e) => setOpenAtLocal(e.target.value)}
+          error={fieldErrors.openAt}
+        />
+        <p className="text-sm text-neutral-600">
+          Leave blank to open about 1 minute from now.
+        </p>
+      </div>
 
       <div className="flex flex-col gap-2">
         <label htmlFor="closePattern" className="text-sm font-semibold">
