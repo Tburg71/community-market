@@ -47,6 +47,10 @@ export default async function ProducerProductDetailPage({
     .filter((row) => row._count._all > 1)
     .sort((a, b) => b._count._all - a._count._all);
 
+  const multiBatchEventIds = new Set(
+    multiBatchGroups.map((group) => group.creationEventId),
+  );
+
   const batches = sortProductBatchListRows(batchesRaw, 20);
   const batchListItems: ProducerProductBatchListItem[] = batches.map(
     (batch) => ({
@@ -54,6 +58,8 @@ export default async function ProducerProductDetailPage({
       status: batch.status,
       paused: batch.paused,
       openAtLabel: batch.openAt.toLocaleString(),
+      creationEventId: batch.creationEventId,
+      isInMultiBatchGroup: multiBatchEventIds.has(batch.creationEventId),
     }),
   );
 
