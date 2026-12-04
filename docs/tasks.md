@@ -196,7 +196,8 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 **Goal:** Batches are first-class. Producers can create single batches with mode, quantity, close-time patterns, and pickup windows. Stock reservation uses row-locking.
 
 **Acceptance criteria:**
-- [ ] `Batch` CRUD API: `POST /api/batches`, `GET`, `PATCH /{id}`, `DELETE /{id}`.
+- [ ] `Batch` CRUD API: `POST /api/batches`, `GET`, `PATCH /{id}`, `DELETE /{id}` (delete per §5.3: zero orders, status `scheduled`/`open`/`cancelled`).
+- [ ] `Batch.archived_at` nullable; archive is separate `POST /api/batches/{id}/archive` (see T3.4 / §5.3).
 - [ ] Mode selection (batch / made_to_order). Mode immutable after open (422 if attempted).
 - [ ] `production_quantity` required for `batch` mode; optional for `made_to_order`.
 - [ ] `available_quantity` initialized correctly (production_quantity for batch; null or production_quantity for made_to_order).
@@ -261,7 +262,10 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 - [ ] Close early: new orders blocked; existing orders unaffected.
 - [ ] Cancel: orders cancelled (ordered + ready), queue entries cancelled, bids cancelled, stock released, all affected members + producer notified.
 - [ ] Producer UI: pause, close early, cancel actions on P11.
+- [ ] Producer UI: delete and archive on P11 when eligible; redirect to product detail after success (UC-P-26).
+- [ ] Archived batches hidden from producer batch lists and member buyable catalog (§5.3).
 - [ ] Confirmation dialogs (per `docs/ui.md` §3.11) with consequence summaries.
+- [ ] Constraint UC-SC-129, UC-SC-130 pass.
 - [ ] All constraint use cases above pass.
 
 **Spec sections:** §5.3, §6.5, `docs/ui.md` P11

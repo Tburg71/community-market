@@ -134,7 +134,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`active \| paused`), created_ts |
 | **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
 | **ProductChannel** | product_id, channel (`buy_now \| auction \| trade`), enabled, config (JSON) |
-| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), open_ts, close_ts, ready_ts, effective_pickup_window (JSON, snapshot at creation), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts |
+| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), open_ts, close_ts, ready_ts, effective_pickup_window (JSON, snapshot at creation), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
 | **Auction** (internal name; user-facing "Bid") | id, batch_id, quantity (integer ≥ 1), reserve_cents (nullable), starts_ts, ends_ts, confirm_window_hours (integer, default 24), status (`open \| closed \| cancelled`), winning_bid_id (nullable), created_ts, closed_ts |
 | **Bid** | id, auction_id, member_id, amount_cents, placed_ts, status (`active \| won \| lost \| withdrawn \| provisional`) |
 | **Order** | id, member_id, producer_id, batch_id, status (`ordered \| ready \| picked_up \| cancelled`), payment_preference (`cash \| trade \| either \| qr`), member_note (nullable), sale_channel (`buy_now \| auction \| trade \| queue`), winning_bid_id (nullable), fulfillment_method (`pickup \| delivery`), pickup_location_snapshot (JSON), delivery_fee_cents (nullable), settled_amount_cents (nullable), settled_notes (nullable), picked_up_source (`producer \| buyer \| auto`, nullable), requested_ts, ready_ts, picked_up_ts |
@@ -202,6 +202,20 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - Releases on: order cancellation, auction cancellation (or no-winner close), queue entry cancellation.
 - Sold out when `available_quantity = 0` (for capped batches).
 - Uncapped made_to_order: `available_quantity = null` (always available until producer pauses or batch closes).
+
+**Delete (hard remove):**
+- Producer may delete a batch (`DELETE /api/batches/{id}`) only when it has **zero orders** and status is **`scheduled`**, **`open`**, or **`cancelled`**.
+- The row is removed from the database. Associated auctions and queue entries must not exist in a deletable state (zero orders implies none in practice for committed stock).
+- If the batch has orders or lifecycle has progressed beyond delete eligibility, the API returns **422** with guidance to **archive** when orders exist.
+
+**Archive (producer hide):**
+- Producer may archive (`POST /api/batches/{id}/archive`) when delete is **not** allowed and the batch is not already archived.
+- Archive is allowed when the batch has **one or more orders** (any status, including `open` or `scheduled`), **or** when status is **`closed`**, **`ready`**, or **`picked_up`** with zero orders.
+- **`cancelled`** with zero orders is **delete** only, not archive. **`cancelled`** with orders → archive (delete blocked by orders).
+- Batches that are eligible for delete cannot be archived (producer should delete instead).
+- Sets `archived_at` to the archive time. **No hard delete**; orders, admin views, and historical references keep the batch id.
+- **Visibility:** Archived batches are omitted from producer batch lists (product detail, batch group list, multi-batch group counts, cross-product batches list) and from member **buyable** catalog queries (browse, product detail open/scheduled lists). They are not removed from order history or admin triage. Direct navigation to batch management by id may still load the row for support (read-only actions only if implemented).
+- **Unarchive** is not in v1.16.
 
 ### 5.4 Bid (internal `Auction`) lifecycle
 
@@ -523,6 +537,7 @@ Products are created in two layers, presented as a single form with an expandabl
 - Pickup hours — inherited from location; override option (`"arrange_directly"` or specific `{start, end}`).
 - Close-time pattern — 24h before pickup (default), 12h before pickup, or explicit.
 - Derived close time shown live.
+- **Ordering opens** — optional datetime for `open_ts`. Blank → batch opens about one minute from creation. When set, must be in the future and before derived `close_ts`.
 - Batch notes — v1.16; greyed in v1.15.
 - Save → validates, creates batch, navigates to batch management (P11) with success toast.
 
@@ -530,6 +545,7 @@ Products are created in two layers, presented as a single form with an expandabl
 - Same fields, but with a **date range** (From / To) and **frequency** (Daily / Weekdays / Specific days).
 - Live preview shows all batches that will be created, each validated individually.
 - Batches with derived close in the past (or pickup in the past) show warnings and are skipped on creation.
+- **Ordering opens** — same optional field as single creation. When set, the same `open_ts` applies to every batch in the group (validated against each batch's derived close).
 - CTA label shows valid count: "Create 6 batches."
 - Save → creates valid batches, groups them under a single `creation_event_id`, navigates to batch group management (P12).
 
@@ -544,6 +560,12 @@ Products are created in two layers, presented as a single form with an expandabl
 
 **Cancelling a batch:**
 - Producer can cancel any batch. Cascade: orders in `ordered` or `ready` are cancelled; queue entries targeting the batch are cancelled; open bids are cancelled (bidders notified); stock released; all affected members notified.
+
+**Deleting a batch:**
+- From batch management (P11). Allowed only with zero orders and status `scheduled`, `open`, or `cancelled`. Confirmation dialog (§3.11). Success → hard delete → return to product detail (P7).
+
+**Archiving a batch:**
+- From batch management (P11) when delete is not allowed. Confirmation explains the batch is hidden from producer lists; orders and history remain. Success → sets `archived_at` → return to product detail (P7). Archived batches disappear from P7 batch list and batch groups but remain on orders.
 
 **Marking a batch ready:**
 - Producer clicks "Mark ready" (manual action). Sets `ready_actual_ts`. Notifies members with orders. Reminders fire per order at pickup morning.
