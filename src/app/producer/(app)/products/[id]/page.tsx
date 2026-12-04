@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { BatchStatusInline } from "@/components/batch/batch-status-inline";
+import {
+  ProducerProductBatchList,
+  type ProducerProductBatchListItem,
+} from "@/components/batch/producer-product-batch-list";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
 import { prisma } from "@/lib/db";
@@ -27,11 +31,10 @@ export default async function ProducerProductDetailPage({
   const product = await getProducerProduct(userId, id);
   if (!product) notFound();
 
-  const [batches, batchGroups] = await Promise.all([
+  const [batchesRaw, batchGroups] = await Promise.all([
     prisma.batch.findMany({
       where: { productId: id },
       orderBy: { openAt: "asc" },
-      take: 20,
     }),
     prisma.batch.groupBy({
       by: ["creationEventId"],
@@ -43,6 +46,16 @@ export default async function ProducerProductDetailPage({
   const multiBatchGroups = batchGroups
     .filter((row) => row._count._all > 1)
     .sort((a, b) => b._count._all - a._count._all);
+
+  const batches = sortProductBatchListRows(batchesRaw, 20);
+  const batchListItems: ProducerProductBatchListItem[] = batches.map(
+    (batch) => ({
+      id: batch.id,
+      status: batch.status,
+      paused: batch.paused,
+      openAtLabel: batch.openAt.toLocaleString(),
+    }),
+  );
 
   const priceLine = [
     formatPrice(product.channels.buyNow.priceCents),
@@ -121,28 +134,7 @@ export default async function ProducerProductDetailPage({
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
-        {batches.length === 0 ? (
-          <p className="text-sm text-neutral-500">No batches yet.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {batches.map((batch) => (
-              <li
-                key={batch.id}
-                className="rounded-md border border-neutral-200 bg-white p-3 text-sm"
-              >
-                <Link
-                  href={`/producer/batches/${batch.id}`}
-                  className="block font-semibold text-primary"
-                >
-                  <BatchStatusInline status={batch.status} paused={batch.paused} />
-                </Link>
-                <p className="text-neutral-600">
-                  Opens {batch.openAt.toLocaleString()}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ProducerProductBatchList batches={batchListItems} />
         <Link
           href={`/producer/batches/new?productId=${id}`}
           className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
