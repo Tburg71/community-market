@@ -35,6 +35,30 @@ export function canArchiveProducerBatch(input: ProducerBatchRetentionInput): boo
   return ARCHIVE_ELIGIBLE_STATUSES.includes(input.status);
 }
 
+export function allProducerBatchesDeletable(
+  batches: ProducerBatchRetentionInput[],
+): boolean {
+  return batches.length > 0 && batches.every(canDeleteProducerBatch);
+}
+
+export function allProducerBatchesArchivable(
+  batches: ProducerBatchRetentionInput[],
+): boolean {
+  return batches.length > 0 && batches.every(canArchiveProducerBatch);
+}
+
+export function countDeletableProducerBatches(
+  batches: ProducerBatchRetentionInput[],
+): number {
+  return batches.filter(canDeleteProducerBatch).length;
+}
+
+export function countArchivableProducerBatches(
+  batches: ProducerBatchRetentionInput[],
+): number {
+  return batches.filter(canArchiveProducerBatch).length;
+}
+
 /** Member browse / product detail: only non-archived batches are buyable or listed. */
 export const memberListableBatchWhere = {
   archivedAt: null,

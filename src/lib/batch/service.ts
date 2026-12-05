@@ -18,9 +18,12 @@ import {
 import { serializeBatch, type SerializedBatch } from "./serialize";
 import { timezoneForUsState } from "./state-timezone";
 import {
+  allProducerBatchesArchivable,
+  allProducerBatchesDeletable,
   canArchiveProducerBatch,
   canDeleteProducerBatch,
   producerVisibleBatchWhere,
+  type ProducerBatchRetentionInput,
 } from "./producer-batch-retention";
 import {
   BATCH_MODE_IMMUTABLE_MESSAGE,
@@ -414,6 +417,105 @@ export async function cancelProducerBatchGroup(
     auctionsCancelled,
     membersNotified,
   };
+}
+
+async function loadProducerBatchGroupRetentionRows(
+  producerId: string,
+  creationEventId: string,
+): Promise<
+  Array<
+    ProducerBatchRetentionInput & {
+      id: string;
+    }
+  >
+> {
+  const batches = await prisma.batch.findMany({
+    where: {
+      creationEventId,
+      product: { producerId },
+      ...producerVisibleBatchWhere,
+    },
+    select: {
+      id: true,
+      status: true,
+      archivedAt: true,
+      _count: { select: { orders: true } },
+    },
+  });
+
+  if (batches.length === 0) {
+    throw new BatchServiceError("Batch group not found", 404);
+  }
+
+  return batches.map((row) => ({
+    id: row.id,
+    status: row.status,
+    archivedAt: row.archivedAt,
+    orderCount: row._count.orders,
+  }));
+}
+
+export async function deleteProducerBatchGroup(
+  producerId: string,
+  creationEventId: string,
+): Promise<{ deletedCount: number }> {
+  const rows = await loadProducerBatchGroupRetentionRows(
+    producerId,
+    creationEventId,
+  );
+
+  if (!allProducerBatchesDeletable(rows)) {
+    const ineligible = rows.length - rows.filter(canDeleteProducerBatch).length;
+    throw new BatchServiceError(
+      ineligible === rows.length
+        ? "No batches in this group can be deleted."
+        : `${ineligible} of ${rows.length} batches cannot be deleted. Delete only works when every batch has zero orders and is scheduled, open, or cancelled. Manage ineligible batches individually from the batch screen.`,
+      422,
+    );
+  }
+
+  await prisma.$transaction(
+    rows.map((row) =>
+      prisma.batch.delete({
+        where: { id: row.id },
+      }),
+    ),
+  );
+
+  return { deletedCount: rows.length };
+}
+
+export async function archiveProducerBatchGroup(
+  producerId: string,
+  creationEventId: string,
+): Promise<{ archivedCount: number }> {
+  const rows = await loadProducerBatchGroupRetentionRows(
+    producerId,
+    creationEventId,
+  );
+
+  if (!allProducerBatchesArchivable(rows)) {
+    const archivable = rows.filter(canArchiveProducerBatch).length;
+    const ineligible = rows.length - archivable;
+    throw new BatchServiceError(
+      archivable === 0
+        ? "No batches in this group can be archived. Batches with zero orders that are still scheduled or open must be deleted instead."
+        : `${ineligible} of ${rows.length} batches cannot be archived. Archive all only works when every batch qualifies — use Delete all for groups where every batch has zero orders, or manage mixed groups batch by batch.`,
+      422,
+    );
+  }
+
+  const archivedAt = new Date();
+  await prisma.$transaction(
+    rows.map((row) =>
+      prisma.batch.update({
+        where: { id: row.id },
+        data: { archivedAt },
+      }),
+    ),
+  );
+
+  return { archivedCount: rows.length };
 }
 
 export async function createWizardBatch(

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  allProducerBatchesArchivable,
+  allProducerBatchesDeletable,
   canArchiveProducerBatch,
   canDeleteProducerBatch,
+  countArchivableProducerBatches,
+  countDeletableProducerBatches,
 } from "./producer-batch-retention";
 
 describe("canDeleteProducerBatch", () => {
@@ -63,5 +67,31 @@ describe("canArchiveProducerBatch", () => {
     expect(
       canArchiveProducerBatch({ status: "closed", orderCount: 1, archivedAt: new Date() }),
     ).toBe(false);
+  });
+});
+
+describe("bulk producer batch retention", () => {
+  it("requires every batch to qualify for delete all or archive all", () => {
+    const mixed = [
+      { status: "open" as const, orderCount: 0, archivedAt: null },
+      { status: "closed" as const, orderCount: 0, archivedAt: null },
+    ];
+    expect(countDeletableProducerBatches(mixed)).toBe(1);
+    expect(countArchivableProducerBatches(mixed)).toBe(1);
+    expect(allProducerBatchesDeletable(mixed)).toBe(false);
+    expect(allProducerBatchesArchivable(mixed)).toBe(false);
+
+    const allDelete = [
+      { status: "open" as const, orderCount: 0, archivedAt: null },
+      { status: "cancelled" as const, orderCount: 0, archivedAt: null },
+    ];
+    expect(allProducerBatchesDeletable(allDelete)).toBe(true);
+    expect(allProducerBatchesArchivable(allDelete)).toBe(false);
+
+    const allArchive = [
+      { status: "closed" as const, orderCount: 2, archivedAt: null },
+      { status: "picked_up" as const, orderCount: 0, archivedAt: null },
+    ];
+    expect(allProducerBatchesArchivable(allArchive)).toBe(true);
   });
 });
