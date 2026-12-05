@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BATCH_ORDERING_CLOSED_MESSAGE } from "@/lib/batch/order-acceptance";
 import { BATCH_SOLD_OUT_MESSAGE } from "@/lib/batch/types";
 
 import { OrderServiceError } from "./order-errors";
@@ -202,6 +203,28 @@ describe("createBuyNowOrder", () => {
     ).rejects.toMatchObject({
       message: ORDER_TRADE_NOTE_MESSAGE,
       status: 422,
+    });
+  });
+
+  it("maps closed-batch errors from reserve when close_ts has passed", async () => {
+    const { BatchStockError } = await import("@/lib/batch/stock-reservation");
+    reserveBatchStock.mockRejectedValue(
+      new BatchStockError(BATCH_ORDERING_CLOSED_MESSAGE, 409),
+    );
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "cash",
+        memberNote: null,
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toMatchObject({
+      message: BATCH_ORDERING_CLOSED_MESSAGE,
+      status: 409,
     });
   });
 

@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BATCH_SOLD_OUT_MESSAGE } from "./types";
+import {
+  BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE,
+  BATCH_ORDERING_CLOSED_MESSAGE,
+} from "./order-acceptance";
 import { reserveBatchStock } from "./stock-reservation";
+import { BATCH_SOLD_OUT_MESSAGE } from "./types";
 
 type LockedRow = {
   id: string;
@@ -10,7 +14,8 @@ type LockedRow = {
   available_quantity: number | null;
   production_quantity: number | null;
   paused: boolean;
-  close_ts: Date;
+  close_ts: Date | string;
+  open_ts: Date | string;
 };
 
 /**
@@ -57,6 +62,68 @@ function createLockingBatchStore(initial: LockedRow) {
   return { tx: tx as never, getRow: () => row };
 }
 
+describe("reserveBatchStock order window", () => {
+  it("rejects open batches past close_ts before checking stock", async () => {
+    const closePast = new Date(Date.now() - 60_000);
+    const openPast = new Date(Date.now() - 120_000);
+    const { tx } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "open",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closePast,
+      open_ts: openPast,
+    });
+
+    await expect(
+      reserveBatchStock(tx, { batchId: "batch_1", quantity: 1 }),
+    ).rejects.toMatchObject({
+      message: BATCH_ORDERING_CLOSED_MESSAGE,
+    });
+  });
+
+  it("accepts qty 2 when open, close_ts in future (string), available 3", async () => {
+    const closeFuture = new Date(Date.now() + 86_400_000);
+    const openPast = new Date(Date.now() - 86_400_000);
+    const { tx, getRow } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "open",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture.toISOString().replace("T", " ").replace("Z", ""),
+      open_ts: openPast,
+    });
+
+    await reserveBatchStock(tx, { batchId: "batch_1", quantity: 2 });
+    expect(getRow().available_quantity).toBe(1);
+  });
+
+  it("returns not-open message when status closed but close_ts still in future", async () => {
+    const closeFuture = new Date(Date.now() + 86_400_000);
+    const openPast = new Date(Date.now() - 86_400_000);
+    const { tx } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "closed",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture,
+      open_ts: openPast,
+    });
+
+    await expect(
+      reserveBatchStock(tx, { batchId: "batch_1", quantity: 1 }),
+    ).rejects.toMatchObject({
+      message: BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE,
+    });
+  });
+});
+
 describe("reserveBatchStock concurrency", () => {
   const closeFuture = new Date(Date.now() + 86_400_000);
 
@@ -73,6 +140,7 @@ describe("reserveBatchStock concurrency", () => {
       production_quantity: 3,
       paused: false,
       close_ts: closeFuture,
+      open_ts: new Date(Date.now() - 86_400_000),
     });
 
     const results = await Promise.allSettled([

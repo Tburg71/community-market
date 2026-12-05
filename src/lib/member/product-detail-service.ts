@@ -1,6 +1,8 @@
 import type { BatchStatus } from "@prisma/client";
 
+import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
+import { isBatchCloseDue } from "@/lib/batch/transitions";
 import { prisma } from "@/lib/db";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import {
@@ -24,6 +26,9 @@ export type ProductDetailBatch = {
   city: string;
   postalCode: string;
   soldOut: boolean;
+  orderingClosed: boolean;
+  acceptingOrders: boolean;
+  closeAt: string;
   hasActiveBid: boolean;
 };
 
@@ -158,12 +163,24 @@ export async function loadMemberProductDetail(
     product.batches.map((b) => b.id),
   );
 
+  const detailNow = new Date();
+
   const batches: ProductDetailBatch[] = product.batches
     .map((batch) => {
       const start = pickupWindowStart(batch.effectivePickupWindow);
       const end = pickupEndTs(batch.effectivePickupWindow);
-      const soldOut =
+      const acceptingOrders = isBatchAcceptingOrders({
+        status: batch.status,
+        paused: batch.paused,
+        closeAt: batch.closeAt,
+        openAt: batch.openAt,
+        now: detailNow,
+      });
+      const orderingClosed =
         batch.status === "open" &&
+        isBatchCloseDue(batch.closeAt, detailNow);
+      const soldOut =
+        acceptingOrders &&
         batch.mode === "batch" &&
         (batch.availableQuantity ?? 0) <= 0;
       return {
@@ -186,6 +203,9 @@ export async function loadMemberProductDetail(
         city: batch.pickupLocation.city,
         postalCode: batch.pickupLocation.postalCode,
         soldOut,
+        orderingClosed,
+        acceptingOrders,
+        closeAt: batch.closeAt.toISOString(),
         hasActiveBid: activeBidBatchIds.has(batch.id),
       };
     })

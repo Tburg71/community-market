@@ -1,4 +1,6 @@
+import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
+import { isBatchCloseDue } from "@/lib/batch/transitions";
 import { resolveEffectiveProductDelivery } from "@/lib/delivery-config/inheritance";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import { prisma } from "@/lib/db";
@@ -89,6 +91,19 @@ export async function loadCheckoutContext(
     return null;
   }
 
+  const checkoutNow = new Date();
+  if (
+    !isBatchAcceptingOrders({
+      status: batch.status,
+      paused: batch.paused,
+      closeAt: batch.closeAt,
+      openAt: batch.openAt,
+      now: checkoutNow,
+    })
+  ) {
+    return null;
+  }
+
   const product = batch.product;
   const priceCents = readBuyNowPriceCents(product.channels);
   if (priceCents === null) {
@@ -110,9 +125,9 @@ export async function loadCheckoutContext(
   const start = pickupWindowStart(batch.effectivePickupWindow);
   const end = pickupEndTs(batch.effectivePickupWindow);
   const soldOut =
-    batch.status === "open" &&
-    batch.mode === "batch" &&
-    (batch.availableQuantity ?? 0) <= 0;
+    batch.mode === "batch" && (batch.availableQuantity ?? 0) <= 0;
+  const orderingClosed =
+    batch.status === "open" && isBatchCloseDue(batch.closeAt, checkoutNow);
 
   const maxQuantity =
     batch.mode === "made_to_order" && batch.availableQuantity == null
@@ -163,6 +178,9 @@ export async function loadCheckoutContext(
       city: batch.pickupLocation.city,
       postalCode: batch.pickupLocation.postalCode,
       soldOut,
+      orderingClosed: orderingClosed,
+      acceptingOrders: true,
+      closeAt: batch.closeAt.toISOString(),
       maxQuantity,
       hasActiveBid,
     },
