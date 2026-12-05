@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BATCH_ORDERING_CLOSED_MESSAGE } from "@/lib/batch/order-acceptance";
 import { BATCH_SOLD_OUT_MESSAGE } from "@/lib/batch/types";
 
 import { OrderServiceError } from "./order-errors";
@@ -203,6 +204,30 @@ describe("createBuyNowOrder", () => {
       message: ORDER_TRADE_NOTE_MESSAGE,
       status: 422,
     });
+  });
+
+  it("rejects when batch status is open but close_ts has passed", async () => {
+    vi.mocked(prisma.batch.findUnique).mockResolvedValue(
+      mockBatch({
+        closeAt: new Date("2026-12-01T12:00:00.000Z"),
+      }) as never,
+    );
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "cash",
+        memberNote: null,
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toMatchObject({
+      message: BATCH_ORDERING_CLOSED_MESSAGE,
+      status: 409,
+    });
+    expect(reserveBatchStock).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate active order for same batch", async () => {

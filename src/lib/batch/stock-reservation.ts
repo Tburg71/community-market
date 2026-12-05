@@ -1,5 +1,9 @@
 import type { Batch, Prisma } from "@prisma/client";
 
+import {
+  batchOrderRejectionMessage,
+  isBatchAcceptingOrders,
+} from "./order-acceptance";
 import { BATCH_SOLD_OUT_MESSAGE } from "./types";
 
 export class BatchStockError extends Error {
@@ -76,22 +80,17 @@ export async function reserveBatchStock(
   };
 
   try {
-    if (row.paused) {
-      throw new BatchStockError("This batch is paused.", 409);
-    }
-
-    if (row.status !== "open") {
-      if (row.status === "scheduled" && row.close_ts > now) {
-        throw new BatchStockError("This batch is not open yet.", 409);
-      }
-      if (now > row.close_ts) {
-        throw new BatchStockError("This batch has closed.", 409);
-      }
-      throw new BatchStockError("This batch is not accepting orders.", 409);
-    }
-
-    if (now > row.close_ts) {
-      throw new BatchStockError("This batch has closed.", 409);
+    const acceptance = {
+      status: row.status as Batch["status"],
+      paused: row.paused,
+      closeAt: row.close_ts,
+      now,
+    };
+    if (!isBatchAcceptingOrders(acceptance)) {
+      const message =
+        batchOrderRejectionMessage(acceptance) ??
+        "This batch is not accepting orders.";
+      throw new BatchStockError(message, 409);
     }
 
     if (row.mode === "made_to_order" && row.available_quantity == null) {

@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProducerLine } from "@/components/member/producer-line";
+import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import type { ProductDetailDto } from "@/lib/member/product-detail-service";
+import type { ProductDetailBatch } from "@/lib/member/product-detail-service";
 import {
   formatPrice,
   formatSizeLine,
@@ -25,15 +27,22 @@ function formatPickupTime(start: string | null, end: string | null): string {
   return `${startLabel}–${endLabel}`;
 }
 
+function isBatchBuyable(batch: ProductDetailBatch): boolean {
+  return (
+    isBatchAcceptingOrders({
+      status: batch.status,
+      paused: false,
+      closeAt: new Date(batch.closeAt),
+    }) &&
+    !batch.soldOut &&
+    !batch.hasActiveBid
+  );
+}
+
 function defaultBuyableBatchId(
   batches: ProductDetailDto["batches"],
 ): string | null {
-  const candidate = batches.find(
-    (b) =>
-      b.status === "open" &&
-      !b.soldOut &&
-      !b.hasActiveBid,
-  );
+  const candidate = batches.find((b) => isBatchBuyable(b));
   return candidate?.id ?? null;
 }
 
@@ -117,16 +126,16 @@ export function ProductDetailView({ productId }: { productId: string }) {
     product.sizeUnitNote,
   );
   const priceLine = formatPrice(product.priceCents);
-  const hasOpenBatches = detail.batches.some((b) => b.status === "open");
+  const hasOpenBatches = detail.batches.some(
+    (b) => b.acceptingOrders || b.status === "scheduled",
+  );
   const showExpand = detail.batches.length > 5;
 
   const selectedBatch = detail.batches.find((b) => b.id === selectedBatchId);
   const priceCents = product.priceCents;
   const canBuyNow =
     selectedBatch != null &&
-    selectedBatch.status === "open" &&
-    !selectedBatch.soldOut &&
-    !selectedBatch.hasActiveBid &&
+    isBatchBuyable(selectedBatch) &&
     priceCents != null;
 
   const buyNowLabel = selectedBatch
@@ -277,11 +286,13 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     {batch.pickupLabel}
                   </span>
                   <span className="text-neutral-700">
-                    {batch.soldOut
-                      ? "Sold out"
-                      : batch.mode === "made_to_order"
-                        ? "Open"
-                        : `${batch.availableQuantity ?? 0} available`}
+                    {batch.orderingClosed
+                      ? "Ordering closed"
+                      : batch.soldOut
+                        ? "Sold out"
+                        : batch.mode === "made_to_order"
+                          ? "Open"
+                          : `${batch.availableQuantity ?? 0} available`}
                   </span>
                 </div>
                 <p className="mt-1 text-neutral-700">
@@ -291,6 +302,11 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 {batch.hasActiveBid ? (
                   <p className="mt-2 text-xs font-semibold text-neutral-600">
                     Bid in progress — buy now unavailable
+                  </p>
+                ) : null}
+                {batch.orderingClosed ? (
+                  <p className="mt-2 text-xs font-semibold text-neutral-600">
+                    Ordering has closed for this date.
                   </p>
                 ) : null}
                 {batch.soldOut ? (

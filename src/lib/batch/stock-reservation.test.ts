@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BATCH_SOLD_OUT_MESSAGE } from "./types";
+import { BATCH_ORDERING_CLOSED_MESSAGE } from "./order-acceptance";
 import { reserveBatchStock } from "./stock-reservation";
+import { BATCH_SOLD_OUT_MESSAGE } from "./types";
 
 type LockedRow = {
   id: string;
@@ -56,6 +57,27 @@ function createLockingBatchStore(initial: LockedRow) {
 
   return { tx: tx as never, getRow: () => row };
 }
+
+describe("reserveBatchStock order window", () => {
+  it("rejects open batches past close_ts before checking stock", async () => {
+    const closePast = new Date(Date.now() - 60_000);
+    const { tx } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "open",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closePast,
+    });
+
+    await expect(
+      reserveBatchStock(tx, { batchId: "batch_1", quantity: 1 }),
+    ).rejects.toMatchObject({
+      message: BATCH_ORDERING_CLOSED_MESSAGE,
+    });
+  });
+});
 
 describe("reserveBatchStock concurrency", () => {
   const closeFuture = new Date(Date.now() + 86_400_000);

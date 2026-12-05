@@ -1,6 +1,10 @@
 import type { PaymentPref, Prisma } from "@prisma/client";
 
 import {
+  batchOrderRejectionMessage,
+  isBatchAcceptingOrders,
+} from "@/lib/batch/order-acceptance";
+import {
   BatchStockError,
   reserveBatchStock,
 } from "@/lib/batch/stock-reservation";
@@ -18,7 +22,6 @@ import { buildPickupLocationSnapshot } from "./pickup-snapshot";
 import { serializeOrderSummary } from "./serialize";
 import {
   ORDER_ACTIVE_BID_MESSAGE,
-  ORDER_BATCH_NOT_OPEN_MESSAGE,
   ORDER_DELIVERY_ITEMS_MESSAGE,
   ORDER_DELIVERY_ZIP_MESSAGE,
   ORDER_DUPLICATE_BATCH_MESSAGE,
@@ -92,16 +95,17 @@ export async function createBuyNowOrder(memberId: string, body: CreateOrderBody)
     product.channels.find((c) => c.channel === "trade")?.enabled ?? false;
   assertPaymentAllowed(body.paymentPreference, acceptTrade, body.memberNote);
 
-  if (batch.status !== "open") {
-    throw new OrderServiceError(ORDER_BATCH_NOT_OPEN_MESSAGE, 409);
-  }
-
-  if (batch.paused) {
-    throw new OrderServiceError("This batch is paused.", 409);
-  }
-
-  if (now > batch.closeAt) {
-    throw new OrderServiceError("This batch has closed.", 409);
+  const acceptance = {
+    status: batch.status,
+    paused: batch.paused,
+    closeAt: batch.closeAt,
+    now,
+  };
+  if (!isBatchAcceptingOrders(acceptance)) {
+    const message =
+      batchOrderRejectionMessage(acceptance) ??
+      "This batch is not accepting orders.";
+    throw new OrderServiceError(message, 409);
   }
 
   const deliveryConfig = serializeDeliveryConfig(
