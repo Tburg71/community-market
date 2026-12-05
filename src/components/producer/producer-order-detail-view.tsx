@@ -1,12 +1,14 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 
 import { SettledAmountDialog } from "@/components/producer/settled-amount-dialog";
 import type { ProducerOrderDetailDto } from "@/lib/order/producer-order-types";
 import { formatTimelineWhen } from "@/lib/order/order-member-display";
+import { showMarkReadyBeforePickupHint } from "@/lib/order/producer-order-display";
 
 function SectionTitle({ children }: { children: string }) {
   return (
@@ -249,6 +251,28 @@ export function ProducerOrderDetailView({
       </main>
 
       <StickyActions>
+        {showMarkReadyBeforePickupHint(order.status, order.canMarkPickedUp) &&
+        order.batchId ? (
+          <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">
+            <p>
+              This order is not ready for pickup yet. When items are prepared,
+              open the batch and tap{" "}
+              <span className="font-semibold text-neutral-900">Mark ready</span>,
+              then return here to mark this order picked up.
+            </p>
+            {order.batchStatusLabel ? (
+              <p className="mt-2 capitalize text-neutral-600">
+                Batch status: {order.batchStatusLabel}
+              </p>
+            ) : null}
+            <Link
+              href={`/producer/batches/${order.batchId}`}
+              className="mt-3 inline-flex min-h-11 items-center font-semibold text-primary"
+            >
+              View batch
+            </Link>
+          </div>
+        ) : null}
         {order.canMarkPickedUp ? (
           <button
             type="button"

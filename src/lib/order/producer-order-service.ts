@@ -1,5 +1,6 @@
 import type { OrderStatus } from "@prisma/client";
 
+import { producerBatchStatusLine } from "@/lib/batch/producer-status-label";
 import { prisma } from "@/lib/db";
 import { formatPrice, formatSizeLine } from "@/lib/member/product-detail-service";
 
@@ -254,6 +255,7 @@ export async function loadProducerOrderDetail(
       batch: {
         select: {
           status: true,
+          paused: true,
           closeAt: true,
           effectivePickupWindow: true,
           pickupLocation: {
@@ -376,6 +378,11 @@ export async function loadProducerOrderDetail(
       pickedUpAt,
       pickedUpSource: order.pickedUpSource,
     }),
+    batchId: order.batchId,
+    batchStatusLabel:
+      order.batch ?
+        producerBatchStatusLine(order.batch.status, order.batch.paused)
+      : null,
     canMarkPickedUp,
     canEditSettled,
     canCancel,

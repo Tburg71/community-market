@@ -49,6 +49,8 @@ export type ProducerOrderDetailDto = {
     zipLine: string;
   } | null;
   timeline: OrderTimelineEvent[];
+  batchId: string | null;
+  batchStatusLabel: string | null;
   canMarkPickedUp: boolean;
   canEditSettled: boolean;
   canCancel: boolean;

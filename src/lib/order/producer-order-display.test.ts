@@ -4,6 +4,7 @@ import {
   assignPickupBuckets,
   buyerFirstName,
   bucketLabel,
+  showMarkReadyBeforePickupHint,
 } from "./producer-order-display";
 
 describe("buyerFirstName", () => {
@@ -31,5 +32,14 @@ describe("bucketLabel", () => {
   it("matches P13 copy", () => {
     expect(bucketLabel("today")).toBe("Today (pickup)");
     expect(bucketLabel("next")).toBe("Next");
+  });
+});
+
+describe("showMarkReadyBeforePickupHint", () => {
+  it("is true only for ordered orders that cannot be marked picked up", () => {
+    expect(showMarkReadyBeforePickupHint("ordered", false)).toBe(true);
+    expect(showMarkReadyBeforePickupHint("ordered", true)).toBe(false);
+    expect(showMarkReadyBeforePickupHint("ready", true)).toBe(false);
+    expect(showMarkReadyBeforePickupHint("cancelled", false)).toBe(false);
   });
 });

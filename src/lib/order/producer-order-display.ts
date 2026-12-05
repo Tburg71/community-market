@@ -1,3 +1,5 @@
+import type { OrderStatus } from "@prisma/client";
+
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
 
@@ -155,4 +157,12 @@ export function buildProducerOrderTimeline(input: {
   }
 
   return events;
+}
+
+/** UC-SC-15: producer must mark the batch ready before picking up an ordered line. */
+export function showMarkReadyBeforePickupHint(
+  status: OrderStatus,
+  canMarkPickedUp: boolean,
+): boolean {
+  return status === "ordered" && !canMarkPickedUp;
 }
