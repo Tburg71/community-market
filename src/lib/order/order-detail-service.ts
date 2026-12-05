@@ -1,0 +1,238 @@
+import { prisma } from "@/lib/db";
+import { pickupWindowStart } from "@/lib/member/browse-catalog";
+import {
+  formatPrice,
+  formatSizeLine,
+} from "@/lib/member/product-detail-service";
+
+import type { OrderDetailDto } from "./order-detail-types";
+import {
+  buildOrderTimeline,
+  canMemberCancelOrder,
+  formatOrderDisplayRef,
+  formatPaymentPreferenceLabel,
+  formatPickupAddressLine,
+  formatUsPhoneDisplay,
+  orderStatusBadgeLabel,
+  paymentQrDisclaimer,
+  paymentQrPlatformLabel,
+  shouldShowPaymentQrs,
+} from "./order-member-display";
+
+function pickupEndTs(window: unknown): Date | null {
+  if (
+    typeof window === "object" &&
+    window !== null &&
+    "end_ts" in window &&
+    typeof (window as { end_ts?: string }).end_ts === "string"
+  ) {
+    const d = new Date((window as { end_ts: string }).end_ts);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+function formatPickupLabel(start: Date | null): string {
+  if (!start) return "TBD";
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(start);
+}
+
+function formatPickupTime(start: Date | null, end: Date | null): string {
+  if (!start) return "";
+  const fmt: Intl.DateTimeFormatOptions = {
+    hour: "numeric",
+    minute: "2-digit",
+  };
+  const startLabel = new Intl.DateTimeFormat("en-US", fmt).format(start);
+  if (!end) return startLabel;
+  const endLabel = new Intl.DateTimeFormat("en-US", fmt).format(end);
+  return `${startLabel}–${endLabel}`;
+}
+
+type PickupSnapshot = {
+  label?: string | null;
+  streetAddress?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  effectivePickupWindow?: unknown;
+};
+
+export async function loadMemberOrderDetail(
+  memberId: string,
+  orderRef: string,
+  now: Date = new Date(),
+): Promise<OrderDetailDto | null> {
+  const order = await prisma.order.findFirst({
+    where: { id: orderRef, memberId },
+    include: {
+      member: { select: { postalCode: true } },
+      producer: {
+        select: {
+          displayName: true,
+          phoneE164: true,
+          paymentQrs: {
+            where: { status: "active" },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
+      batch: {
+        select: {
+          status: true,
+          closeAt: true,
+          effectivePickupWindow: true,
+          pickupLocation: {
+            select: {
+              label: true,
+              streetAddress: true,
+              city: true,
+              state: true,
+              postalCode: true,
+              notes: true,
+            },
+          },
+        },
+      },
+      items: {
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              sizeValue: true,
+              sizeUnit: true,
+              sizeUnitNote: true,
+              media: {
+                orderBy: { position: "asc" },
+                take: 1,
+                select: { url: true, kind: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!order || order.items.length === 0) {
+    return null;
+  }
+
+  const snapshot = order.pickupLocationSnapshot as PickupSnapshot | null;
+  const pickupLocation = order.batch?.pickupLocation;
+
+  const streetAddress =
+    snapshot?.streetAddress ?? pickupLocation?.streetAddress ?? "";
+  const city = snapshot?.city ?? pickupLocation?.city ?? "";
+  const state = snapshot?.state ?? pickupLocation?.state ?? "";
+  const postalCode =
+    snapshot?.postalCode ?? pickupLocation?.postalCode ?? "";
+
+  const windowSource =
+    snapshot?.effectivePickupWindow ?? order.batch?.effectivePickupWindow;
+  const pickupStart = pickupWindowStart(windowSource);
+  const pickupEnd = pickupEndTs(windowSource);
+
+  const itemsSubtotalCents = order.items.reduce(
+    (sum, item) => sum + item.quantity * item.unitPriceCents,
+    0,
+  );
+  const deliveryFee = order.deliveryFeeCents ?? 0;
+  const confirmedTotalCents = itemsSubtotalCents + deliveryFee;
+  const confirmedTotalLabel = formatPrice(confirmedTotalCents) ?? "$0.00";
+
+  const cancellable = canMemberCancelOrder(order, order.batch, now);
+  const showPaymentQrs =
+    shouldShowPaymentQrs(order.status) && order.status !== "cancelled";
+
+  const paymentQrs = showPaymentQrs
+    ? order.producer.paymentQrs.map((qr) => ({
+        id: qr.id,
+        platform: qr.platform,
+        platformLabel: paymentQrPlatformLabel(qr.platform),
+        handle: qr.handle,
+        qrImageUrl: qr.qrImageUrl,
+        label: qr.label,
+      }))
+    : [];
+
+  const requestedAt = order.requestedAt.toISOString();
+  const readyAt = order.readyAt?.toISOString() ?? null;
+  const pickedUpAt = order.pickedUpAt?.toISOString() ?? null;
+
+  return {
+    ref: order.id,
+    displayRef: formatOrderDisplayRef(order.id),
+    status: order.status,
+    statusLabel: orderStatusBadgeLabel(order.status),
+    fulfillmentMethod: order.fulfillmentMethod,
+    paymentPreference: order.paymentPreference,
+    paymentLine: formatPaymentPreferenceLabel(
+      order.paymentPreference,
+      confirmedTotalLabel,
+    ),
+    confirmedTotalLabel,
+    memberNote: order.memberNote,
+    producerDisplayName: order.producer.displayName,
+    producerPhoneE164: order.producer.phoneE164,
+    producerPhoneDisplay: formatUsPhoneDisplay(order.producer.phoneE164),
+    pickup:
+      order.fulfillmentMethod === "pickup" && streetAddress
+        ? {
+            dateLabel: formatPickupLabel(pickupStart),
+            timeLabel: formatPickupTime(pickupStart, pickupEnd),
+            locationLabel:
+              snapshot?.label ?? pickupLocation?.label ?? null,
+            addressLine: formatPickupAddressLine({
+              streetAddress,
+              city,
+              state,
+              postalCode,
+            }),
+            arrivalNote: pickupLocation?.notes ?? null,
+          }
+        : null,
+    delivery:
+      order.fulfillmentMethod === "delivery" && order.member.postalCode
+        ? { buyerPostalCode: order.member.postalCode }
+        : order.fulfillmentMethod === "delivery"
+          ? { buyerPostalCode: "—" }
+          : null,
+    paymentQrs,
+    qrDisclaimer: showPaymentQrs
+      ? paymentQrDisclaimer(order.producer.displayName)
+      : null,
+    showPaymentQrs,
+    timeline: buildOrderTimeline({
+      status: order.status,
+      requestedAt,
+      readyAt,
+      pickedUpAt,
+    }),
+    cancellable,
+    items: order.items.map((item) => {
+      const image =
+        item.product.media.find((m) => m.kind === "image") ??
+        item.product.media[0] ??
+        null;
+      const lineCents = item.quantity * item.unitPriceCents;
+      return {
+        productId: item.product.id,
+        name: item.product.name,
+        sizeLine: formatSizeLine(
+          item.product.sizeValue.toString(),
+          item.product.sizeUnit,
+          item.product.sizeUnitNote,
+        ),
+        quantity: item.quantity,
+        linePriceLabel: formatPrice(lineCents) ?? "",
+        imageUrl: image?.url ?? null,
+      };
+    }),
+  };
+}

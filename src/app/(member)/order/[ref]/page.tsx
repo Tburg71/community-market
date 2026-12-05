@@ -1,33 +1,31 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
+import { OrderDetailView } from "@/components/member/order-detail-view";
 import { AppHeader } from "@/components/layout/app-header";
 import { auth } from "@/lib/auth";
+import { loadMemberOrderDetail } from "@/lib/order/order-detail-service";
 
 type PageProps = { params: Promise<{ ref: string }> };
 
-/** Order detail (M9) ships in T4.2; keep a safe stub so confirmation link works. */
-export default async function OrderDetailPlaceholderPage({ params }: PageProps) {
+export default async function OrderDetailPage({ params }: PageProps) {
   const session = await auth();
   const { ref } = await params;
   if (!session?.user) {
     redirect(`/signin?callbackUrl=${encodeURIComponent(`/order/${ref}`)}`);
   }
 
+  const order = await loadMemberOrderDetail(session.user.id, ref);
+  if (!order) {
+    notFound();
+  }
+
   return (
     <>
-      <AppHeader title="Order" backHref="/activity" />
-      <main className="px-4 py-6">
-        <p className="text-sm text-neutral-700">
-          Full order detail (QR codes, timeline, cancel) is part of task T4.2.
-        </p>
-        <Link
-          href="/activity"
-          className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-primary"
-        >
-          Go to My activity
-        </Link>
-      </main>
+      <AppHeader
+        title={`Order #${order.displayRef}`}
+        backHref="/activity"
+      />
+      <OrderDetailView initial={order} />
     </>
   );
 }

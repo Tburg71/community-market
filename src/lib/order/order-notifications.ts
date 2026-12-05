@@ -9,3 +9,12 @@ export function dispatchOrderCreatedNotification(input: {
 }): void {
   console.info("order created notification (SMS deferred)", input);
 }
+
+export function dispatchOrderCancelledNotification(input: {
+  orderId: string;
+  producerId: string;
+  memberId: string;
+  batchId: string | null;
+}): void {
+  console.info("order cancelled notification (SMS deferred)", input);
+}
