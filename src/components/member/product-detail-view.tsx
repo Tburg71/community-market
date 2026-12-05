@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProducerLine } from "@/components/member/producer-line";
@@ -24,8 +25,22 @@ function formatPickupTime(start: string | null, end: string | null): string {
   return `${startLabel}–${endLabel}`;
 }
 
+function defaultBuyableBatchId(
+  batches: ProductDetailDto["batches"],
+): string | null {
+  const candidate = batches.find(
+    (b) =>
+      b.status === "open" &&
+      !b.soldOut &&
+      !b.hasActiveBid,
+  );
+  return candidate?.id ?? null;
+}
+
 export function ProductDetailView({ productId }: { productId: string }) {
+  const router = useRouter();
   const [detail, setDetail] = useState<ProductDetailDto | null>(null);
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedBatches, setExpandedBatches] = useState(false);
@@ -47,6 +62,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
         if (cancelled) return;
         setDetail(data);
         setSubscribed(data.subscribed);
+        setSelectedBatchId(defaultBuyableBatchId(data.batches));
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -103,6 +119,19 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const priceLine = formatPrice(product.priceCents);
   const hasOpenBatches = detail.batches.some((b) => b.status === "open");
   const showExpand = detail.batches.length > 5;
+
+  const selectedBatch = detail.batches.find((b) => b.id === selectedBatchId);
+  const priceCents = product.priceCents;
+  const canBuyNow =
+    selectedBatch != null &&
+    selectedBatch.status === "open" &&
+    !selectedBatch.soldOut &&
+    !selectedBatch.hasActiveBid &&
+    priceCents != null;
+
+  const buyNowLabel = selectedBatch
+    ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
+    : `Buy now — ${formatPrice(priceCents)}`;
 
   return (
     <div className="flex flex-col gap-6 px-4 py-4 pb-28">
@@ -232,8 +261,17 @@ export function ProductDetailView({ productId }: { productId: string }) {
             {batchSlice.map((batch) => (
               <li
                 key={batch.id}
-                className="rounded-md border border-neutral-200 bg-white p-3 text-sm"
+                className={`rounded-md border bg-white p-3 text-sm ${
+                  batch.id === selectedBatchId
+                    ? "border-primary ring-1 ring-primary"
+                    : "border-neutral-200"
+                }`}
               >
+                <button
+                  type="button"
+                  className="w-full text-left"
+                  onClick={() => setSelectedBatchId(batch.id)}
+                >
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-semibold text-neutral-900">
                     {batch.pickupLabel}
@@ -250,11 +288,17 @@ export function ProductDetailView({ productId }: { productId: string }) {
                   {formatPickupTime(batch.pickupStart, batch.pickupEnd)} ·{" "}
                   {batch.locationLabel}
                 </p>
+                {batch.hasActiveBid ? (
+                  <p className="mt-2 text-xs font-semibold text-neutral-600">
+                    Bid in progress — buy now unavailable
+                  </p>
+                ) : null}
                 {batch.soldOut ? (
                   <p className="mt-2 text-xs font-semibold text-primary">
                     Queue for next batch — coming in a later task
                   </p>
                 ) : null}
+                </button>
               </li>
             ))}
           </ul>
@@ -317,9 +361,25 @@ export function ProductDetailView({ productId }: { productId: string }) {
       </section>
 
       <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
-        <p className="text-center text-sm text-neutral-700">
-          Checkout and buy now ship in a later task.
-        </p>
+        {priceCents != null ? (
+          <button
+            type="button"
+            disabled={!canBuyNow}
+            onClick={() => {
+              if (!selectedBatchId) return;
+              router.push(
+                `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}`,
+              );
+            }}
+            className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {canBuyNow ? buyNowLabel : "Select an open date to buy"}
+          </button>
+        ) : (
+          <p className="text-center text-sm text-neutral-700">
+            Buy now is not available for this product.
+          </p>
+        )}
       </div>
     </div>
   );

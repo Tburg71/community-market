@@ -1,0 +1,40 @@
+import { NextResponse } from "next/server";
+
+import { requireSession } from "@/lib/api/session-auth";
+import { createBuyNowOrder } from "@/lib/order/order-create";
+import { OrderServiceError } from "@/lib/order/order-errors";
+import { parseCreateOrderBody } from "@/lib/order/order-validation";
+
+export async function POST(request: Request) {
+  const auth = await requireSession();
+  if (!auth.ok) return auth.response;
+
+  const json: unknown = await request.json().catch(() => null);
+  const parsed = parseCreateOrderBody(json);
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { error: "Validation failed", details: parsed.error },
+      { status: 422 },
+    );
+  }
+
+  try {
+    const result = await createBuyNowOrder(auth.userId, parsed.value);
+    return NextResponse.json(
+      { order: result.summary, ref: result.orderId },
+      { status: 201 },
+    );
+  } catch (error) {
+    if (error instanceof OrderServiceError) {
+      return NextResponse.json(
+        { error: error.message, details: error.details },
+        { status: error.status },
+      );
+    }
+    console.error("orders POST error", error);
+    return NextResponse.json(
+      { error: "Could not create order" },
+      { status: 500 },
+    );
+  }
+}

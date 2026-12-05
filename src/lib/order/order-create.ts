@@ -1,0 +1,214 @@
+import type { PaymentPref, Prisma } from "@prisma/client";
+
+import {
+  BatchStockError,
+  reserveBatchStock,
+} from "@/lib/batch/stock-reservation";
+import { resolveEffectiveProductDelivery } from "@/lib/delivery-config/inheritance";
+import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
+import { prisma } from "@/lib/db";
+import { evaluateDeliveryEligibilityWithFee } from "@/lib/member/delivery-eligibility";
+import { readBuyNowPriceCents } from "@/lib/member/browse-catalog";
+
+import { batchHasActiveBids } from "./active-bids";
+import { OrderServiceError } from "./order-errors";
+import type { CreateOrderBody } from "./order-validation";
+import { dispatchOrderCreatedNotification } from "./order-notifications";
+import { buildPickupLocationSnapshot } from "./pickup-snapshot";
+import { serializeOrderSummary } from "./serialize";
+import {
+  ORDER_ACTIVE_BID_MESSAGE,
+  ORDER_BATCH_NOT_OPEN_MESSAGE,
+  ORDER_DELIVERY_ITEMS_MESSAGE,
+  ORDER_DELIVERY_ZIP_MESSAGE,
+  ORDER_DUPLICATE_BATCH_MESSAGE,
+  ORDER_TRADE_NOTE_MESSAGE,
+} from "./types";
+
+function assertPaymentAllowed(
+  paymentPreference: PaymentPref,
+  acceptTrade: boolean,
+  memberNote: string | null | undefined,
+): void {
+  if (paymentPreference === "trade" && !acceptTrade) {
+    throw new OrderServiceError(
+      "Trade is not available for this product.",
+      422,
+    );
+  }
+  if (paymentPreference === "trade" && !memberNote?.trim()) {
+    throw new OrderServiceError(ORDER_TRADE_NOTE_MESSAGE, 422, {
+      memberNote: ORDER_TRADE_NOTE_MESSAGE,
+    });
+  }
+}
+
+export async function createBuyNowOrder(memberId: string, body: CreateOrderBody) {
+  const now = new Date();
+
+  const member = await prisma.person.findUnique({
+    where: { id: memberId },
+    select: { id: true, postalCode: true },
+  });
+  if (!member) {
+    throw new OrderServiceError("Member not found", 404);
+  }
+
+  const batch = await prisma.batch.findUnique({
+    where: { id: body.batchId },
+    include: {
+      product: {
+        include: {
+          channels: true,
+          producer: {
+            include: { producerDeliveryConfig: true },
+          },
+        },
+      },
+      pickupLocation: true,
+    },
+  });
+
+  if (!batch) {
+    throw new OrderServiceError("Batch not found", 404);
+  }
+
+  if (batch.productId !== body.productId) {
+    throw new OrderServiceError("Product does not match this batch.", 400);
+  }
+
+  const product = batch.product;
+  const producer = product.producer;
+  if (!producer) {
+    throw new OrderServiceError("Producer not found", 404);
+  }
+
+  const priceCents = readBuyNowPriceCents(product.channels);
+  if (priceCents === null) {
+    throw new OrderServiceError("Buy now is not enabled for this product.", 409);
+  }
+
+  const acceptTrade =
+    product.channels.find((c) => c.channel === "trade")?.enabled ?? false;
+  assertPaymentAllowed(body.paymentPreference, acceptTrade, body.memberNote);
+
+  if (batch.status !== "open") {
+    throw new OrderServiceError(ORDER_BATCH_NOT_OPEN_MESSAGE, 409);
+  }
+
+  if (batch.paused) {
+    throw new OrderServiceError("This batch is paused.", 409);
+  }
+
+  if (now > batch.closeAt) {
+    throw new OrderServiceError("This batch has closed.", 409);
+  }
+
+  const deliveryConfig = serializeDeliveryConfig(
+    producer.producerDeliveryConfig,
+  );
+  const effective = resolveEffectiveProductDelivery(product, deliveryConfig);
+
+  if (body.fulfillmentMethod === "delivery") {
+    if (!effective.deliveryAvailable) {
+      throw new OrderServiceError(ORDER_DELIVERY_ITEMS_MESSAGE, 422);
+    }
+    const eligibility = evaluateDeliveryEligibilityWithFee(
+      effective,
+      member.postalCode,
+    );
+    if (eligibility.kind !== "eligible") {
+      throw new OrderServiceError(ORDER_DELIVERY_ZIP_MESSAGE, 422);
+    }
+  }
+
+  const deliveryFeeCents =
+    body.fulfillmentMethod === "delivery"
+      ? (effective.deliveryFeeCents ?? 0)
+      : null;
+
+  const existingOrder = await prisma.order.findFirst({
+    where: {
+      memberId,
+      batchId: batch.id,
+      status: { in: ["ordered", "ready"] },
+    },
+    select: { id: true },
+  });
+  if (existingOrder) {
+    throw new OrderServiceError(ORDER_DUPLICATE_BATCH_MESSAGE, 409);
+  }
+
+  if (batch.mode === "batch" && batch.availableQuantity != null) {
+    if (body.quantity > batch.availableQuantity) {
+      throw new OrderServiceError(
+        `Only ${batch.availableQuantity} available.`,
+        409,
+      );
+    }
+  }
+
+  const snapshot = buildPickupLocationSnapshot(
+    batch.pickupLocation,
+    batch,
+  );
+
+  let created: { orderId: string; summary: ReturnType<typeof serializeOrderSummary> };
+
+  try {
+    created = await prisma.$transaction(async (tx) => {
+      if (await batchHasActiveBids(tx, batch.id)) {
+        throw new OrderServiceError(ORDER_ACTIVE_BID_MESSAGE, 409);
+      }
+
+      await reserveBatchStock(tx, {
+        batchId: batch.id,
+        quantity: body.quantity,
+        now,
+      });
+
+      const order = await tx.order.create({
+        data: {
+          memberId,
+          producerId: producer.id,
+          batchId: batch.id,
+          paymentPreference: body.paymentPreference,
+          memberNote: body.memberNote?.trim() || null,
+          saleChannel: body.saleChannel,
+          fulfillmentMethod: body.fulfillmentMethod,
+          pickupLocationSnapshot: snapshot as Prisma.InputJsonValue,
+          deliveryFeeCents: deliveryFeeCents ?? null,
+        },
+      });
+
+      const item = await tx.orderItem.create({
+        data: {
+          orderId: order.id,
+          productId: product.id,
+          quantity: body.quantity,
+          unitPriceCents: priceCents,
+        },
+      });
+
+      return {
+        orderId: order.id,
+        summary: serializeOrderSummary(order, [item]),
+      };
+    });
+  } catch (error) {
+    if (error instanceof OrderServiceError) throw error;
+    if (error instanceof BatchStockError) {
+      throw new OrderServiceError(error.message, error.status);
+    }
+    throw error;
+  }
+
+  dispatchOrderCreatedNotification({
+    orderId: created.orderId,
+    producerId: producer.id,
+    memberId,
+    batchId: batch.id,
+  });
+
+  return created;
+}

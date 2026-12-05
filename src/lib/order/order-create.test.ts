@@ -1,0 +1,245 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BATCH_SOLD_OUT_MESSAGE } from "@/lib/batch/types";
+
+import { OrderServiceError } from "./order-errors";
+import {
+  ORDER_DELIVERY_ZIP_MESSAGE,
+  ORDER_DUPLICATE_BATCH_MESSAGE,
+  ORDER_TRADE_NOTE_MESSAGE,
+} from "./types";
+
+const reserveBatchStock = vi.fn();
+const batchHasActiveBids = vi.fn();
+
+vi.mock("@/lib/batch/stock-reservation", () => ({
+  BatchStockError: class BatchStockError extends Error {
+    status = 409;
+  },
+  reserveBatchStock: (...args: unknown[]) => reserveBatchStock(...args),
+}));
+
+vi.mock("./active-bids", () => ({
+  batchHasActiveBids: (...args: unknown[]) => batchHasActiveBids(...args),
+}));
+
+vi.mock("./order-notifications", () => ({
+  dispatchOrderCreatedNotification: vi.fn(),
+}));
+
+const txCreate = vi.fn();
+const txItemCreate = vi.fn();
+const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+  fn({
+    order: { create: txCreate },
+    orderItem: { create: txItemCreate },
+  }),
+);
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    person: { findUnique: vi.fn() },
+    batch: { findUnique: vi.fn() },
+    order: { findFirst: vi.fn() },
+    $transaction: (...args: unknown[]) => transaction(...args),
+  },
+}));
+
+import { prisma } from "@/lib/db";
+import { createBuyNowOrder } from "./order-create";
+
+const now = new Date("2026-12-10T12:00:00.000Z");
+const closeFuture = new Date("2026-12-20T12:00:00.000Z");
+
+function mockBatch(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "batch_1",
+    productId: "prod_1",
+    status: "open",
+    paused: false,
+    closeAt: closeFuture,
+    mode: "batch",
+    availableQuantity: 5,
+    effectivePickupWindow: {
+      start_ts: "2026-12-12T14:00:00.000Z",
+      end_ts: "2026-12-12T17:00:00.000Z",
+    },
+    pickupWindowOverride: null,
+    product: {
+      id: "prod_1",
+      deliveryAvailable: true,
+      deliveryRadiusZipsOverride: null,
+      deliveryFeeCentsOverride: 500,
+      producer: {
+        id: "producer_1",
+        producerDeliveryConfig: {
+          deliveryAvailableDefault: true,
+          deliveryRadiusZips: ["62704"],
+          deliveryFeeCents: 300,
+        },
+      },
+      channels: [
+        { channel: "buy_now", enabled: true, config: { price_cents: 800 } },
+        { channel: "trade", enabled: true, config: {} },
+      ],
+    },
+    pickupLocation: {
+      label: "Farm stand",
+      streetAddress: "100 Main St",
+      city: "Springfield",
+      state: "IL",
+      postalCode: "62704",
+    },
+    ...overrides,
+  };
+}
+
+describe("createBuyNowOrder", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      id: "member_1",
+      postalCode: "62704",
+    } as never);
+    vi.mocked(prisma.batch.findUnique).mockResolvedValue(mockBatch() as never);
+    vi.mocked(prisma.order.findFirst).mockResolvedValue(null);
+    batchHasActiveBids.mockResolvedValue(false);
+    reserveBatchStock.mockResolvedValue(undefined);
+    txCreate.mockResolvedValue({
+      id: "order_1",
+      status: "ordered",
+      saleChannel: "buy_now",
+      fulfillmentMethod: "pickup",
+      paymentPreference: "cash",
+      memberNote: null,
+      deliveryFeeCents: null,
+      requestedAt: now,
+    });
+    txItemCreate.mockResolvedValue({
+      productId: "prod_1",
+      quantity: 1,
+      unitPriceCents: 800,
+    });
+  });
+
+  it("creates pickup order with cash payment", async () => {
+    const result = await createBuyNowOrder("member_1", {
+      batchId: "batch_1",
+      productId: "prod_1",
+      quantity: 2,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "cash",
+      memberNote: null,
+      saleChannel: "buy_now",
+    });
+
+    expect(result.orderId).toBe("order_1");
+    expect(reserveBatchStock).toHaveBeenCalled();
+    expect(txCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          deliveryFeeCents: null,
+          fulfillmentMethod: "pickup",
+        }),
+      }),
+    );
+  });
+
+  it("stores max product delivery fee for delivery orders", async () => {
+    await createBuyNowOrder("member_1", {
+      batchId: "batch_1",
+      productId: "prod_1",
+      quantity: 1,
+      fulfillmentMethod: "delivery",
+      paymentPreference: "either",
+      memberNote: null,
+      saleChannel: "buy_now",
+    });
+
+    expect(txCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          deliveryFeeCents: 500,
+          fulfillmentMethod: "delivery",
+        }),
+      }),
+    );
+  });
+
+  it("rejects delivery when ZIP not eligible", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      id: "member_1",
+      postalCode: "99999",
+    } as never);
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "delivery",
+        paymentPreference: "cash",
+        memberNote: null,
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toMatchObject({
+      message: ORDER_DELIVERY_ZIP_MESSAGE,
+      status: 422,
+    });
+  });
+
+  it("rejects trade payment without note", async () => {
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "trade",
+        memberNote: "",
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toMatchObject({
+      message: ORDER_TRADE_NOTE_MESSAGE,
+      status: 422,
+    });
+  });
+
+  it("rejects duplicate active order for same batch", async () => {
+    vi.mocked(prisma.order.findFirst).mockResolvedValue({ id: "existing" } as never);
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "cash",
+        memberNote: null,
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toMatchObject({
+      message: ORDER_DUPLICATE_BATCH_MESSAGE,
+      status: 409,
+    });
+  });
+
+  it("maps sold-out stock errors", async () => {
+    const { BatchStockError } = await import("@/lib/batch/stock-reservation");
+    reserveBatchStock.mockRejectedValue(
+      new BatchStockError(BATCH_SOLD_OUT_MESSAGE, 409),
+    );
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "cash",
+        memberNote: null,
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toBeInstanceOf(OrderServiceError);
+  });
+});

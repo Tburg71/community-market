@@ -7,6 +7,7 @@ import {
   buildBrowseCatalogItem,
   pickupWindowStart,
 } from "@/lib/member/browse-catalog";
+import { batchIdsWithActiveBids } from "@/lib/order/batch-active-bid-flags";
 import { productDetailDeliveryLines } from "@/lib/member/delivery-eligibility";
 
 const DETAIL_BATCH_STATUSES: BatchStatus[] = ["open", "scheduled"];
@@ -23,6 +24,7 @@ export type ProductDetailBatch = {
   city: string;
   postalCode: string;
   soldOut: boolean;
+  hasActiveBid: boolean;
 };
 
 export type ProductDetailDto = {
@@ -152,6 +154,10 @@ export async function loadMemberProductDetail(
     memberPostalCode: person.postalCode,
   });
 
+  const activeBidBatchIds = await batchIdsWithActiveBids(
+    product.batches.map((b) => b.id),
+  );
+
   const batches: ProductDetailBatch[] = product.batches
     .map((batch) => {
       const start = pickupWindowStart(batch.effectivePickupWindow);
@@ -180,6 +186,7 @@ export async function loadMemberProductDetail(
         city: batch.pickupLocation.city,
         postalCode: batch.pickupLocation.postalCode,
         soldOut,
+        hasActiveBid: activeBidBatchIds.has(batch.id),
       };
     })
     .sort((a, b) => {
