@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   canMemberCancelOrder,
+  canMemberConfirmReceipt,
   formatPickupAddressLine,
 } from "./order-member-display";
 
@@ -30,6 +31,12 @@ describe("canMemberCancelOrder", () => {
         now,
       ),
     ).toBe(true);
+  });
+
+  it("allows confirm receipt only when ready (UC-B-15)", () => {
+    expect(canMemberConfirmReceipt({ status: "ready" })).toBe(true);
+    expect(canMemberConfirmReceipt({ status: "ordered" })).toBe(false);
+    expect(canMemberConfirmReceipt({ status: "picked_up" })).toBe(false);
   });
 
   it("blocks cancel when batch has closed by time", () => {

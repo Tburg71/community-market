@@ -9,6 +9,9 @@ export const ORDER_TERMINAL_STATUS_MESSAGE =
 export const ORDER_PICKED_UP_BY_BUYER_MESSAGE =
   "The buyer already confirmed this order.";
 
+export const ORDER_NOT_OWNED_MESSAGE =
+  "You can only confirm your own orders.";
+
 export const ORDER_EDIT_SETTLED_BLOCKED_MESSAGE =
   "Settled amount can only be edited on picked-up orders.";
 
