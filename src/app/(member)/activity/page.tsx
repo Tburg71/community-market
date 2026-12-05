@@ -1,10 +1,19 @@
-import { AppHeader } from "@/components/layout/app-header";
+import { redirect } from "next/navigation";
 
-export default function Page() {
+import { ActivityView } from "@/components/member/activity-view";
+import { AppHeader } from "@/components/layout/app-header";
+import { auth } from "@/lib/auth";
+
+export default async function ActivityPage() {
+  const session = await auth();
+  if (!session?.user) {
+    redirect(`/signin?callbackUrl=${encodeURIComponent("/activity")}`);
+  }
+
   return (
     <>
-      <AppHeader title="Activity" />
-      <main className="px-4 py-6 pb-20 text-sm text-neutral-700">Coming in a later task.</main>
+      <AppHeader title="My activity" showBack={false} />
+      <ActivityView />
     </>
   );
 }
