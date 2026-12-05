@@ -1,13 +1,6 @@
 import type { PaymentPref, Prisma } from "@prisma/client";
 
-import {
-  batchOrderRejectionMessage,
-  isBatchAcceptingOrders,
-} from "@/lib/batch/order-acceptance";
-import {
-  BatchStockError,
-  reserveBatchStock,
-} from "@/lib/batch/stock-reservation";
+import { BatchStockError, reserveBatchStock } from "@/lib/batch/stock-reservation";
 import { resolveEffectiveProductDelivery } from "@/lib/delivery-config/inheritance";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import { prisma } from "@/lib/db";
@@ -94,19 +87,6 @@ export async function createBuyNowOrder(memberId: string, body: CreateOrderBody)
   const acceptTrade =
     product.channels.find((c) => c.channel === "trade")?.enabled ?? false;
   assertPaymentAllowed(body.paymentPreference, acceptTrade, body.memberNote);
-
-  const acceptance = {
-    status: batch.status,
-    paused: batch.paused,
-    closeAt: batch.closeAt,
-    now,
-  };
-  if (!isBatchAcceptingOrders(acceptance)) {
-    const message =
-      batchOrderRejectionMessage(acceptance) ??
-      "This batch is not accepting orders.";
-    throw new OrderServiceError(message, 409);
-  }
 
   const deliveryConfig = serializeDeliveryConfig(
     producer.producerDeliveryConfig,

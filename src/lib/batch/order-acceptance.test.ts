@@ -1,17 +1,27 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE,
   BATCH_NOT_OPEN_YET_MESSAGE,
   BATCH_ORDERING_CLOSED_MESSAGE,
   BATCH_PAUSED_MESSAGE,
   batchOrderRejectionMessage,
+  coerceBatchTimestamp,
   isBatchAcceptingOrders,
 } from "./order-acceptance";
 
 const closeAt = new Date("2026-06-16T14:00:00.000Z");
+const openAt = new Date("2026-06-10T12:00:00.000Z");
 const beforeClose = new Date("2026-06-16T13:59:59.999Z");
 const atClose = new Date("2026-06-16T14:00:00.000Z");
 const afterClose = new Date("2026-06-16T14:00:01.000Z");
+
+describe("coerceBatchTimestamp", () => {
+  it("parses raw SQL timestamp strings as UTC instants", () => {
+    const fromRaw = coerceBatchTimestamp("2026-12-20 18:00:00.000");
+    expect(fromRaw.toISOString()).toBe("2026-12-20T18:00:00.000Z");
+  });
+});
 
 describe("isBatchAcceptingOrders", () => {
   it("accepts open, unpaused batches before close_ts", () => {
@@ -20,6 +30,7 @@ describe("isBatchAcceptingOrders", () => {
         status: "open",
         paused: false,
         closeAt,
+        openAt,
         now: beforeClose,
       }),
     ).toBe(true);
@@ -31,6 +42,7 @@ describe("isBatchAcceptingOrders", () => {
         status: "open",
         paused: false,
         closeAt,
+        openAt,
         now: afterClose,
       }),
     ).toBe(false);
@@ -42,6 +54,7 @@ describe("isBatchAcceptingOrders", () => {
         status: "open",
         paused: false,
         closeAt,
+        openAt,
         now: atClose,
       }),
     ).toBe(false);
@@ -53,6 +66,7 @@ describe("isBatchAcceptingOrders", () => {
         status: "open",
         paused: true,
         closeAt,
+        openAt,
         now: beforeClose,
       }),
     ).toBe(false);
@@ -64,6 +78,7 @@ describe("isBatchAcceptingOrders", () => {
         status: "scheduled",
         paused: false,
         closeAt,
+        openAt,
         now: beforeClose,
       }),
     ).toBe(false);
@@ -77,6 +92,7 @@ describe("batchOrderRejectionMessage", () => {
         status: "open",
         paused: false,
         closeAt,
+        openAt,
         now: beforeClose,
       }),
     ).toBeNull();
@@ -88,6 +104,7 @@ describe("batchOrderRejectionMessage", () => {
         status: "open",
         paused: false,
         closeAt,
+        openAt,
         now: afterClose,
       }),
     ).toBe(BATCH_ORDERING_CLOSED_MESSAGE);
@@ -99,6 +116,7 @@ describe("batchOrderRejectionMessage", () => {
         status: "open",
         paused: true,
         closeAt,
+        openAt,
         now: beforeClose,
       }),
     ).toBe(BATCH_PAUSED_MESSAGE);
@@ -110,8 +128,33 @@ describe("batchOrderRejectionMessage", () => {
         status: "scheduled",
         paused: false,
         closeAt,
+        openAt,
         now: beforeClose,
       }),
     ).toBe(BATCH_NOT_OPEN_YET_MESSAGE);
+  });
+
+  it("does not say closed for scheduled batch past close_ts without opening", () => {
+    expect(
+      batchOrderRejectionMessage({
+        status: "scheduled",
+        paused: false,
+        closeAt,
+        openAt,
+        now: afterClose,
+      }),
+    ).toBe(BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE);
+  });
+
+  it("does not say closed when status is closed but close_ts is still in the future", () => {
+    expect(
+      batchOrderRejectionMessage({
+        status: "closed",
+        paused: false,
+        closeAt,
+        openAt,
+        now: beforeClose,
+      }),
+    ).toBe(BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE);
   });
 });

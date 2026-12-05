@@ -97,6 +97,7 @@ export async function loadCheckoutContext(
       status: batch.status,
       paused: batch.paused,
       closeAt: batch.closeAt,
+      openAt: batch.openAt,
       now: checkoutNow,
     })
   ) {

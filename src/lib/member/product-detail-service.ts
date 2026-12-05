@@ -173,6 +173,7 @@ export async function loadMemberProductDetail(
         status: batch.status,
         paused: batch.paused,
         closeAt: batch.closeAt,
+        openAt: batch.openAt,
         now: detailNow,
       });
       const orderingClosed =

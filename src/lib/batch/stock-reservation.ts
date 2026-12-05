@@ -1,6 +1,7 @@
 import type { Batch, Prisma } from "@prisma/client";
 
 import {
+  batchOrderAcceptanceFromLockedRow,
   batchOrderRejectionMessage,
   isBatchAcceptingOrders,
 } from "./order-acceptance";
@@ -24,6 +25,7 @@ type LockedBatchRow = {
   production_quantity: number | null;
   paused: boolean;
   close_ts: Date;
+  open_ts: Date;
 };
 
 export async function lockBatchRowForUpdate(
@@ -38,7 +40,8 @@ export async function lockBatchRowForUpdate(
       available_quantity,
       production_quantity,
       paused,
-      close_ts
+      close_ts,
+      open_ts
     FROM batch
     WHERE id = ${batchId}
     FOR UPDATE
@@ -80,12 +83,13 @@ export async function reserveBatchStock(
   };
 
   try {
-    const acceptance = {
-      status: row.status as Batch["status"],
+    const acceptance = batchOrderAcceptanceFromLockedRow({
+      status: row.status,
       paused: row.paused,
-      closeAt: row.close_ts,
+      close_ts: row.close_ts,
+      open_ts: row.open_ts,
       now,
-    };
+    });
     if (!isBatchAcceptingOrders(acceptance)) {
       const message =
         batchOrderRejectionMessage(acceptance) ??

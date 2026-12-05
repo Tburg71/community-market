@@ -206,11 +206,10 @@ describe("createBuyNowOrder", () => {
     });
   });
 
-  it("rejects when batch status is open but close_ts has passed", async () => {
-    vi.mocked(prisma.batch.findUnique).mockResolvedValue(
-      mockBatch({
-        closeAt: new Date("2026-12-01T12:00:00.000Z"),
-      }) as never,
+  it("maps closed-batch errors from reserve when close_ts has passed", async () => {
+    const { BatchStockError } = await import("@/lib/batch/stock-reservation");
+    reserveBatchStock.mockRejectedValue(
+      new BatchStockError(BATCH_ORDERING_CLOSED_MESSAGE, 409),
     );
 
     await expect(
@@ -227,7 +226,6 @@ describe("createBuyNowOrder", () => {
       message: BATCH_ORDERING_CLOSED_MESSAGE,
       status: 409,
     });
-    expect(reserveBatchStock).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate active order for same batch", async () => {
