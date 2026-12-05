@@ -6,6 +6,7 @@ import {
   type ProducerProductBatchListItem,
 } from "@/components/batch/producer-product-batch-list";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { producerVisibleBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
 import { requireProducerPage } from "@/lib/producer/page-guard";
@@ -36,6 +37,9 @@ export default async function ProducerProductDetailPage({
     prisma.batch.findMany({
       where: { productId: id, ...producerVisibleBatchWhere },
       orderBy: { openAt: "asc" },
+      include: {
+        pickupLocation: { select: { state: true } },
+      },
     }),
     prisma.batch.groupBy({
       by: ["creationEventId"],
@@ -54,14 +58,18 @@ export default async function ProducerProductDetailPage({
 
   const batches = sortProductBatchListRows(batchesRaw, 20);
   const batchListItems: ProducerProductBatchListItem[] = batches.map(
-    (batch) => ({
-      id: batch.id,
-      status: batch.status,
-      paused: batch.paused,
-      openAtLabel: batch.openAt.toLocaleString(),
-      creationEventId: batch.creationEventId,
-      isInMultiBatchGroup: multiBatchEventIds.has(batch.creationEventId),
-    }),
+    (batch) => {
+      const usState = batch.pickupLocation?.state ?? "IL";
+      return {
+        id: batch.id,
+        status: batch.status,
+        paused: batch.paused,
+        openAtLabel: formatProducerBatchWhen(batch.openAt, usState),
+        closeAtLabel: formatProducerBatchWhen(batch.closeAt, usState),
+        creationEventId: batch.creationEventId,
+        isInMultiBatchGroup: multiBatchEventIds.has(batch.creationEventId),
+      };
+    },
   );
 
   const priceLine = [

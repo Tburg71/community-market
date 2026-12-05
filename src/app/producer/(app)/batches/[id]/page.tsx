@@ -8,6 +8,7 @@ import {
   canDeleteProducerBatch,
 } from "@/lib/batch/producer-batch-retention";
 import { isBatchPauseVisible } from "@/lib/batch/producer-status-label";
+import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { getProducerBatch } from "@/lib/batch/service";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { requireProducerPage } from "@/lib/producer/page-guard";
@@ -17,17 +18,6 @@ type PageProps = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ created?: string }>;
 };
-
-function formatWhen(date: Date | null): string {
-  if (!date) return "—";
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
-}
 
 export default async function ProducerBatchDetailPage({
   params,
@@ -41,6 +31,9 @@ export default async function ProducerBatchDetailPage({
   if (!batch) notFound();
 
   const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
+  const usState = batch.pickupLocation?.state ?? "IL";
+  const formatWhen = (date: Date | null) =>
+    formatProducerBatchWhen(date, usState);
 
   const [orderCount, activeOrderCount, openAuctionCount, archivedRow] =
     await Promise.all([
@@ -110,7 +103,12 @@ export default async function ProducerBatchDetailPage({
             ? "Unlimited"
             : batch.availableQuantity}
         </p>
-        <p>Close: {formatWhen(new Date(batch.closeAt))}</p>
+        <p>
+          Ordering opens: {formatWhen(new Date(batch.openAt))}
+        </p>
+        <p>
+          Ordering closes: {formatWhen(new Date(batch.closeAt))}
+        </p>
         <p>Ready (target): {formatWhen(new Date(batch.readyAt))}</p>
         <p>Pickup: {formatWhen(pickupStart)}</p>
         {batch.pickupLocation ? (

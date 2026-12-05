@@ -2513,7 +2513,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **Producer product batch list notes**
 - Lists only non-archived batches (`archived_at` null).
-- Rows show lifecycle status (`BatchStatusInline`), **Opens** datetime, and link to P11.
+- Rows show lifecycle status (`BatchStatusInline`), **Opens** and **Closes** datetimes (compact `Opens … · Closes …`), and link to P11.
 - **Paused** batches (not `cancelled` / `picked_up`): amber border and background, **Paused** pill, helper copy, and inline **Resume** (POST resume API).
 - Batches sharing a `creation_event_id` when count > 1 render inside a **group** card with primary tint, **Group** chip, and link to P12; consecutive same-event rows are grouped.
 - Standalone batches render as simple bordered rows.
@@ -2648,7 +2648,8 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │  Mode: Batch                            │
 │  Quantity: 3                            │
 │  Available: 1                           │
-│  Close: Fri, Nov 13 at 8:00am           │
+│  Ordering opens: Thu, Nov 12 at 8:00am   │
+│  Ordering closes: Fri, Nov 13 at 8:00am  │
 │  Ready: Sat, Nov 14 at 8:00am           │
 │  Pickup: 8:00–11:00am · The farm stand  │
 │                                         │
