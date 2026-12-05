@@ -143,7 +143,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
     : `Buy now — ${formatPrice(priceCents)}`;
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-4 pb-28">
+    <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
       <section className="flex flex-col gap-2">
         {media.length > 0 ? (
           <div className="relative aspect-square w-full overflow-hidden rounded-md bg-neutral-100">
