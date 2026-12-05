@@ -810,14 +810,19 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Actor:** Producer
 - **Preconditions:** Batch group exists (from multi-batch creation).
 - **Main flow:**
-  1. Opens batch group management.
-  2. Sees all batches in group with status and order counts.
-  3. Can tap individual batches to manage.
-  4. Can cancel all batches in group with strong confirmation.
+  1. Opens batch group management (P12).
+  2. Sees all non-archived batches in group with status and order counts, plus group totals.
+  3. Can tap individual batches to manage on P11.
+  4. Can **Cancel all batches** when at least one batch is cancellable — strong confirmation → `POST /api/batches/group/{creation_event_id}/cancel` → eligible batches cancelled (orders, queue, bids cascaded; members notified); ineligible batches skipped; inline result on P12.
+  5. Can **Delete all batches** when **every** batch in the group meets UC-P-26 delete rules (zero orders; `scheduled`, `open`, or `cancelled`) — destructive confirmation → `DELETE /api/batches/group/{creation_event_id}` → all batches hard-deleted → product detail (P7).
+  6. Can **Archive all batches** when **every** batch meets UC-P-26 archive rules — confirmation → `POST /api/batches/group/{creation_event_id}/archive` → `archived_at` set on all → product detail (P7).
 - **Alternates:**
-  - A1: Some batches already past → those not affected by "cancel all."
-- **Postconditions:** Group updated.
-- **Traces to:** §6.5
+  - A1: Some batches already past terminal state → not affected by cancel all.
+  - A2: Mixed delete eligibility → **Delete all** disabled; helper shows *N of M* qualify; producer uses P11 per batch or cancels first.
+  - A3: Mixed archive eligibility → **Archive all** disabled; helper shows *N of M* qualify; producer manages batches individually (e.g. delete zero-order open batches before archiving the rest).
+  - A4: API called while group fails all-or-nothing check → 422 with message; UI shows error inline.
+- **Postconditions:** Group updated (cancel), removed from producer lists (delete), or hidden from producer/member catalog surfaces (archive); orders and platform history unchanged on archive.
+- **Traces to:** §5.3, §6.5 (see also UC-P-26)
 
 ### UC-P-11 — Manage pickup locations
 - **Actor:** Producer

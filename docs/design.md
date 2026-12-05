@@ -217,6 +217,12 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - **Visibility:** Archived batches are omitted from producer batch lists (product detail, batch group list, multi-batch group counts, cross-product batches list) and from member **buyable** catalog queries (browse, product detail open/scheduled lists). They are not removed from order history or admin triage. Direct navigation to batch management by id may still load the row for support (read-only actions only if implemented).
 - **Unarchive** is not in v1.16.
 
+**Batch group bulk delete and archive (P12):**
+- Applies the same per-batch eligibility rules above to every **non-archived** batch sharing a `creation_event_id`.
+- **Delete all** and **Archive all** are **all-or-nothing**: the operation runs only when every batch in the group qualifies; otherwise the API returns **422** and the UI keeps the action disabled with a qualify count.
+- **Cancel all** is not all-or-nothing; it cancels each eligible batch and skips the rest (see §6.5).
+- Endpoints: `DELETE /api/batches/group/{creation_event_id}`, `POST /api/batches/group/{creation_event_id}/archive` (alongside existing group cancel).
+
 ### 5.4 Bid (internal `Auction`) lifecycle
 
 1. **Open** — created with `starts_ts ≤ now`, `ends_ts + confirm_window_hours ≤ batch.close_ts`. Stock reserved.
@@ -548,6 +554,11 @@ Products are created in two layers, presented as a single form with an expandabl
 - **Ordering opens** — same optional field as single creation. When set, the same `open_ts` applies to every batch in the group (validated against each batch's derived close).
 - CTA label shows valid count: "Create 6 batches."
 - Save → creates valid batches, groups them under a single `creation_event_id`, navigates to batch group management (P12).
+
+**Managing a batch group (P12):**
+- Shows non-archived batches in the group with status and order counts; individual batches open P11.
+- **Cancel all** — cancels each batch in `scheduled`, `open`, `closed`, or `ready` (skips already terminal batches); cascade per cancelling rules above; `POST /api/batches/group/{creation_event_id}/cancel`.
+- **Delete all** / **Archive all** — same eligibility as single-batch delete and archive (§5.3); **all-or-nothing** across the group. Success navigates to product detail (P7). Mixed groups require per-batch actions on P11.
 
 **Duplicate a batch:**
 - From a batch's detail (P11), "Duplicate" copies settings but prompts for a new pickup date (default: same day next week).

@@ -2729,11 +2729,25 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │  │ Thu, Nov 19    [Open]     0 orders│  │
 │  └───────────────────────────────────┘  │
 │                                         │
+│  GROUP ACTIONS                          │
+│  Cancel, delete, or archive every       │
+│  batch at once when each qualifies.     │
+│                                         │
+│  [ Cancel all batches ]                 │  Danger outline · confirmation dialog
+│  [ Delete all batches ]                 │  Danger outline · disabled unless all qualify
+│  [ Archive all batches ]                │  Neutral outline · disabled unless all qualify
+│                                         │
+│  (When Delete all disabled:)            │
+│  Delete all is available only when      │
+│  every batch has zero orders and is     │
+│  scheduled, open, or cancelled          │
+│  (3 of 6 qualify). Tap a batch below…   │
+│                                         │
+│  BATCHES                                │
+│  … (batch rows as above) …              │
+│                                         │
 │  TOTAL                                  │
 │  3 orders across 6 batches              │
-│                                         │
-├─────────────────────────────────────────┤
-│  [ Cancel all batches ]                 │  Danger action (with strong confirmation)
 └─────────────────────────────────────────┘
 ```
 
@@ -2741,7 +2755,11 @@ Already drafted in the earlier wireframe example (State B). Summary:
 - This screen is only reachable from the batch creation success flow (after P10), the **Batch groups** section on P7, or the **Group** chip on a product batch list row.
 - Lists only non-archived batches in the group.
 - Individual batches are tapped to go to P11.
-- "Cancel all batches" cancels all in the group (each order cancelled, each member notified). Strong confirmation required.
+- **Group actions** section appears above the batch list (same retention rules as P11 per UC-P-26 / §5.3).
+- **Cancel all batches** — enabled when at least one batch is cancellable (`scheduled`, `open`, `closed`, or `ready`). Cancels each eligible batch (cascade per §5.3); batches already `picked_up`, `cancelled`, etc. are skipped. Strong destructive confirmation; stays on P12 with inline success message and refreshed counts. `POST /api/batches/group/{creation_event_id}/cancel`.
+- **Delete all batches** — enabled only when **every** non-archived batch in the group qualifies for delete (zero orders; status `scheduled`, `open`, or `cancelled`). **All-or-nothing:** if any batch is ineligible, the button is disabled and helper text shows how many qualify (e.g. "3 of 6 qualify"). Destructive confirmation; on success `DELETE /api/batches/group/{creation_event_id}` → navigate to product detail (P7), same as single-batch delete on P11. API returns 422 if called while ineligible.
+- **Archive all batches** — enabled only when **every** non-archived batch qualifies for archive (same rules as P11: not delete-eligible; has orders and/or status `closed`, `ready`, `picked_up`, or `cancelled` with orders). **All-or-nothing:** disabled with qualify counts when mixed. Non-destructive confirmation (mentions order history retained); on success `POST /api/batches/group/{creation_event_id}/archive` → navigate to P7. API returns 422 if called while ineligible.
+- For mixed groups, helper copy directs the producer to tap individual batches below for per-day delete, archive, or cancel on P11.
 
 ---
 
