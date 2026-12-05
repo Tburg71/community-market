@@ -227,7 +227,7 @@ Work tasks **in order**. Do not start a task until the previous one is reviewed 
 - [ ] Live preview in producer UI (P10 in `docs/ui.md`) updates as fields change; shows each batch validated.
 - [ ] CTA shows valid count ("Create 6 batches").
 - [ ] On success, navigate to batch group management (P12).
-- [ ] Producer UI: batch group management (P12 in `docs/ui.md`) — list of batches in group, "Cancel all batches" action.
+- [ ] Producer UI: batch group management (P12 in `docs/ui.md`) — list of batches in group; group actions **Cancel all**, **Delete all**, and **Archive all** (delete/archive all-or-nothing when every batch qualifies; same retention rules as P11 / UC-P-26).
 - [ ] All constraint use cases above pass.
 
 **Spec sections:** §6.5, `docs/ui.md` P10, P12
