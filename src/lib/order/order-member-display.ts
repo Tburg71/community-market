@@ -61,7 +61,7 @@ export function paymentQrPlatformLabel(platform: PaymentQrPlatform): string {
 }
 
 export function paymentQrDisclaimer(producerDisplayName: string): string {
-  return `QR codes uploaded by ${producerDisplayName}. Payment apps do not verify payment destinations. Confirm the recipient before paying.`;
+  return `QR codes uploaded by ${producerDisplayName}. ${producerDisplayName} does not verify payment destinations. Confirm the recipient before paying.`;
 }
 
 export function formatTimelineWhen(iso: string): string {
