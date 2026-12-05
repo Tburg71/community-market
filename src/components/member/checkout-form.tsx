@@ -198,7 +198,7 @@ export function CheckoutForm({
   const linePrice = formatPrice(checkout.product.priceCents);
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-4 pb-28">
+    <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
           ORDER SUMMARY
