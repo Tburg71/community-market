@@ -15,6 +15,8 @@ export function dispatchOrderCancelledNotification(input: {
   producerId: string;
   memberId: string;
   batchId: string | null;
+  cancelledBy?: "member" | "producer";
+  cancelReason?: string;
 }): void {
   console.info("order cancelled notification (SMS deferred)", input);
 }
