@@ -132,7 +132,7 @@ export function ProducerOrderDetailView({
 
   return (
     <>
-      <main className="flex flex-col gap-6 px-4 py-6 pb-32">
+      <main className="flex flex-col gap-6 px-4 py-6 pb-[calc(4rem+11.25rem+env(safe-area-inset-bottom,0px))]">
         <StatusBadge label={order.statusLabel} />
 
         <div className="flex flex-col gap-3">
@@ -333,7 +333,7 @@ function StickyActions({ children }: { children: React.ReactNode }) {
   const items = Array.isArray(children) ? children.filter(Boolean) : [children];
   if (items.length === 0) return null;
   return (
-    <div className="fixed inset-x-0 bottom-16 z-40 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-white p-4 pb-[env(safe-area-inset-bottom)]">
+    <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-white p-4">
       {items}
     </div>
   );
