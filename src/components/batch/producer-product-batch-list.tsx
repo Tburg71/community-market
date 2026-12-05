@@ -15,6 +15,7 @@ export type ProducerProductBatchListItem = {
   status: string;
   paused: boolean;
   openAtLabel: string;
+  closeAtLabel: string;
   creationEventId: string;
   isInMultiBatchGroup: boolean;
 };
@@ -154,7 +155,9 @@ function BatchListRow({
           </Link>
           {pausedVisible ? <PausedBatchPill /> : null}
         </div>
-        <p className="mt-1 text-neutral-600">Opens {batch.openAtLabel}</p>
+        <p className="mt-1 text-sm text-neutral-600">
+          Opens {batch.openAtLabel} · Closes {batch.closeAtLabel}
+        </p>
         {pausedVisible ? (
           <p className="mt-1 text-xs text-amber-900/90">
             New orders blocked — resume here or open the batch for more actions.
