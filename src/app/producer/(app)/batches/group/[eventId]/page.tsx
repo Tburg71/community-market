@@ -5,6 +5,10 @@ import { BatchGroupActions } from "@/components/batch/batch-group-actions";
 import { BatchStatusInline } from "@/components/batch/batch-status-inline";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { getProducerBatchGroup } from "@/lib/batch/service";
+import {
+  countArchivableProducerBatches,
+  countDeletableProducerBatches,
+} from "@/lib/batch/producer-batch-retention";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { prisma } from "@/lib/db";
@@ -48,6 +52,14 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
     },
   });
 
+  const retentionInputs = group.batches.map((batch) => ({
+    status: batch.status,
+    orderCount: batch.orderCount,
+    archivedAt: null,
+  }));
+  const deletableBatchCount = countDeletableProducerBatches(retentionInputs);
+  const archivableBatchCount = countArchivableProducerBatches(retentionInputs);
+
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-24">
       <div className="flex items-center gap-2">
@@ -88,15 +100,19 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
         <div>
           <h2 className="text-sm font-semibold text-neutral-900">Group actions</h2>
           <p className="mt-1 text-sm text-neutral-600">
-            Cancel every batch in this group at once. Tap a batch below to pause or
-            close a single day.
+            Cancel, delete, or archive every batch in this group at once when each
+            batch qualifies. Tap a batch below to manage a single day.
           </p>
         </div>
         <BatchGroupActions
           creationEventId={group.creationEventId}
+          productId={group.product.id}
           cancellableBatchCount={cancellableBatchCount}
+          deletableBatchCount={deletableBatchCount}
+          archivableBatchCount={archivableBatchCount}
           activeOrderCount={activeOrderCount}
           totalBatchCount={group.batches.length}
+          totalOrderCount={group.totalOrders}
         />
       </section>
 

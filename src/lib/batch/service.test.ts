@@ -4,7 +4,9 @@ import { BATCH_MODE_IMMUTABLE_MESSAGE } from "./types";
 import {
   BatchServiceError,
   archiveProducerBatch,
+  archiveProducerBatchGroup,
   deleteProducerBatch,
+  deleteProducerBatchGroup,
   patchProducerBatch,
 } from "./service";
 
@@ -12,9 +14,11 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     batch: {
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
     },
+    $transaction: vi.fn(),
   },
 }));
 
@@ -132,6 +136,112 @@ describe("archiveProducerBatch", () => {
         data: expect.objectContaining({ archivedAt: expect.any(Date) }),
       }),
     );
+  });
+});
+
+describe("deleteProducerBatchGroup", () => {
+  beforeEach(() => {
+    vi.mocked(prisma.batch.findMany).mockReset();
+    vi.mocked(prisma.$transaction).mockReset();
+  });
+
+  it("deletes every batch when all qualify", async () => {
+    vi.mocked(prisma.batch.findMany).mockResolvedValue([
+      {
+        id: "b1",
+        status: "open",
+        archivedAt: null,
+        _count: { orders: 0 },
+      },
+      {
+        id: "b2",
+        status: "cancelled",
+        archivedAt: null,
+        _count: { orders: 0 },
+      },
+    ] as never);
+    vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
+
+    const result = await deleteProducerBatchGroup("prod1", "evt");
+
+    expect(result.deletedCount).toBe(2);
+    expect(prisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("rejects when any batch is not deletable", async () => {
+    vi.mocked(prisma.batch.findMany).mockResolvedValue([
+      {
+        id: "b1",
+        status: "open",
+        archivedAt: null,
+        _count: { orders: 0 },
+      },
+      {
+        id: "b2",
+        status: "closed",
+        archivedAt: null,
+        _count: { orders: 0 },
+      },
+    ] as never);
+
+    await expect(deleteProducerBatchGroup("prod1", "evt")).rejects.toMatchObject({
+      status: 422,
+    } satisfies Partial<BatchServiceError>);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("archiveProducerBatchGroup", () => {
+  beforeEach(() => {
+    vi.mocked(prisma.batch.findMany).mockReset();
+    vi.mocked(prisma.$transaction).mockReset();
+  });
+
+  it("archives every batch when all qualify", async () => {
+    vi.mocked(prisma.batch.findMany).mockResolvedValue([
+      {
+        id: "b1",
+        status: "closed",
+        archivedAt: null,
+        _count: { orders: 1 },
+      },
+      {
+        id: "b2",
+        status: "picked_up",
+        archivedAt: null,
+        _count: { orders: 0 },
+      },
+    ] as never);
+    vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
+
+    const result = await archiveProducerBatchGroup("prod1", "evt");
+
+    expect(result.archivedCount).toBe(2);
+    expect(prisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("rejects when any batch is delete-eligible instead of archivable", async () => {
+    vi.mocked(prisma.batch.findMany).mockResolvedValue([
+      {
+        id: "b1",
+        status: "open",
+        archivedAt: null,
+        _count: { orders: 0 },
+      },
+      {
+        id: "b2",
+        status: "closed",
+        archivedAt: null,
+        _count: { orders: 0 },
+      },
+    ] as never);
+
+    await expect(archiveProducerBatchGroup("prod1", "evt")).rejects.toMatchObject(
+      {
+        status: 422,
+      } satisfies Partial<BatchServiceError>,
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
 
