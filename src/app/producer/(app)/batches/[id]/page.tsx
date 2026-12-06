@@ -35,18 +35,30 @@ export default async function ProducerBatchDetailPage({
   const formatWhen = (date: Date | null) =>
     formatProducerBatchWhen(date, usState);
 
-  const [orderCount, activeOrderCount, openAuctionCount, archivedRow] =
+  const [orderCount, activeOrderCount, openAuctionCount, bidCount, productChannels, archivedRow] =
     await Promise.all([
     prisma.order.count({ where: { batchId: id } }),
     prisma.order.count({
       where: { batchId: id, status: { in: ["ordered", "ready"] } },
     }),
     prisma.auction.count({ where: { batchId: id, status: "open" } }),
+    prisma.bid.count({
+      where: {
+        auction: { batchId: id, status: "open" },
+        status: { in: ["active", "provisional"] },
+      },
+    }),
+    prisma.productChannel.findMany({
+      where: { productId: batch.productId, channel: { in: ["auction"] } },
+      select: { enabled: true },
+    }),
     prisma.batch.findUnique({
       where: { id },
       select: { archivedAt: true },
     }),
   ]);
+
+  const auctionChannelEnabled = productChannels.some((row) => row.enabled);
 
   const retentionInput = {
     status: batch.status,
@@ -118,6 +130,28 @@ export default async function ProducerBatchDetailPage({
           </p>
         ) : null}
       </section>
+
+      {batch.mode === "batch" && auctionChannelEnabled ? (
+        <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-4 text-sm">
+          <h2 className="font-semibold text-neutral-900">Bid</h2>
+          {openAuctionCount > 0 ? (
+            <p className="text-neutral-600">
+              Bid live
+              {bidCount > 0
+                ? ` · ${bidCount} active offer${bidCount === 1 ? "" : "s"}`
+                : ""}
+            </p>
+          ) : (
+            <p className="text-neutral-600">No open bid on this batch.</p>
+          )}
+          <Link
+            href={`/producer/batches/${batch.id}/auction`}
+            className="min-h-11 rounded-md border border-primary px-4 py-2 text-center text-sm font-semibold text-primary"
+          >
+            {openAuctionCount > 0 ? "Manage bid" : "Create bid"}
+          </Link>
+        </section>
+      ) : null}
 
       <BatchManagementActions
         batchId={batch.id}
