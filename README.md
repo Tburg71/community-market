@@ -33,6 +33,8 @@ Orphan cleanup: `npm run media:orphan-cleanup` or `POST /api/cron/media-orphan-c
 
 Batch lifecycle (open / close jobs, every minute in production): `npm run batch:lifecycle` or `POST /api/cron/batch-lifecycle` with the same `Authorization: Bearer $CRON_SECRET` header. Producer **mark ready** is `POST /api/batches/{id}/mark-ready` (authenticated producer session).
 
+Trust badge recompute (daily in production): `npm run trust:recompute-badges` or `POST /api/cron/trust-badges` with the same `Authorization: Bearer $CRON_SECRET` header.
+
 ## Verification gate
 
 ```bash

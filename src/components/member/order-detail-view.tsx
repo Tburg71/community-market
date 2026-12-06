@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Copy, X } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import type { OrderDetailDto } from "@/lib/order/order-detail-types";
 import { formatTimelineWhen } from "@/lib/order/order-member-display";
@@ -251,6 +252,14 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
             <SectionTitle>NOTE</SectionTitle>
             <p className="text-sm text-neutral-700">&ldquo;{order.memberNote}&rdquo;</p>
           </section>
+        ) : null}
+
+        {order.trustRating ? (
+          <OrderTrustRatingSection
+            trustRating={order.trustRating}
+            submitUrl={`/api/orders/${order.ref}/trust-rating`}
+            onUpdated={refreshOrder}
+          />
         ) : null}
 
         <section className="flex flex-col gap-2">

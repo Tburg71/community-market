@@ -28,6 +28,7 @@ import {
   orderStatusBadgeLabel,
 } from "./order-member-display";
 import { canTransitionOrderToPickedUp } from "./order-transitions";
+import { buildOrderTrustRatingState } from "@/lib/trust/trust-rating-view";
 
 const orderListInclude = {
   member: { select: { displayName: true } },
@@ -252,6 +253,7 @@ export async function loadProducerOrderDetail(
     where: { id: orderRef, producerId },
     include: {
       member: { select: { displayName: true, phoneE164: true, postalCode: true } },
+      producer: { select: { displayName: true } },
       batch: {
         select: {
           status: true,
@@ -267,6 +269,16 @@ export async function loadProducerOrderDetail(
               postalCode: true,
             },
           },
+        },
+      },
+      trustRatings: {
+        select: {
+          raterId: true,
+          rateeId: true,
+          score: true,
+          feedbackText: true,
+          submittedAt: true,
+          voidedAt: true,
         },
       },
       items: {
@@ -293,6 +305,12 @@ export async function loadProducerOrderDetail(
   if (!order || order.items.length === 0) {
     return null;
   }
+
+  const systemConfig = await prisma.systemConfig.findUnique({
+    where: { id: 1 },
+    select: { trustRatingWindowDays: true },
+  });
+  const windowDays = systemConfig?.trustRatingWindowDays ?? 14;
 
   const snapshot = order.pickupLocationSnapshot as PickupSnapshot | null;
   const pickupLocation = order.batch?.pickupLocation;
@@ -386,6 +404,18 @@ export async function loadProducerOrderDetail(
     canMarkPickedUp,
     canEditSettled,
     canCancel,
+    trustRating: buildOrderTrustRatingState({
+      orderStatus: order.status,
+      pickedUpAt: order.pickedUpAt,
+      windowDays,
+      now,
+      viewerId: producerId,
+      memberId: order.memberId,
+      producerId: order.producerId,
+      memberDisplayName: order.member.displayName,
+      producerDisplayName: order.producer.displayName,
+      ratings: order.trustRatings,
+    }),
     items: order.items.map((item) => {
       const image =
         item.product.media.find((m) => m.kind === "image") ??

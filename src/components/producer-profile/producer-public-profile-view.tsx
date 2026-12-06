@@ -40,7 +40,7 @@ export function ProducerPublicProfileView({
           <h1 className="text-xl font-semibold text-neutral-900">
             {profile.displayName}
           </h1>
-          <TrustBadge tier={profile.trustBadgeTier} />
+          <TrustBadge tier={profile.trustBadgeTier} showTooltip />
         </div>
         {profile.tagline ? (
           <p className="max-w-md text-sm text-neutral-700">{profile.tagline}</p>

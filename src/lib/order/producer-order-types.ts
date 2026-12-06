@@ -1,6 +1,7 @@
 import type { FulfillmentKind, OrderStatus, PaymentPref } from "@prisma/client";
 
 import type { OrderTimelineEvent } from "./order-detail-types";
+import type { OrderTrustRatingStateDto } from "@/lib/trust/trust-rating-types";
 
 export type ProducerOrderListItemDto = {
   ref: string;
@@ -54,6 +55,7 @@ export type ProducerOrderDetailDto = {
   canMarkPickedUp: boolean;
   canEditSettled: boolean;
   canCancel: boolean;
+  trustRating: OrderTrustRatingStateDto | null;
   items: Array<{
     productId: string;
     name: string;

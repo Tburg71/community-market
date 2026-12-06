@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "media:orphan-cleanup": "tsx scripts/media-orphan-cleanup.ts",
-    "batch:lifecycle": "tsx scripts/batch-lifecycle.ts"
+    "batch:lifecycle": "tsx scripts/batch-lifecycle.ts",
+    "trust:recompute-badges": "tsx scripts/trust-badges.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

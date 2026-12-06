@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 
+import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { SettledAmountDialog } from "@/components/producer/settled-amount-dialog";
 import type { ProducerOrderDetailDto } from "@/lib/order/producer-order-types";
 import { formatTimelineWhen } from "@/lib/order/order-member-display";
@@ -224,6 +225,14 @@ export function ProducerOrderDetailView({
             <SectionTitle>NOTE FROM BUYER</SectionTitle>
             <p className="text-sm text-neutral-800">{order.memberNote}</p>
           </div>
+        ) : null}
+
+        {order.trustRating ? (
+          <OrderTrustRatingSection
+            trustRating={order.trustRating}
+            submitUrl={`/api/producer/orders/${order.ref}/trust-rating`}
+            onUpdated={refreshOrder}
+          />
         ) : null}
 
         <div className="flex flex-col gap-3">
