@@ -2,6 +2,11 @@ import type { BatchStatus } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
+import {
+  runOrderAutoConfirmJob,
+  type OrderAutoConfirmRunResult,
+} from "@/lib/order/order-auto-confirm";
+
 import { dispatchBatchOpenNotifications } from "./open-notifications";
 
 export type BatchLifecycleRunResult = {
@@ -9,6 +14,7 @@ export type BatchLifecycleRunResult = {
   closed: number;
   skippedOpen: number;
   skippedClose: number;
+  orderAutoConfirm: OrderAutoConfirmRunResult;
   notifications: {
     keywordAlerts: number;
     productSubscriptions: number;
@@ -111,12 +117,14 @@ export async function runBatchLifecycleJobs(
 
   const openResult = await openDueBatches(now, options?.batchIds);
   const closeResult = await closeDueBatches(now, options?.batchIds);
+  const orderAutoConfirm = await runOrderAutoConfirmJob({ now });
 
   return {
     opened: openResult.opened,
     closed: closeResult.closed,
     skippedOpen: openResult.skipped,
     skippedClose: closeResult.skipped,
+    orderAutoConfirm,
     notifications: {
       keywordAlerts: openResult.keywordAlerts,
       productSubscriptions: openResult.productSubscriptions,

@@ -57,5 +57,6 @@ export type OrderDetailDto = {
   showPaymentQrs: boolean;
   timeline: OrderTimelineEvent[];
   cancellable: boolean;
+  canConfirmReceipt: boolean;
   items: OrderDetailItemDto[];
 };

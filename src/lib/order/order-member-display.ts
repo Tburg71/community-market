@@ -150,3 +150,7 @@ export function orderStatusBadgeLabel(status: OrderStatus): string {
 export function shouldShowPaymentQrs(status: OrderStatus): boolean {
   return status === "ready";
 }
+
+export function canMemberConfirmReceipt(order: { status: OrderStatus }): boolean {
+  return order.status === "ready";
+}

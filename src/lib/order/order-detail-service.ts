@@ -9,6 +9,7 @@ import type { OrderDetailDto } from "./order-detail-types";
 import {
   buildOrderTimeline,
   canMemberCancelOrder,
+  canMemberConfirmReceipt,
   formatOrderDisplayRef,
   formatPaymentPreferenceLabel,
   formatPickupAddressLine,
@@ -147,6 +148,7 @@ export async function loadMemberOrderDetail(
   const confirmedTotalLabel = formatPrice(confirmedTotalCents) ?? "$0.00";
 
   const cancellable = canMemberCancelOrder(order, order.batch, now);
+  const canConfirmReceipt = canMemberConfirmReceipt(order);
   const showPaymentQrs =
     shouldShowPaymentQrs(order.status) && order.status !== "cancelled";
 
@@ -215,6 +217,7 @@ export async function loadMemberOrderDetail(
       pickedUpAt,
     }),
     cancellable,
+    canConfirmReceipt,
     items: order.items.map((item) => {
       const image =
         item.product.media.find((m) => m.kind === "image") ??

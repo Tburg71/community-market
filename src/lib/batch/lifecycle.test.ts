@@ -16,7 +16,13 @@ vi.mock("./open-notifications", () => ({
   }),
 }));
 
+vi.mock("@/lib/order/order-auto-confirm", () => ({
+  runOrderAutoConfirmJob: vi.fn().mockResolvedValue({ confirmed: 0, skipped: 0 }),
+}));
+
 import { prisma } from "@/lib/db";
+
+import { runOrderAutoConfirmJob } from "@/lib/order/order-auto-confirm";
 
 import { runBatchLifecycleJobs } from "./lifecycle";
 import { dispatchBatchOpenNotifications } from "./open-notifications";
@@ -63,6 +69,18 @@ describe("runBatchLifecycleJobs", () => {
     expect(second.opened).toBe(0);
     expect(second.skippedOpen).toBe(1);
     expect(dispatchBatchOpenNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs order auto-confirm after batch transitions", async () => {
+    const now = new Date("2026-06-16T15:00:00.000Z");
+
+    vi.mocked(prisma.batch.findMany)
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce([] as never);
+
+    await runBatchLifecycleJobs({ now });
+
+    expect(runOrderAutoConfirmJob).toHaveBeenCalledWith({ now });
   });
 
   it("closes open batches at close_ts", async () => {

@@ -41,6 +41,10 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [confirmingReceipt, setConfirmingReceipt] = useState(false);
+  const [confirmReceiptError, setConfirmReceiptError] = useState<string | null>(
+    null,
+  );
   const [qrModal, setQrModal] = useState<OrderDetailDto["paymentQrs"][0] | null>(
     null,
   );
@@ -67,6 +71,37 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
     );
   };
 
+  const refreshOrder = async () => {
+    const detailRes = await fetch(`/api/orders/${order.ref}`);
+    if (detailRes.ok) {
+      const data = (await detailRes.json()) as { order: OrderDetailDto };
+      setOrder(data.order);
+    }
+  };
+
+  const onConfirmReceipt = async () => {
+    setConfirmingReceipt(true);
+    setConfirmReceiptError(null);
+    try {
+      const res = await fetch(`/api/orders/${order.ref}/confirm-receipt`, {
+        method: "POST",
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setConfirmReceiptError(body.error ?? "Could not confirm receipt.");
+        setConfirmingReceipt(false);
+        return;
+      }
+      router.refresh();
+      await refreshOrder();
+      setConfirmingReceipt(false);
+      showToast("Receipt confirmed.");
+    } catch {
+      setConfirmReceiptError("Could not confirm receipt.");
+      setConfirmingReceipt(false);
+    }
+  };
+
   const onConfirmCancel = async () => {
     setCancelling(true);
     setCancelError(null);
@@ -83,11 +118,7 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
       setCancelOpen(false);
       setCancelling(false);
       router.refresh();
-      const detailRes = await fetch(`/api/orders/${order.ref}`);
-      if (detailRes.ok) {
-        const data = (await detailRes.json()) as { order: OrderDetailDto };
-        setOrder(data.order);
-      }
+      await refreshOrder();
       showToast("Order cancelled.");
     } catch {
       setCancelError("Could not cancel order.");
@@ -239,22 +270,36 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
           </ul>
         </section>
 
-        {cancelError ? (
+        {cancelError || confirmReceiptError ? (
           <p className="text-sm text-danger" role="alert">
-            {cancelError}
+            {cancelError ?? confirmReceiptError}
           </p>
         ) : null}
       </main>
 
-      {order.cancellable ? (
+      {order.canConfirmReceipt || order.cancellable ? (
         <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
-          <button
-            type="button"
-            className="flex h-11 w-full items-center justify-center rounded-md border border-danger text-sm font-semibold text-danger"
-            onClick={() => setCancelOpen(true)}
-          >
-            Cancel order
-          </button>
+          {order.canConfirmReceipt ? (
+            <button
+              type="button"
+              disabled={confirmingReceipt}
+              className="flex h-11 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-60"
+              onClick={() => void onConfirmReceipt()}
+            >
+              {confirmingReceipt ? "Working…" : "Confirm receipt"}
+            </button>
+          ) : null}
+          {order.cancellable ? (
+            <button
+              type="button"
+              className={`flex h-11 w-full items-center justify-center rounded-md border border-danger text-sm font-semibold text-danger ${
+                order.canConfirmReceipt ? "mt-2" : ""
+              }`}
+              onClick={() => setCancelOpen(true)}
+            >
+              Cancel order
+            </button>
+          ) : null}
         </div>
       ) : null}
 
