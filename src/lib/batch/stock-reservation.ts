@@ -1,9 +1,11 @@
 import type { Batch, Prisma } from "@prisma/client";
 
 import {
+  batchAuctionStockReserveRejectionMessage,
   batchOrderAcceptanceFromLockedRow,
   batchOrderRejectionMessage,
   isBatchAcceptingOrders,
+  isBatchEligibleForAuctionStockReserve,
 } from "./order-acceptance";
 import { BATCH_SOLD_OUT_MESSAGE } from "./types";
 
@@ -94,6 +96,71 @@ export async function reserveBatchStock(
       const message =
         batchOrderRejectionMessage(acceptance) ??
         "This batch is not accepting orders.";
+      throw new BatchStockError(message, 409);
+    }
+
+    if (row.mode === "made_to_order" && row.available_quantity == null) {
+      committed = true;
+      return;
+    }
+
+    const available = row.available_quantity ?? 0;
+    if (quantity > available) {
+      throw new BatchStockError(BATCH_SOLD_OUT_MESSAGE, 409);
+    }
+
+    const nextAvailable = available - quantity;
+    await tx.batch.update({
+      where: { id: batchId },
+      data: { availableQuantity: nextAvailable },
+    });
+    committed = true;
+  } finally {
+    if (!committed) {
+      releaseOptionalTestLock();
+    }
+  }
+}
+
+/**
+ * Reserves stock when a producer opens a bid lot. Allows scheduled batches
+ * before the order window opens; still row-locks and enforces quantity caps.
+ */
+export async function reserveBatchStockForAuctionOpen(
+  tx: Prisma.TransactionClient,
+  options: ReserveBatchStockOptions,
+): Promise<void> {
+  const { batchId, quantity, now = new Date() } = options;
+
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    throw new BatchStockError("Quantity must be at least 1", 422);
+  }
+
+  const row = await lockBatchRowForUpdate(tx, batchId);
+  if (!row) {
+    throw new BatchStockError("Batch not found", 404);
+  }
+
+  let committed = false;
+  const releaseOptionalTestLock = () => {
+    const maybeRelease = (
+      tx as { __releaseBatchRowLock?: () => void }
+    ).__releaseBatchRowLock;
+    maybeRelease?.();
+  };
+
+  try {
+    const acceptance = batchOrderAcceptanceFromLockedRow({
+      status: row.status,
+      paused: row.paused,
+      close_ts: row.close_ts,
+      open_ts: row.open_ts,
+      now,
+    });
+    if (!isBatchEligibleForAuctionStockReserve(acceptance)) {
+      const message =
+        batchAuctionStockReserveRejectionMessage(acceptance) ??
+        "This batch cannot accept a bid right now.";
       throw new BatchStockError(message, 409);
     }
 

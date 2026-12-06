@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { BidManagementView } from "@/components/producer/bid-management-view";
+import { isBatchEligibleForAuctionStockReserve } from "@/lib/batch/order-acceptance";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { getProducerBatch } from "@/lib/batch/service";
 import { getProducerAuctionForBatch } from "@/lib/auction/service";
@@ -37,14 +38,17 @@ export default async function ProducerBatchBidPage({ params }: PageProps) {
   const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
   const batchWhenLabel = formatProducerBatchWhen(pickupStart, usState);
 
-  const terminalBatch =
-    batch.status === "cancelled" || batch.status === "picked_up";
+  const auctionStockEligible = isBatchEligibleForAuctionStockReserve({
+    status: batch.status,
+    paused: batch.paused,
+    closeAt: new Date(batch.closeAt),
+  });
 
   const canCreate =
     batch.mode === "batch" &&
     auctionEnabled &&
     openAuctionCount === 0 &&
-    !terminalBatch &&
+    auctionStockEligible &&
     (batch.availableQuantity ?? 0) > 0;
 
   return (
