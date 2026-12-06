@@ -5,6 +5,8 @@ import type {
   PaymentQrPlatform,
 } from "@prisma/client";
 
+import type { OrderTrustRatingStateDto } from "@/lib/trust/trust-rating-types";
+
 export type OrderTimelineEvent = {
   key: string;
   label: string;
@@ -58,5 +60,6 @@ export type OrderDetailDto = {
   timeline: OrderTimelineEvent[];
   cancellable: boolean;
   canConfirmReceipt: boolean;
+  trustRating: OrderTrustRatingStateDto | null;
   items: OrderDetailItemDto[];
 };
