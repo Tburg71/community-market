@@ -13,12 +13,14 @@ import {
 } from "@/lib/auction/close-job";
 
 import { dispatchBatchOpenNotifications } from "./open-notifications";
+import { promoteQueueEntriesForBatch } from "@/lib/queue/promotion";
 
 export type BatchLifecycleRunResult = {
   opened: number;
   closed: number;
   skippedOpen: number;
   skippedClose: number;
+  queuePromotions: number;
   orderAutoConfirm: OrderAutoConfirmRunResult;
   auctionClose: AuctionCloseRunResult;
   notifications: {
@@ -40,6 +42,7 @@ async function openDueBatches(
   skipped: number;
   keywordAlerts: number;
   productSubscriptions: number;
+  queuePromotions: number;
 }> {
   const due = await prisma.batch.findMany({
     where: {
@@ -59,6 +62,7 @@ async function openDueBatches(
   let skipped = 0;
   let keywordAlerts = 0;
   let productSubscriptions = 0;
+  let queuePromotions = 0;
 
   for (const row of due) {
     const updated = await prisma.batch.updateMany({
@@ -79,9 +83,17 @@ async function openDueBatches(
     );
     keywordAlerts += notify.keywordAlertsDispatched;
     productSubscriptions += notify.productSubscriptionsDispatched;
+    const promotion = await promoteQueueEntriesForBatch(row.id, { now });
+    queuePromotions += promotion.promoted;
   }
 
-  return { opened, skipped, keywordAlerts, productSubscriptions };
+  return {
+    opened,
+    skipped,
+    keywordAlerts,
+    productSubscriptions,
+    queuePromotions,
+  };
 }
 
 async function closeDueBatches(
@@ -131,6 +143,7 @@ export async function runBatchLifecycleJobs(
     closed: closeResult.closed,
     skippedOpen: openResult.skipped,
     skippedClose: closeResult.skipped,
+    queuePromotions: openResult.queuePromotions,
     orderAutoConfirm,
     auctionClose,
     notifications: {

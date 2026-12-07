@@ -196,19 +196,12 @@ export async function loadMemberActivity(
   const queuePast: ActivityQueueRow[] = [];
 
   for (const entry of queueEntries) {
-    const pickupStart = entry.batch
-      ? pickupWindowStart(entry.batch.effectivePickupWindow)
-      : null;
-
     const row: ActivityQueueRow = {
       id: entry.id,
       productTitle: entry.product.name,
       producerName: entry.product.producer.displayName,
       position: entry.position,
-      targetDateLabel: formatQueueTargetDateLabel(
-        entry.targetDate,
-        pickupStart,
-      ),
+      targetDateLabel: formatQueueTargetDateLabel(entry.targetDate),
       statusLabel: queueStatusBadgeLabel(entry.status),
       href: `/queue/${entry.id}`,
       sortAt: entry.joinedAt.toISOString(),

@@ -37,6 +37,8 @@ Bid winner confirmation expiry (every 5 minutes in production): `npm run bid:win
 
 Trust badge recompute (daily in production): `npm run trust:recompute-badges` or `POST /api/cron/trust-badges` with the same `Authorization: Bearer $CRON_SECRET` header.
 
+Queue expiry (daily in production): `npm run queue:expiry` or `POST /api/cron/queue-expiry` with the same `Authorization: Bearer $CRON_SECRET` header. Queue promotion runs inside the batch lifecycle job when batches open.
+
 ## Verification gate
 
 ```bash

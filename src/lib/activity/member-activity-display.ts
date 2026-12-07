@@ -140,17 +140,11 @@ export function queueStatusBadgeLabel(status: QueueEntryStatus): string {
   }
 }
 
-export function formatQueueTargetDateLabel(
-  targetDate: Date | null,
-  pickupStart: Date | null,
-): string {
+export function formatQueueTargetDateLabel(targetDate: Date | null): string {
   if (targetDate) {
     return `Target ${formatAvailabilityDate(targetDate)}`;
   }
-  if (pickupStart) {
-    return `Target ${formatAvailabilityDate(pickupStart)}`;
-  }
-  return "Target TBD";
+  return "No specific date — earliest available";
 }
 
 export { orderStatusBadgeLabel };

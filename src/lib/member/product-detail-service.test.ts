@@ -51,6 +51,7 @@ const auctionFindMany = vi.fn();
 const systemConfigFindUnique = vi.fn();
 const bidFindMany = vi.fn();
 const batchActiveGroup = vi.fn();
+const queueEntryFindFirst = vi.fn();
 
 vi.mock("@/lib/order/batch-active-bid-flags", () => ({
   batchIdsWithActiveBids: (...args: unknown[]) => batchActiveGroup(...args),
@@ -70,6 +71,9 @@ vi.mock("@/lib/db", () => ({
       findUnique: (...args: unknown[]) => systemConfigFindUnique(...args),
     },
     bid: { findMany: (...args: unknown[]) => bidFindMany(...args) },
+    queueEntry: {
+      findFirst: (...args: unknown[]) => queueEntryFindFirst(...args),
+    },
   },
 }));
 
@@ -79,6 +83,7 @@ describe("loadMemberProductDetail open auction DTO", () => {
     batchActiveGroup.mockResolvedValue(new Set());
     personFindUnique.mockResolvedValue({ postalCode: "62704" });
     subscriptionFindFirst.mockResolvedValue(null);
+    queueEntryFindFirst.mockResolvedValue(null);
     producerFindUnique.mockResolvedValue({
       id: "producer_1",
       displayName: "Rosa",
@@ -122,6 +127,7 @@ describe("loadMemberProductDetail open auction DTO", () => {
           id: "batch_1",
           status: "open",
           mode: "batch",
+          productionQuantity: 3,
           availableQuantity: 3,
           paused: false,
           closeAt: new Date(Date.now() + 7 * 86_400_000),
@@ -135,6 +141,7 @@ describe("loadMemberProductDetail open auction DTO", () => {
             streetAddress: "1 Main St",
             city: "Springfield",
             postalCode: "62704",
+            state: "IL",
           },
         },
       ],

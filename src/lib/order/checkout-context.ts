@@ -180,6 +180,7 @@ export async function loadCheckoutContext(
         batch.pickupLocation.label ?? batch.pickupLocation.streetAddress,
       city: batch.pickupLocation.city,
       postalCode: batch.pickupLocation.postalCode,
+      state: batch.pickupLocation.state,
       soldOut,
       orderingClosed: orderingClosed,
       acceptingOrders: true,

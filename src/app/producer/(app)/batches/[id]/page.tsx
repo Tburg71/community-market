@@ -11,6 +11,7 @@ import { isBatchPauseVisible } from "@/lib/batch/producer-status-label";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { getProducerBatch } from "@/lib/batch/service";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
+import { countWaitingQueueEntriesForProduct } from "@/lib/queue/producer-summary";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { prisma } from "@/lib/db";
 
@@ -35,8 +36,15 @@ export default async function ProducerBatchDetailPage({
   const formatWhen = (date: Date | null) =>
     formatProducerBatchWhen(date, usState);
 
-  const [orderCount, activeOrderCount, openAuctionCount, bidCount, productChannels, archivedRow] =
-    await Promise.all([
+  const [
+    orderCount,
+    activeOrderCount,
+    openAuctionCount,
+    bidCount,
+    productChannels,
+    archivedRow,
+    queueWaitingCount,
+  ] = await Promise.all([
     prisma.order.count({ where: { batchId: id } }),
     prisma.order.count({
       where: { batchId: id, status: { in: ["ordered", "ready"] } },
@@ -56,6 +64,7 @@ export default async function ProducerBatchDetailPage({
       where: { id },
       select: { archivedAt: true },
     }),
+    countWaitingQueueEntriesForProduct(batch.productId),
   ]);
 
   const auctionChannelEnabled = productChannels.some((row) => row.enabled);
@@ -130,6 +139,22 @@ export default async function ProducerBatchDetailPage({
           </p>
         ) : null}
       </section>
+
+      {queueWaitingCount > 0 ? (
+        <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-4 text-sm">
+          <h2 className="font-semibold text-neutral-900">Queue</h2>
+          <p className="text-neutral-600">
+            {queueWaitingCount} member
+            {queueWaitingCount === 1 ? "" : "s"} waiting for the next batch
+          </p>
+          <Link
+            href={`/producer/products/${batch.productId}/queue`}
+            className="min-h-11 rounded-md border border-primary px-4 py-2 text-center text-sm font-semibold text-primary"
+          >
+            View queue
+          </Link>
+        </section>
+      ) : null}
 
       {batch.mode === "batch" && auctionChannelEnabled ? (
         <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-4 text-sm">

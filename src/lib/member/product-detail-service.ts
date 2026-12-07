@@ -12,6 +12,7 @@ import {
 import { minimumBidCents } from "@/lib/bid/minimum";
 import { productDetailDeliveryLines } from "@/lib/member/delivery-eligibility";
 import { batchIdsWithActiveBids } from "@/lib/order/batch-active-bid-flags";
+import { evaluateQueueJoinEligibility } from "@/lib/queue/eligibility";
 
 const DETAIL_BATCH_STATUSES: BatchStatus[] = ["open", "scheduled"];
 
@@ -35,6 +36,7 @@ export type ProductDetailBatch = {
   locationLabel: string;
   city: string;
   postalCode: string;
+  state: string;
   soldOut: boolean;
   orderingClosed: boolean;
   acceptingOrders: boolean;
@@ -58,6 +60,8 @@ export type ProductDetailDto = {
   producerSkills: string[];
   producerTagline: string | null;
   canBid: boolean;
+  canJoinQueue: boolean;
+  memberQueueEntry: { id: string; position: number } | null;
 };
 
 export function buildProductDetailOpenAuction(input: {
@@ -104,7 +108,7 @@ export async function loadMemberProductDetail(
   memberId: string,
   productId: string,
 ): Promise<ProductDetailDto | null> {
-  const [person, product, subscription] = await Promise.all([
+  const [person, product, subscription, memberQueueEntry] = await Promise.all([
     prisma.person.findUnique({
       where: { id: memberId },
       select: { postalCode: true },
@@ -132,6 +136,14 @@ export async function loadMemberProductDetail(
         productId,
         status: "active",
       },
+    }),
+    prisma.queueEntry.findFirst({
+      where: {
+        memberId,
+        productId,
+        status: { in: ["waiting", "notified"] },
+      },
+      select: { id: true, position: true },
     }),
   ]);
 
@@ -249,6 +261,7 @@ export async function loadMemberProductDetail(
           batch.pickupLocation.streetAddress,
         city: batch.pickupLocation.city,
         postalCode: batch.pickupLocation.postalCode,
+        state: batch.pickupLocation.state,
         soldOut,
         orderingClosed,
         acceptingOrders,
@@ -262,6 +275,22 @@ export async function loadMemberProductDetail(
       const tb = b.pickupStart ? new Date(b.pickupStart).getTime() : Infinity;
       return ta - tb;
     });
+
+  const openBatchesForQueue = product.batches
+    .filter((b) => b.status === "open" && !b.paused)
+    .map((b) => ({
+      status: b.status,
+      mode: b.mode,
+      productionQuantity: b.productionQuantity,
+      availableQuantity: b.availableQuantity,
+      paused: b.paused,
+      closeAt: b.closeAt,
+      openAt: b.openAt,
+    }));
+  const queueEligibility = evaluateQueueJoinEligibility(
+    openBatchesForQueue,
+    detailNow,
+  );
 
   return {
     product: catalogItem,
@@ -281,6 +310,10 @@ export async function loadMemberProductDetail(
     producerSkills: skills.map((s) => s.skill),
     producerTagline: producer.producerProfile?.tagline ?? null,
     canBid: producer.id !== memberId,
+    canJoinQueue: queueEligibility.allowed,
+    memberQueueEntry: memberQueueEntry
+      ? { id: memberQueueEntry.id, position: memberQueueEntry.position }
+      : null,
   };
 }
 
