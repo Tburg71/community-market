@@ -5,8 +5,11 @@ import {
   resolveBidDisplayStatus,
 } from "@/lib/activity/member-activity-display";
 import { formatBidMoney } from "@/lib/bid/types";
+import { resolveEffectiveProductDelivery } from "@/lib/delivery-config/inheritance";
+import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import { prisma } from "@/lib/db";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
+import { evaluateDeliveryEligibilityWithFee } from "@/lib/member/delivery-eligibility";
 import { formatSizeLine } from "@/lib/member/product-detail-service";
 
 import { validateBidAmount } from "./amount-rules";
@@ -190,6 +193,7 @@ export async function loadMemberBidDetail(
   const bid = await prisma.bid.findFirst({
     where: { id: bidId, memberId },
     include: {
+      ordersWon: { select: { id: true }, take: 1 },
       auction: {
         include: {
           batch: {
@@ -202,7 +206,15 @@ export async function loadMemberBidDetail(
                   sizeValue: true,
                   sizeUnit: true,
                   sizeUnitNote: true,
-                  producer: { select: { displayName: true } },
+                  deliveryAvailable: true,
+                  deliveryRadiusZipsOverride: true,
+                  deliveryFeeCentsOverride: true,
+                  producer: {
+                    select: {
+                      displayName: true,
+                      producerDeliveryConfig: true,
+                    },
+                  },
                 },
               },
             },
@@ -262,6 +274,43 @@ export async function loadMemberBidDetail(
       ).format(pickupStart)}`
     : `${bid.auction.quantity} ${sizeLine} · Pickup TBD`;
 
+  const member = await prisma.person.findUnique({
+    where: { id: memberId },
+    select: { postalCode: true },
+  });
+  const deliveryConfig = serializeDeliveryConfig(
+    product.producer.producerDeliveryConfig,
+  );
+  const effective = resolveEffectiveProductDelivery(product, deliveryConfig);
+  const deliveryEligibility = evaluateDeliveryEligibilityWithFee(
+    effective,
+    member?.postalCode,
+  );
+  const deliveryEligible = deliveryEligibility.kind === "eligible";
+
+  const closedAt = bid.auction.closedAt;
+  const confirmDeadlineAt =
+    closedAt && bid.auction.status === "closed"
+      ? new Date(
+          closedAt.getTime() + bid.auction.confirmWindowHours * 3_600_000,
+        ).toISOString()
+      : null;
+
+  const withinConfirmWindow =
+    confirmDeadlineAt != null &&
+    new Date(confirmDeadlineAt).getTime() > Date.now();
+
+  const canConfirmWin =
+    bid.status === "provisional" &&
+    bid.auction.status === "closed" &&
+    withinConfirmWindow &&
+    bid.auction.winningBidId === bid.id;
+
+  const orderRef = bid.ordersWon[0]?.id ?? null;
+  const confirmTotalLabel = canConfirmWin
+    ? `Confirm your win at ${formatBidMoney(bid.amountCents)}`
+    : null;
+
   return {
     ref: bid.id,
     auctionId: bid.auction.id,
@@ -294,5 +343,10 @@ export async function loadMemberBidDetail(
       !isHighBidder,
     isWinning: statusLabel === "Winning",
     bidStatus: bid.status,
+    canConfirmWin,
+    confirmDeadlineAt,
+    deliveryEligible,
+    orderRef,
+    confirmTotalLabel,
   };
 }

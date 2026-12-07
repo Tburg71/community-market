@@ -21,4 +21,9 @@ export type MemberBidDetailDto = {
   showBidForm: boolean;
   isWinning: boolean;
   bidStatus: BidStatus;
+  canConfirmWin: boolean;
+  confirmDeadlineAt: string | null;
+  deliveryEligible: boolean;
+  orderRef: string | null;
+  confirmTotalLabel: string | null;
 };

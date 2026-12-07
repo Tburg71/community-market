@@ -7,6 +7,11 @@ import {
   type OrderAutoConfirmRunResult,
 } from "@/lib/order/order-auto-confirm";
 
+import {
+  runAuctionCloseJob,
+  type AuctionCloseRunResult,
+} from "@/lib/auction/close-job";
+
 import { dispatchBatchOpenNotifications } from "./open-notifications";
 
 export type BatchLifecycleRunResult = {
@@ -15,6 +20,7 @@ export type BatchLifecycleRunResult = {
   skippedOpen: number;
   skippedClose: number;
   orderAutoConfirm: OrderAutoConfirmRunResult;
+  auctionClose: AuctionCloseRunResult;
   notifications: {
     keywordAlerts: number;
     productSubscriptions: number;
@@ -118,6 +124,7 @@ export async function runBatchLifecycleJobs(
   const openResult = await openDueBatches(now, options?.batchIds);
   const closeResult = await closeDueBatches(now, options?.batchIds);
   const orderAutoConfirm = await runOrderAutoConfirmJob({ now });
+  const auctionClose = await runAuctionCloseJob({ now });
 
   return {
     opened: openResult.opened,
@@ -125,6 +132,7 @@ export async function runBatchLifecycleJobs(
     skippedOpen: openResult.skipped,
     skippedClose: closeResult.skipped,
     orderAutoConfirm,
+    auctionClose,
     notifications: {
       keywordAlerts: openResult.keywordAlerts,
       productSubscriptions: openResult.productSubscriptions,
