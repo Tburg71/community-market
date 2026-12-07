@@ -13,6 +13,7 @@
     "db:seed": "prisma db seed",
     "media:orphan-cleanup": "tsx scripts/media-orphan-cleanup.ts",
     "batch:lifecycle": "tsx scripts/batch-lifecycle.ts",
+    "bid:winner-expiry": "tsx scripts/bid-winner-expiry.ts",
     "trust:recompute-badges": "tsx scripts/trust-badges.ts"
   },
   "prisma": {
@@ -33,6 +34,7 @@
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "sharp": "^0.35.6",
+    "twilio": "^5.5.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -24,3 +24,14 @@ export const BID_CANCEL_CLOSED_MESSAGE =
 
 export const BID_PATCH_IMMUTABLE_MESSAGE =
   "This bid can no longer be updated.";
+
+export const BID_CONFIRM_NOT_CLOSED_MESSAGE =
+  "This bid has not closed yet.";
+
+export const BID_CONFIRM_EXPIRED_MESSAGE =
+  "The confirmation window has ended.";
+
+export const BID_CONFIRM_ALREADY_MESSAGE = "Already confirmed.";
+
+export const BID_CONFIRM_NOT_WINNER_MESSAGE =
+  "Only the provisional winner can confirm this bid.";

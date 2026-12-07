@@ -20,6 +20,15 @@ vi.mock("@/lib/order/order-auto-confirm", () => ({
   runOrderAutoConfirmJob: vi.fn().mockResolvedValue({ confirmed: 0, skipped: 0 }),
 }));
 
+vi.mock("@/lib/auction/close-job", () => ({
+  runAuctionCloseJob: vi.fn().mockResolvedValue({
+    closed: 0,
+    skipped: 0,
+    withProvisionalWinner: 0,
+    releasedStock: 0,
+  }),
+}));
+
 import { prisma } from "@/lib/db";
 
 import { runOrderAutoConfirmJob } from "@/lib/order/order-auto-confirm";

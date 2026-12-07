@@ -58,6 +58,9 @@ export function BidDetailView({ initial }: { initial: MemberBidDetailDto }) {
   const [placing, setPlacing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<string | null>(null);
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -140,6 +143,45 @@ export function BidDetailView({ initial }: { initial: MemberBidDetailDto }) {
   const showCountdown =
     bid.auctionStatus === "open" && countdown && countdown !== "Auction ended";
 
+  async function onConfirmWin(event: React.FormEvent) {
+    event.preventDefault();
+    if (!bid.canConfirmWin) return;
+    if (fulfillment === "delivery" && !bid.deliveryEligible) {
+      setConfirmError("Delivery is not available for your ZIP on this lot.");
+      return;
+    }
+    setConfirming(true);
+    setConfirmError(null);
+
+    const res = await fetch(`/api/auctions/${bid.auctionId}/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fulfillmentMethod: fulfillment,
+        paymentPreference: "cash",
+      }),
+    });
+    const payload = (await res.json()) as {
+      error?: string;
+      bid?: MemberBidDetailDto;
+      orderRef?: string;
+    };
+
+    if (!res.ok) {
+      setConfirmError(payload.error ?? "Could not confirm.");
+      setConfirming(false);
+      return;
+    }
+
+    if (payload.bid) {
+      setBid(payload.bid);
+    } else {
+      await refreshBid();
+    }
+    showToast("Order confirmed.");
+    setConfirming(false);
+  }
+
   return (
     <div className="flex flex-col gap-6 px-4 py-6 pb-24 text-sm text-neutral-700">
       <header className="space-y-1">
@@ -181,6 +223,70 @@ export function BidDetailView({ initial }: { initial: MemberBidDetailDto }) {
             Highest bidder wins and has {bid.confirmWindowHours}h to confirm.
           </p>
         </section>
+      ) : null}
+
+      {bid.canConfirmWin ? (
+        <form
+          className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4"
+          onSubmit={(e) => void onConfirmWin(e)}
+        >
+          <p className="font-semibold text-neutral-900">
+            {bid.confirmTotalLabel ?? "Confirm your win"}
+          </p>
+          {bid.confirmDeadlineAt ? (
+            <p className="text-neutral-600">
+              Confirm before{" "}
+              {new Intl.DateTimeFormat("en-US", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(new Date(bid.confirmDeadlineAt))}
+            </p>
+          ) : null}
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-bold tracking-wide text-neutral-500">
+              FULFILLMENT
+            </legend>
+            <label className="flex min-h-11 items-center gap-2">
+              <input
+                type="radio"
+                name="fulfillment"
+                checked={fulfillment === "pickup"}
+                onChange={() => setFulfillment("pickup")}
+              />
+              Pickup
+            </label>
+            {bid.deliveryEligible ? (
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  checked={fulfillment === "delivery"}
+                  onChange={() => setFulfillment("delivery")}
+                />
+                Delivery (to ZIP on file)
+              </label>
+            ) : null}
+          </fieldset>
+          {confirmError ? (
+            <p className="text-sm text-danger">{confirmError}</p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={confirming}
+            className="min-h-11 w-full rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {confirming ? "Confirming…" : "Confirm win"}
+          </button>
+        </form>
+      ) : null}
+
+      {bid.orderRef ? (
+        <Link
+          href={`/order/${bid.orderRef}`}
+          className="flex min-h-11 items-center justify-center rounded-md bg-primary text-sm font-semibold text-white"
+        >
+          View order
+        </Link>
       ) : null}
 
       {bid.showBidForm ? (
