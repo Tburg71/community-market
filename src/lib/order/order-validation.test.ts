@@ -14,6 +14,22 @@ describe("parseCreateOrderBody", () => {
     expect(parsed.ok).toBe(true);
   });
 
+  it("accepts a product trade payload", () => {
+    const parsed = parseCreateOrderBody({
+      batchId: "b1",
+      productId: "p1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "trade",
+      saleChannel: "trade",
+      memberNote: "Fresh bread",
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.saleChannel).toBe("trade");
+    }
+  });
+
   it("rejects invalid fulfillment", () => {
     const parsed = parseCreateOrderBody({
       batchId: "b1",

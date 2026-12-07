@@ -4,6 +4,9 @@ export const ORDER_DUPLICATE_BATCH_MESSAGE =
 export const ORDER_ACTIVE_BID_MESSAGE =
   "A bid is in progress for this batch. You can bid instead or choose a different batch.";
 
+export const PRODUCT_DETAIL_ACTIVE_BID_HINT =
+  "Bid in progress — buy now and trade unavailable for this date.";
+
 export const ORDER_DELIVERY_ZIP_MESSAGE =
   "Delivery is not available to your ZIP. Please choose pickup.";
 

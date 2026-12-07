@@ -13,6 +13,7 @@ import {
   formatPrice,
   formatSizeLine,
 } from "@/lib/member/product-detail-service";
+import { PRODUCT_DETAIL_ACTIVE_BID_HINT } from "@/lib/order/types";
 
 function formatPickupTime(start: string | null, end: string | null): string {
   if (!start) return "";
@@ -133,14 +134,19 @@ export function ProductDetailView({ productId }: { productId: string }) {
 
   const selectedBatch = detail.batches.find((b) => b.id === selectedBatchId);
   const priceCents = product.priceCents;
-  const canBuyNow =
-    selectedBatch != null &&
-    isBatchBuyable(selectedBatch) &&
-    priceCents != null;
+  const batchAvailable =
+    selectedBatch != null && isBatchBuyable(selectedBatch);
+  const canBuyNow = batchAvailable && priceCents != null;
+  const canTrade = batchAvailable && product.acceptTrade;
+  const blockedByActiveBid = selectedBatch?.hasActiveBid === true;
 
   const buyNowLabel = selectedBatch
     ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
     : `Buy now — ${formatPrice(priceCents)}`;
+
+  const tradeLabel = selectedBatch
+    ? `Trade — ${selectedBatch.pickupLabel}`
+    : "Trade";
 
   return (
     <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
@@ -301,7 +307,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 </p>
                 {batch.hasActiveBid ? (
                   <p className="mt-2 text-xs font-semibold text-neutral-600">
-                    Bid in progress — buy now unavailable
+                    {PRODUCT_DETAIL_ACTIVE_BID_HINT}
                   </p>
                 ) : null}
                 {batch.orderingClosed ? (
@@ -376,26 +382,59 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </Link>
       </section>
 
-      <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
-        {priceCents != null ? (
-          <button
-            type="button"
-            disabled={!canBuyNow}
-            onClick={() => {
-              if (!selectedBatchId) return;
-              router.push(
-                `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}`,
-              );
-            }}
-            className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {canBuyNow ? buyNowLabel : "Select an open date to buy"}
-          </button>
-        ) : (
-          <p className="text-center text-sm text-neutral-700">
-            Buy now is not available for this product.
+      <div
+        className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]"
+        aria-live="polite"
+      >
+        {blockedByActiveBid ? (
+          <p className="mb-2 text-center text-xs font-medium text-neutral-600">
+            {PRODUCT_DETAIL_ACTIVE_BID_HINT}
           </p>
-        )}
+        ) : null}
+        <div className="flex flex-col gap-2">
+          {priceCents != null ? (
+            <button
+              type="button"
+              disabled={!canBuyNow}
+              onClick={() => {
+                if (!selectedBatchId) return;
+                router.push(
+                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}`,
+                );
+              }}
+              className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {canBuyNow
+                ? buyNowLabel
+                : blockedByActiveBid
+                  ? "Buy now unavailable — bid in progress"
+                  : "Select an open date to buy"}
+            </button>
+          ) : !product.acceptTrade ? (
+            <p className="text-center text-sm text-neutral-700">
+              Buy now is not available for this product.
+            </p>
+          ) : null}
+          {product.acceptTrade ? (
+            <button
+              type="button"
+              disabled={!canTrade}
+              onClick={() => {
+                if (!selectedBatchId) return;
+                router.push(
+                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}&saleChannel=trade`,
+                );
+              }}
+              className="flex h-12 w-full items-center justify-center rounded-md border border-primary bg-white text-sm font-semibold text-primary disabled:opacity-50"
+            >
+              {canTrade
+                ? tradeLabel
+                : blockedByActiveBid
+                  ? "Trade unavailable — bid in progress"
+                  : "Select an open date to trade"}
+            </button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

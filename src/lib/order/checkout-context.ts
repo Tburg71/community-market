@@ -38,7 +38,7 @@ export type CheckoutContextDto = {
     id: string;
     name: string;
     sizeLine: string;
-    priceCents: number;
+    priceCents: number | null;
     producerDisplayName: string;
     thumbnailUrl: string | null;
     acceptTrade: boolean;
@@ -56,6 +56,7 @@ export async function loadCheckoutContext(
   memberId: string,
   productId: string,
   batchId: string,
+  saleChannel: "buy_now" | "trade" = "buy_now",
 ): Promise<CheckoutContextDto | null> {
   const [person, batch] = await Promise.all([
     prisma.person.findUnique({
@@ -106,12 +107,14 @@ export async function loadCheckoutContext(
 
   const product = batch.product;
   const priceCents = readBuyNowPriceCents(product.channels);
-  if (priceCents === null) {
-    return null;
-  }
-
   const acceptTrade =
     product.channels.find((c) => c.channel === "trade")?.enabled ?? false;
+
+  if (saleChannel === "trade") {
+    if (!acceptTrade) return null;
+  } else if (priceCents === null) {
+    return null;
+  }
 
   const deliveryConfig = serializeDeliveryConfig(
     product.producer.producerDeliveryConfig,
