@@ -892,10 +892,11 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Bid exists.
 - **Main flow:**
   1. Opens bid management.
-  2. Sees bids (pseudonymous), high bid, reserve status, time remaining, outcome.
+  2. Sees each bid with bidder display name (link to member profile for logged-in members), amount, time placed, plus high bid, reserve status, time remaining, and outcome.
 - **Alternates:**
   - A1: No bids yet → empty list.
 - **Postconditions:** None.
+- **Notes:** Members do not see other bidders' names on product detail, My activity, or bid detail (see UC-SC-94).
 - **Traces to:** §6.9
 
 ### UC-P-17 — View orders (grouped by batch date)

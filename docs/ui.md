@@ -3133,9 +3133,9 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │                                         │
 │  BIDS                                   │  Section
 │  ┌───────────────────────────────────┐  │
-│  │ #1 · $22.00 · 10:30am             │  │  Bid rows (pseudonymous)
-│  │ #2 · $20.00 · 10:15am             │  │
-│  │ #3 · $18.00 · 10:02am             │  │
+│  │ Maria L. · $22.00 · 10:30am       │  │  Bid rows: member display name
+│  │ Jordan P. · $20.00 · 10:15am      │  │  (links to /members/{personId} when
+│  │ Alex R. · $18.00 · 10:02am        │  │  viewer is a logged-in member)
 │  └───────────────────────────────────┘  │
 │                                         │
 │  Current high: $22.00                   │
@@ -3201,6 +3201,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 - Auction quantity is capped by batch available_quantity.
 - Auction ends + winner confirmation window must fit before batch close (per V5/T6).
 - Auction only on `batch` mode batches (not `made_to_order`).
+- Producer bid rows show each bidder's display name (profile link for logged-in members). Member-facing bid UI (M5, M8, M11) does not reveal other bidders' names.
 
 ---
 
