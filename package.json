@@ -14,7 +14,8 @@
     "media:orphan-cleanup": "tsx scripts/media-orphan-cleanup.ts",
     "batch:lifecycle": "tsx scripts/batch-lifecycle.ts",
     "bid:winner-expiry": "tsx scripts/bid-winner-expiry.ts",
-    "trust:recompute-badges": "tsx scripts/trust-badges.ts"
+    "trust:recompute-badges": "tsx scripts/trust-badges.ts",
+    "queue:expiry": "tsx scripts/queue-expiry.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

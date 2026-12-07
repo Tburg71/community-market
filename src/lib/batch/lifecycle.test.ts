@@ -29,6 +29,10 @@ vi.mock("@/lib/auction/close-job", () => ({
   }),
 }));
 
+vi.mock("@/lib/queue/promotion", () => ({
+  promoteQueueEntriesForBatch: vi.fn().mockResolvedValue({ promoted: 0, skipped: 0 }),
+}));
+
 import { prisma } from "@/lib/db";
 
 import { runOrderAutoConfirmJob } from "@/lib/order/order-auto-confirm";

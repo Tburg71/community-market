@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { JoinQueuePanel } from "@/components/member/join-queue-panel";
 import { ProducerLine } from "@/components/member/producer-line";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import type {
@@ -310,6 +311,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
     (b) => b.acceptingOrders || b.status === "scheduled",
   );
   const showExpand = detail.batches.length > 5;
+  const pickupState = detail.batches[0]?.state ?? "IL";
 
   const selectedBatch = detail.batches.find((b) => b.id === selectedBatchId);
   const priceCents = product.priceCents;
@@ -442,6 +444,17 @@ export function ProductDetailView({ productId }: { productId: string }) {
         {!hasOpenBatches && detail.batches.length === 0 ? (
           <div className="mt-2 rounded-md border border-neutral-200 bg-white p-3 text-sm text-neutral-700">
             <p>No batches open right now.</p>
+            <h3 id="join-queue" className="sr-only">
+              Join queue
+            </h3>
+            <JoinQueuePanel
+              productId={productId}
+              productName={product.name}
+              batches={detail.batches}
+              memberQueueEntry={detail.memberQueueEntry}
+              canJoinQueue={detail.canJoinQueue}
+              usState={pickupState}
+            />
             <button
               type="button"
               disabled={notifyPending || subscribed}
@@ -496,10 +509,19 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     Ordering has closed for this date.
                   </p>
                 ) : null}
-                {batch.soldOut ? (
-                  <p className="mt-2 text-xs font-semibold text-primary">
-                    Queue for next batch — coming in a later task
-                  </p>
+                {batch.soldOut && detail.canJoinQueue ? (
+                  <button
+                    type="button"
+                    className="mt-2 min-h-11 text-xs font-semibold text-primary"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      document
+                        .getElementById("join-queue")
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                  >
+                    Queue for next batch
+                  </button>
                 ) : null}
                 </button>
                 {batch.openAuction ? (
@@ -531,6 +553,19 @@ export function ProductDetailView({ productId }: { productId: string }) {
               ? "Show fewer"
               : `Show all ${detail.batches.length} dates`}
           </button>
+        ) : null}
+        {detail.batches.length > 0 &&
+        (detail.canJoinQueue || detail.memberQueueEntry) ? (
+          <div id="join-queue" className="mt-3">
+            <JoinQueuePanel
+              productId={productId}
+              productName={product.name}
+              batches={detail.batches}
+              memberQueueEntry={detail.memberQueueEntry}
+              canJoinQueue={detail.canJoinQueue}
+              usState={pickupState}
+            />
+          </div>
         ) : null}
         <button
           type="button"
