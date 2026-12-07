@@ -509,12 +509,12 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     Ordering has closed for this date.
                   </p>
                 ) : null}
+                </button>
                 {batch.soldOut && detail.canJoinQueue ? (
                   <button
                     type="button"
                     className="mt-2 min-h-11 text-xs font-semibold text-primary"
-                    onClick={(event) => {
-                      event.stopPropagation();
+                    onClick={() => {
                       document
                         .getElementById("join-queue")
                         ?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -523,7 +523,6 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     Queue for next batch
                   </button>
                 ) : null}
-                </button>
                 {batch.openAuction ? (
                   <BatchOpenAuctionPanel
                     auction={batch.openAuction}
