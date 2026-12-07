@@ -1,6 +1,13 @@
 import type { BatchStatus } from "@prisma/client";
 
-import { isBatchCloseDue, isBatchOpenDue } from "./transitions";
+import {
+  BATCH_CONTROL_BLOCKED_TERMINAL_MESSAGE,
+  isBatchCloseDue,
+  isBatchOpenDue,
+  isBatchTerminal,
+} from "./transitions";
+
+const AUCTION_STOCK_RESERVE_STATUSES: BatchStatus[] = ["scheduled", "open"];
 
 export const BATCH_ORDERING_CLOSED_MESSAGE = "This batch has closed.";
 export const BATCH_PAUSED_MESSAGE = "This batch is paused.";
@@ -108,6 +115,51 @@ export function batchOrderRejectionMessage(
 
   if (closeDue) {
     return BATCH_ORDERING_CLOSED_MESSAGE;
+  }
+
+  return BATCH_NOT_ACCEPTING_ORDERS_MESSAGE;
+}
+
+/**
+ * Whether a batch may reserve stock when the producer opens a bid lot (UC-P-14).
+ * Does not require lifecycle `open` or the order acceptance window.
+ */
+export function isBatchEligibleForAuctionStockReserve(
+  input: BatchOrderAcceptanceInput,
+): boolean {
+  const now = input.now ?? new Date();
+  if (input.paused) {
+    return false;
+  }
+  if (isBatchTerminal(input.status)) {
+    return false;
+  }
+  if (isBatchCloseDue(input.closeAt, now)) {
+    return false;
+  }
+  return AUCTION_STOCK_RESERVE_STATUSES.includes(input.status);
+}
+
+export function batchAuctionStockReserveRejectionMessage(
+  input: BatchOrderAcceptanceInput,
+): string | null {
+  if (isBatchEligibleForAuctionStockReserve(input)) {
+    return null;
+  }
+
+  const now = input.now ?? new Date();
+
+  if (input.paused) {
+    return BATCH_PAUSED_MESSAGE;
+  }
+  if (isBatchTerminal(input.status)) {
+    return BATCH_CONTROL_BLOCKED_TERMINAL_MESSAGE;
+  }
+  if (isBatchCloseDue(input.closeAt, now)) {
+    return BATCH_ORDERING_CLOSED_MESSAGE;
+  }
+  if (input.status === "closed" || input.status === "ready") {
+    return BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE;
   }
 
   return BATCH_NOT_ACCEPTING_ORDERS_MESSAGE;

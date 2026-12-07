@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/db";
+import { BATCH_SOLD_OUT_MESSAGE } from "@/lib/batch/types";
 import {
   BatchStockError,
   releaseBatchStock,
-  reserveBatchStock,
+  reserveBatchStockForAuctionOpen,
 } from "@/lib/batch/stock-reservation";
 
 import { AuctionServiceError } from "./errors";
@@ -165,17 +166,18 @@ export async function createProducerAuction(
       }
 
       try {
-        await reserveBatchStock(tx, {
+        await reserveBatchStockForAuctionOpen(tx, {
           batchId: body.batchId,
           quantity: body.quantity,
           now,
         });
       } catch (error) {
         if (error instanceof BatchStockError) {
-          if (error.status === 409) {
+          if (error.message === BATCH_SOLD_OUT_MESSAGE) {
             throw new AuctionServiceError(BID_INSUFFICIENT_STOCK_MESSAGE, 422);
           }
-          throw new AuctionServiceError(error.message, error.status);
+          const status = error.status === 409 ? 422 : error.status;
+          throw new AuctionServiceError(error.message, status);
         }
         throw error;
       }

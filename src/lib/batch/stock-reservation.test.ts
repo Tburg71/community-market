@@ -3,8 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE,
   BATCH_ORDERING_CLOSED_MESSAGE,
+  BATCH_PAUSED_MESSAGE,
 } from "./order-acceptance";
-import { reserveBatchStock } from "./stock-reservation";
+import {
+  reserveBatchStock,
+  reserveBatchStockForAuctionOpen,
+} from "./stock-reservation";
 import { BATCH_SOLD_OUT_MESSAGE } from "./types";
 
 type LockedRow = {
@@ -118,6 +122,84 @@ describe("reserveBatchStock order window", () => {
 
     await expect(
       reserveBatchStock(tx, { batchId: "batch_1", quantity: 1 }),
+    ).rejects.toMatchObject({
+      message: BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE,
+    });
+  });
+});
+
+describe("reserveBatchStockForAuctionOpen", () => {
+  const closeFuture = new Date(Date.now() + 86_400_000);
+  const openFuture = new Date(Date.now() + 3_600_000);
+
+  it("reserves stock on a scheduled batch before open_ts", async () => {
+    const { tx, getRow } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "scheduled",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture,
+      open_ts: openFuture,
+    });
+
+    await reserveBatchStockForAuctionOpen(tx, { batchId: "batch_1", quantity: 2 });
+    expect(getRow().available_quantity).toBe(1);
+  });
+
+  it("rejects scheduled batches that reserveBatchStock would block with not-open-yet", async () => {
+    const { tx } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "scheduled",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture,
+      open_ts: openFuture,
+    });
+
+    await expect(
+      reserveBatchStock(tx, { batchId: "batch_1", quantity: 1 }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/not open/i),
+    });
+  });
+
+  it("returns paused message when batch is paused", async () => {
+    const { tx } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "open",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: true,
+      close_ts: closeFuture,
+      open_ts: new Date(Date.now() - 86_400_000),
+    });
+
+    await expect(
+      reserveBatchStockForAuctionOpen(tx, { batchId: "batch_1", quantity: 1 }),
+    ).rejects.toMatchObject({
+      message: BATCH_PAUSED_MESSAGE,
+    });
+  });
+
+  it("returns not-open-for-orders when lifecycle is closed but close_ts is future", async () => {
+    const { tx } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "closed",
+      available_quantity: 3,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture,
+      open_ts: new Date(Date.now() - 86_400_000),
+    });
+
+    await expect(
+      reserveBatchStockForAuctionOpen(tx, { batchId: "batch_1", quantity: 1 }),
     ).rejects.toMatchObject({
       message: BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE,
     });
