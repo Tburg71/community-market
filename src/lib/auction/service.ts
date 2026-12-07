@@ -9,9 +9,18 @@ import {
 import { AuctionServiceError } from "./errors";
 import { dispatchBidCancelledNotification } from "./notifications";
 import {
-  serializeAuctionWithBids,
-  type SerializedAuction,
+  serializeProducerAuctionWithBids,
+  type SerializedProducerAuction,
 } from "./serialize";
+
+const producerBidSelect = {
+  id: true,
+  amountCents: true,
+  placedAt: true,
+  status: true,
+  memberId: true,
+  member: { select: { displayName: true } },
+} as const;
 import {
   BID_CANCEL_CLOSED_MESSAGE,
   BID_CHANNEL_DISABLED_MESSAGE,
@@ -91,7 +100,7 @@ export async function createProducerAuction(
   producerId: string,
   body: CreateAuctionBody,
   now: Date = new Date(),
-): Promise<SerializedAuction> {
+): Promise<SerializedProducerAuction> {
   const batch = await loadProducerBatchForAuction(producerId, body.batchId);
   if (!batch) {
     throw new AuctionServiceError("Not found", 404);
@@ -195,7 +204,7 @@ export async function createProducerAuction(
       });
     });
 
-    return serializeAuctionWithBids(auction, []);
+    return serializeProducerAuctionWithBids(auction, []);
   } catch (error) {
     if (error instanceof AuctionServiceError) {
       throw error;
@@ -209,7 +218,7 @@ export async function patchProducerAuction(
   auctionId: string,
   body: PatchAuctionBody,
   now: Date = new Date(),
-): Promise<SerializedAuction> {
+): Promise<SerializedProducerAuction> {
   const existing = await prisma.auction.findFirst({
     where: {
       id: auctionId,
@@ -217,7 +226,7 @@ export async function patchProducerAuction(
     },
     include: {
       bids: {
-        select: { id: true, amountCents: true, placedAt: true, status: true },
+        select: producerBidSelect,
       },
       batch: {
         select: {
@@ -285,7 +294,7 @@ export async function patchProducerAuction(
     },
   });
 
-  return serializeAuctionWithBids(updated, existing.bids);
+  return serializeProducerAuctionWithBids(updated, existing.bids);
 }
 
 export async function cancelProducerAuction(
@@ -293,7 +302,7 @@ export async function cancelProducerAuction(
   auctionId: string,
   reason: string,
   now: Date = new Date(),
-): Promise<SerializedAuction> {
+): Promise<SerializedProducerAuction> {
   const existing = await prisma.auction.findFirst({
     where: {
       id: auctionId,
@@ -301,7 +310,7 @@ export async function cancelProducerAuction(
     },
     include: {
       bids: {
-        select: { id: true, amountCents: true, placedAt: true, status: true },
+        select: producerBidSelect,
       },
     },
   });
@@ -351,13 +360,13 @@ export async function cancelProducerAuction(
     bidsLost,
   });
 
-  return serializeAuctionWithBids(auction, existing.bids);
+  return serializeProducerAuctionWithBids(auction, existing.bids);
 }
 
 export async function getProducerAuctionForBatch(
   producerId: string,
   batchId: string,
-): Promise<SerializedAuction | null> {
+): Promise<SerializedProducerAuction | null> {
   const batch = await loadProducerBatchForAuction(producerId, batchId);
   if (!batch) return null;
 
@@ -366,12 +375,12 @@ export async function getProducerAuctionForBatch(
     orderBy: { createdAt: "desc" },
     include: {
       bids: {
-        select: { id: true, amountCents: true, placedAt: true, status: true },
+        select: producerBidSelect,
         orderBy: [{ amountCents: "desc" }, { placedAt: "desc" }],
       },
     },
   });
 
   if (!auction) return null;
-  return serializeAuctionWithBids(auction, auction.bids);
+  return serializeProducerAuctionWithBids(auction, auction.bids);
 }

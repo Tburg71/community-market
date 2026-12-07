@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import type { SerializedAuction } from "@/lib/auction/serialize";
+import type { SerializedProducerAuction } from "@/lib/auction/serialize";
 import { TextField } from "@/components/ui/text-field";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 
@@ -15,7 +15,7 @@ type Props = {
   availableQuantity: number | null;
   batchCloseAtIso: string;
   usState: string;
-  auction: SerializedAuction | null;
+  auction: SerializedProducerAuction | null;
   canCreate: boolean;
 };
 
@@ -318,12 +318,22 @@ export function BidManagementView({
             {auction.bids.map((row) => (
               <li
                 key={row.id}
-                className="flex justify-between rounded-md bg-neutral-50 px-3 py-2"
+                className="flex items-start justify-between gap-3 rounded-md bg-neutral-50 px-3 py-2"
               >
-                <span>
-                  #{row.rank} · {row.amountLabel}
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium text-neutral-900">
+                    #{row.rank} · {row.amountLabel}
+                  </span>
+                  <span className="mt-0.5 block text-neutral-600">
+                    <Link
+                      href={`/members/${row.memberId}`}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {row.displayName}
+                    </Link>
+                  </span>
                 </span>
-                <span className="text-neutral-600">
+                <span className="shrink-0 text-neutral-600">
                   {formatBidTime(row.placedAt, usState)}
                 </span>
               </li>
