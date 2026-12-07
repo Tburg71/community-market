@@ -30,10 +30,13 @@ type Payment = "cash" | "trade" | "either";
 export function CheckoutForm({
   productId,
   batchId,
+  saleChannel = "buy_now",
 }: {
   productId: string;
   batchId: string;
+  saleChannel?: "buy_now" | "trade";
 }) {
+  const isTradeCheckout = saleChannel === "trade";
   const router = useRouter();
   const [checkout, setCheckout] = useState<CheckoutContextDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,13 +50,17 @@ export function CheckoutForm({
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
+    const channelQuery =
+      saleChannel === "trade"
+        ? `&saleChannel=${encodeURIComponent(saleChannel)}`
+        : "";
     const res = await fetch(
-      `/api/orders/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(batchId)}`,
+      `/api/orders/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(batchId)}${channelQuery}`,
     );
     if (!res.ok) throw new Error("not found");
     const data = (await res.json()) as { checkout: CheckoutContextDto };
     return data.checkout;
-  }, [productId, batchId]);
+  }, [productId, batchId, saleChannel]);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +69,9 @@ export function CheckoutForm({
         const ctx = await load();
         if (cancelled) return;
         setCheckout(ctx);
-        const firstPayment = ctx.paymentOptions[0] ?? "cash";
+        const firstPayment = isTradeCheckout
+          ? "trade"
+          : (ctx.paymentOptions[0] ?? "cash");
         setPayment(firstPayment);
         setLoading(false);
       } catch {
@@ -75,7 +84,7 @@ export function CheckoutForm({
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [isTradeCheckout, load]);
 
   const deliveryEligible = checkout?.deliveryEligibility.kind === "eligible";
   const memberZip =
@@ -95,7 +104,8 @@ export function CheckoutForm({
     setQuantity((q) => Math.min(q, maxQty));
   }, [maxQty]);
 
-  const lineTotal = checkout ? checkout.product.priceCents * quantity : 0;
+  const unitPrice = checkout?.product.priceCents ?? 0;
+  const lineTotal = checkout ? unitPrice * quantity : 0;
   const deliveryFee =
     fulfillment === "delivery" && checkout
       ? (checkout.deliveryFeeCents ?? 0)
@@ -103,6 +113,12 @@ export function CheckoutForm({
   const orderTotal = lineTotal + deliveryFee;
 
   const totalSummary = useMemo(() => {
+    if (isTradeCheckout) {
+      if (fulfillment === "delivery" && deliveryFee > 0) {
+        return `Trade offer · ${formatPrice(deliveryFee)} delivery fee at handoff`;
+      }
+      return "Trade offer — price agreed offline";
+    }
     if (fulfillment === "delivery" && deliveryFee > 0) {
       return `${formatPrice(lineTotal)} + ${formatPrice(deliveryFee)} delivery = ${formatPrice(orderTotal)}`;
     }
@@ -110,14 +126,14 @@ export function CheckoutForm({
       return `${formatPrice(lineTotal)} (free delivery)`;
     }
     return formatPrice(lineTotal);
-  }, [deliveryFee, fulfillment, lineTotal, orderTotal]);
+  }, [deliveryFee, fulfillment, isTradeCheckout, lineTotal, orderTotal]);
 
   const placeOrder = async () => {
     if (!checkout) return;
     setNoteError(null);
     setSubmitError(null);
 
-    if (payment === "trade" && !note.trim()) {
+    if (payment === "trade" && !isTradeCheckout && !note.trim()) {
       setNoteError("For trades, describe what you're offering.");
       return;
     }
@@ -134,7 +150,7 @@ export function CheckoutForm({
           fulfillmentMethod: fulfillment,
           paymentPreference: payment,
           memberNote: note.trim() || null,
-          saleChannel: "buy_now",
+          saleChannel: isTradeCheckout ? "trade" : "buy_now",
         }),
       });
       const payload = (await res.json()) as {
@@ -194,8 +210,11 @@ export function CheckoutForm({
     );
   }
 
-  const showTradeNoteHelper = payment === "trade";
-  const linePrice = formatPrice(checkout.product.priceCents);
+  const showTradeNoteHelper = isTradeCheckout || payment === "trade";
+  const linePrice =
+    checkout.product.priceCents != null
+      ? formatPrice(checkout.product.priceCents)
+      : "Trade";
 
   return (
     <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
@@ -317,7 +336,7 @@ export function CheckoutForm({
         <legend className="text-xs font-bold tracking-wide text-neutral-500">
           PAYMENT
         </legend>
-        {checkout.paymentOptions.map((option) => (
+        {(isTradeCheckout ? (["trade"] as const) : checkout.paymentOptions).map((option) => (
           <label
             key={option}
             className="flex cursor-pointer items-center gap-2 rounded-md border border-neutral-200 bg-white p-3 text-sm font-medium capitalize has-checked:border-primary has-checked:ring-1 has-checked:ring-primary"
@@ -379,7 +398,13 @@ export function CheckoutForm({
           onClick={() => void placeOrder()}
           className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white disabled:opacity-60"
         >
-          {submitting ? "Placing order…" : "Place order"}
+          {submitting
+            ? isTradeCheckout
+              ? "Submitting trade…"
+              : "Placing order…"
+            : isTradeCheckout
+              ? "Place trade offer"
+              : "Place order"}
         </button>
       </div>
     </div>

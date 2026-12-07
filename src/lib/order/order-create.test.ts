@@ -5,6 +5,7 @@ import { BATCH_SOLD_OUT_MESSAGE } from "@/lib/batch/types";
 
 import { OrderServiceError } from "./order-errors";
 import {
+  ORDER_ACTIVE_BID_MESSAGE,
   ORDER_DELIVERY_ZIP_MESSAGE,
   ORDER_DUPLICATE_BATCH_MESSAGE,
   ORDER_TRADE_NOTE_MESSAGE,
@@ -245,6 +246,90 @@ describe("createBuyNowOrder", () => {
       message: ORDER_DUPLICATE_BATCH_MESSAGE,
       status: 409,
     });
+  });
+
+  it("rejects buy-now when batch has active bids (UC-SC-23)", async () => {
+    batchHasActiveBids.mockResolvedValue(true);
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "cash",
+        memberNote: null,
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toMatchObject({
+      message: ORDER_ACTIVE_BID_MESSAGE,
+      status: 409,
+    });
+
+    expect(reserveBatchStock).not.toHaveBeenCalled();
+  });
+
+  it("rejects product trade when batch has active bids (UC-SC-24)", async () => {
+    batchHasActiveBids.mockResolvedValue(true);
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 1,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "trade",
+        memberNote: "A dozen eggs weekly",
+        saleChannel: "trade",
+      }),
+    ).rejects.toMatchObject({
+      message: ORDER_ACTIVE_BID_MESSAGE,
+      status: 409,
+    });
+  });
+
+  it("creates product trade order when trade channel enabled", async () => {
+    batchHasActiveBids.mockResolvedValue(false);
+    txCreate.mockResolvedValue({
+      id: "order_trade",
+      status: "ordered",
+      saleChannel: "trade",
+      fulfillmentMethod: "pickup",
+      paymentPreference: "trade",
+      memberNote: "Jam swap",
+      deliveryFeeCents: null,
+      requestedAt: now,
+    });
+    txItemCreate.mockResolvedValue({
+      productId: "prod_1",
+      quantity: 1,
+      unitPriceCents: 0,
+    });
+
+    const result = await createBuyNowOrder("member_1", {
+      batchId: "batch_1",
+      productId: "prod_1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "trade",
+      memberNote: "Jam swap",
+      saleChannel: "trade",
+    });
+
+    expect(result.orderId).toBe("order_trade");
+    expect(txCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          saleChannel: "trade",
+          paymentPreference: "trade",
+        }),
+      }),
+    );
+    expect(txItemCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ unitPriceCents: 0 }),
+      }),
+    );
   });
 
   it("maps sold-out stock errors", async () => {

@@ -21,7 +21,7 @@ import {
   ORDER_TRADE_NOTE_MESSAGE,
 } from "./types";
 
-function assertPaymentAllowed(
+function assertBuyNowPaymentAllowed(
   paymentPreference: PaymentPref,
   acceptTrade: boolean,
   memberNote: string | null | undefined,
@@ -39,8 +39,12 @@ function assertPaymentAllowed(
   }
 }
 
-export async function createBuyNowOrder(memberId: string, body: CreateOrderBody) {
+export async function createMemberProductOrder(
+  memberId: string,
+  body: CreateOrderBody,
+) {
   const now = new Date();
+  const isTradeChannel = body.saleChannel === "trade";
 
   const member = await prisma.person.findUnique({
     where: { id: memberId },
@@ -79,14 +83,28 @@ export async function createBuyNowOrder(memberId: string, body: CreateOrderBody)
     throw new OrderServiceError("Producer not found", 404);
   }
 
-  const priceCents = readBuyNowPriceCents(product.channels);
-  if (priceCents === null) {
-    throw new OrderServiceError("Buy now is not enabled for this product.", 409);
-  }
-
   const acceptTrade =
     product.channels.find((c) => c.channel === "trade")?.enabled ?? false;
-  assertPaymentAllowed(body.paymentPreference, acceptTrade, body.memberNote);
+
+  const buyNowPriceCents = readBuyNowPriceCents(product.channels);
+
+  let unitPriceCents: number;
+  if (isTradeChannel) {
+    if (!acceptTrade) {
+      throw new OrderServiceError("Trade is not enabled for this product.", 409);
+    }
+    unitPriceCents = 0;
+  } else {
+    if (buyNowPriceCents === null) {
+      throw new OrderServiceError("Buy now is not enabled for this product.", 409);
+    }
+    unitPriceCents = buyNowPriceCents;
+    assertBuyNowPaymentAllowed(
+      body.paymentPreference,
+      acceptTrade,
+      body.memberNote,
+    );
+  }
 
   const deliveryConfig = serializeDeliveryConfig(
     producer.producerDeliveryConfig,
@@ -170,7 +188,7 @@ export async function createBuyNowOrder(memberId: string, body: CreateOrderBody)
           orderId: order.id,
           productId: product.id,
           quantity: body.quantity,
-          unitPriceCents: priceCents,
+          unitPriceCents,
         },
       });
 
@@ -196,3 +214,6 @@ export async function createBuyNowOrder(memberId: string, body: CreateOrderBody)
 
   return created;
 }
+
+/** @deprecated Use createMemberProductOrder */
+export const createBuyNowOrder = createMemberProductOrder;

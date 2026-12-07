@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/api/session-auth";
-import { createBuyNowOrder } from "@/lib/order/order-create";
+import { createMemberProductOrder } from "@/lib/order/order-create";
 import { OrderServiceError } from "@/lib/order/order-errors";
 import { parseCreateOrderBody } from "@/lib/order/order-validation";
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await createBuyNowOrder(auth.userId, parsed.value);
+    const result = await createMemberProductOrder(auth.userId, parsed.value);
     return NextResponse.json(
       { order: result.summary, ref: result.orderId },
       { status: 201 },
