@@ -620,6 +620,9 @@ Products are created in two layers, presented as a single form with an expandabl
 **Cancel a bid:**
 - Before close. Reason required. Bids → `lost`. Bidders notified. Stock released.
 
+**View bids (producer):**
+- Bid management lists each bid with the bidder's display name; logged-in members can open the bidder's profile (`/members/{personId}`). Member-facing bid surfaces show only the member's own bid context and aggregate amounts (not other bidders' identities).
+
 **After close:**
 - No winner → stock released; batch `available_quantity` restored.
 - Provisional winner → awaiting confirmation within the window.
