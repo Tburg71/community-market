@@ -9,10 +9,20 @@ import {
   buildBrowseCatalogItem,
   pickupWindowStart,
 } from "@/lib/member/browse-catalog";
-import { batchIdsWithActiveBids } from "@/lib/order/batch-active-bid-flags";
+import { minimumBidCents } from "@/lib/bid/minimum";
 import { productDetailDeliveryLines } from "@/lib/member/delivery-eligibility";
+import { batchIdsWithActiveBids } from "@/lib/order/batch-active-bid-flags";
 
 const DETAIL_BATCH_STATUSES: BatchStatus[] = ["open", "scheduled"];
+
+export type ProductDetailOpenAuction = {
+  auctionId: string;
+  endsAt: string;
+  currentHighCents: number | null;
+  minimumBidCents: number;
+  memberHasActiveBid: boolean;
+  memberBidRef: string | null;
+};
 
 export type ProductDetailBatch = {
   id: string;
@@ -30,6 +40,7 @@ export type ProductDetailBatch = {
   acceptingOrders: boolean;
   closeAt: string;
   hasActiveBid: boolean;
+  openAuction: ProductDetailOpenAuction | null;
 };
 
 export type ProductDetailDto = {
@@ -46,7 +57,35 @@ export type ProductDetailDto = {
   subscribed: boolean;
   producerSkills: string[];
   producerTagline: string | null;
+  canBid: boolean;
 };
+
+export function buildProductDetailOpenAuction(input: {
+  auctionId: string;
+  endsAt: Date;
+  reserveCents: number | null;
+  currentHighCents: number | null;
+  incrementCents: number;
+  memberBidRef: string | null;
+  now: Date;
+}): ProductDetailOpenAuction | null {
+  if (input.endsAt.getTime() <= input.now.getTime()) {
+    return null;
+  }
+  const minimum = minimumBidCents({
+    currentHighCents: input.currentHighCents,
+    reserveCents: input.reserveCents,
+    incrementCents: input.incrementCents,
+  });
+  return {
+    auctionId: input.auctionId,
+    endsAt: input.endsAt.toISOString(),
+    currentHighCents: input.currentHighCents,
+    minimumBidCents: minimum,
+    memberHasActiveBid: input.memberBidRef != null,
+    memberBidRef: input.memberBidRef,
+  };
+}
 
 function pickupEndTs(window: unknown): Date | null {
   if (
@@ -159,11 +198,19 @@ export async function loadMemberProductDetail(
     memberPostalCode: person.postalCode,
   });
 
-  const activeBidBatchIds = await batchIdsWithActiveBids(
-    product.batches.map((b) => b.id),
-  );
-
   const detailNow = new Date();
+  const batchIds = product.batches.map((b) => b.id);
+  const [activeBidBatchIds, openAuctionByBatchId] = await Promise.all([
+    batchIdsWithActiveBids(batchIds),
+    loadOpenAuctionSummariesByBatch({
+      batchIds,
+      memberId,
+      auctionChannelEnabled: product.channels.some(
+        (c) => c.channel === "auction" && c.enabled,
+      ),
+      now: detailNow,
+    }),
+  ]);
 
   const batches: ProductDetailBatch[] = product.batches
     .map((batch) => {
@@ -207,6 +254,7 @@ export async function loadMemberProductDetail(
         acceptingOrders,
         closeAt: batch.closeAt.toISOString(),
         hasActiveBid: activeBidBatchIds.has(batch.id),
+        openAuction: openAuctionByBatchId.get(batch.id) ?? null,
       };
     })
     .sort((a, b) => {
@@ -232,7 +280,87 @@ export async function loadMemberProductDetail(
     subscribed: Boolean(subscription),
     producerSkills: skills.map((s) => s.skill),
     producerTagline: producer.producerProfile?.tagline ?? null,
+    canBid: producer.id !== memberId,
   };
+}
+
+async function loadOpenAuctionSummariesByBatch(input: {
+  batchIds: string[];
+  memberId: string;
+  auctionChannelEnabled: boolean;
+  now: Date;
+}): Promise<Map<string, ProductDetailOpenAuction>> {
+  const result = new Map<string, ProductDetailOpenAuction>();
+  if (!input.auctionChannelEnabled || input.batchIds.length === 0) {
+    return result;
+  }
+
+  const openAuctions = await prisma.auction.findMany({
+    where: {
+      batchId: { in: input.batchIds },
+      status: "open",
+      endsAt: { gt: input.now },
+    },
+    select: {
+      id: true,
+      batchId: true,
+      endsAt: true,
+      reserveCents: true,
+    },
+  });
+  if (openAuctions.length === 0) {
+    return result;
+  }
+
+  const auctionIds = openAuctions.map((a) => a.id);
+  const config = await prisma.systemConfig.findUnique({ where: { id: 1 } });
+  const incrementCents = config?.auctionBidMinimumCents ?? 100;
+
+  const [highBids, memberBids] = await Promise.all([
+    prisma.bid.findMany({
+      where: {
+        auctionId: { in: auctionIds },
+        status: { in: ["active", "provisional"] },
+      },
+      orderBy: [{ amountCents: "desc" }, { placedAt: "asc" }],
+      select: { auctionId: true, amountCents: true },
+    }),
+    prisma.bid.findMany({
+      where: {
+        auctionId: { in: auctionIds },
+        memberId: input.memberId,
+        status: "active",
+      },
+      select: { id: true, auctionId: true },
+    }),
+  ]);
+
+  const highByAuctionId = new Map<string, number>();
+  for (const row of highBids) {
+    if (!highByAuctionId.has(row.auctionId)) {
+      highByAuctionId.set(row.auctionId, row.amountCents);
+    }
+  }
+  const memberBidRefByAuctionId = new Map(
+    memberBids.map((b) => [b.auctionId, b.id] as const),
+  );
+
+  for (const auction of openAuctions) {
+    const summary = buildProductDetailOpenAuction({
+      auctionId: auction.id,
+      endsAt: auction.endsAt,
+      reserveCents: auction.reserveCents,
+      currentHighCents: highByAuctionId.get(auction.id) ?? null,
+      incrementCents,
+      memberBidRef: memberBidRefByAuctionId.get(auction.id) ?? null,
+      now: input.now,
+    });
+    if (summary) {
+      result.set(auction.batchId, summary);
+    }
+  }
+
+  return result;
 }
 
 export function formatSizeLine(
