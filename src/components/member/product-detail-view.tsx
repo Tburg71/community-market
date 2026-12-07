@@ -7,12 +7,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProducerLine } from "@/components/member/producer-line";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
-import type { ProductDetailDto } from "@/lib/member/product-detail-service";
-import type { ProductDetailBatch } from "@/lib/member/product-detail-service";
+import type {
+  ProductDetailBatch,
+  ProductDetailDto,
+  ProductDetailOpenAuction,
+} from "@/lib/member/product-detail-service";
 import {
   formatPrice,
   formatSizeLine,
 } from "@/lib/member/product-detail-service";
+import { formatBidMoney } from "@/lib/bid/types";
 import { PRODUCT_DETAIL_ACTIVE_BID_HINT } from "@/lib/order/types";
 
 function formatPickupTime(start: string | null, end: string | null): string {
@@ -47,6 +51,178 @@ function defaultBuyableBatchId(
   return candidate?.id ?? null;
 }
 
+function formatAuctionCountdown(endsAt: string): string | null {
+  const endMs = new Date(endsAt).getTime();
+  const remaining = endMs - Date.now();
+  if (remaining <= 0) {
+    return "Auction ended";
+  }
+  const totalMinutes = Math.floor(remaining / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0) {
+    return `Ends in ${hours}h ${minutes}m`;
+  }
+  if (minutes > 0) {
+    return `Ends in ${minutes}m`;
+  }
+  return "Ends soon";
+}
+
+function BatchOpenAuctionPanel({
+  auction,
+  canBid,
+  expanded,
+  onToggleExpand,
+  onPlaced,
+}: {
+  auction: ProductDetailOpenAuction;
+  canBid: boolean;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onPlaced: (bidRef: string) => void;
+}) {
+  const [amountInput, setAmountInput] = useState("");
+  const [placing, setPlacing] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState<string | null>(null);
+
+  const defaultAmount = useMemo(
+    () => (auction.minimumBidCents / 100).toFixed(2),
+    [auction.minimumBidCents],
+  );
+
+  useEffect(() => {
+    const tick = () => setCountdown(formatAuctionCountdown(auction.endsAt));
+    tick();
+    const id = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(id);
+  }, [auction.endsAt]);
+
+  useEffect(() => {
+    if (expanded && amountInput === "") {
+      setAmountInput(defaultAmount);
+    }
+  }, [expanded, defaultAmount, amountInput]);
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    setPlacing(true);
+    setFormError(null);
+
+    const parsed = Number.parseFloat(amountInput.replace(/,/g, ""));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setFormError("Enter a valid amount.");
+      setPlacing(false);
+      return;
+    }
+    const amountCents = Math.round(parsed * 100);
+
+    const res = await fetch("/api/bids", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        auctionId: auction.auctionId,
+        amountCents,
+      }),
+    });
+
+    const payload = (await res.json()) as {
+      error?: string;
+      bid?: { ref: string };
+    };
+
+    if (!res.ok) {
+      setFormError(payload.error ?? "Could not place bid.");
+      setPlacing(false);
+      return;
+    }
+
+    const bidRef = payload.bid?.ref;
+    if (bidRef) {
+      onPlaced(bidRef);
+    }
+    setPlacing(false);
+  }
+
+  const highLine =
+    auction.currentHighCents != null
+      ? `Current high: ${formatBidMoney(auction.currentHighCents)}`
+      : "No bids yet";
+
+  return (
+    <div className="mt-3 border-t border-neutral-100 pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex rounded-full bg-secondary/15 px-2 py-0.5 text-xs font-semibold text-secondary">
+          Bid live
+        </span>
+        {countdown && countdown !== "Auction ended" ? (
+          <span className="text-xs text-neutral-600">{countdown}</span>
+        ) : null}
+      </div>
+      <p className="mt-2 text-xs text-neutral-700">{highLine}</p>
+      <p className="mt-1 text-xs font-semibold text-neutral-800">
+        Minimum bid: {formatBidMoney(auction.minimumBidCents)}
+      </p>
+      {auction.memberHasActiveBid && auction.memberBidRef ? (
+        <Link
+          href={`/bid/${auction.memberBidRef}`}
+          className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary"
+          onClick={(event) => event.stopPropagation()}
+        >
+          View bid
+        </Link>
+      ) : canBid ? (
+        expanded ? (
+          <form
+            className="mt-3 flex flex-col gap-2"
+            onSubmit={(event) => void onSubmit(event)}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <label className="text-xs font-semibold text-neutral-700">
+              Your bid
+              <input
+                type="text"
+                inputMode="decimal"
+                value={amountInput}
+                onChange={(event) => setAmountInput(event.target.value)}
+                className="mt-1 flex h-11 w-full rounded-md border border-neutral-300 px-3 text-sm text-neutral-900"
+                aria-label="Bid amount in dollars"
+              />
+            </label>
+            {formError ? (
+              <p className="text-xs font-medium text-danger">{formError}</p>
+            ) : null}
+            <button
+              type="submit"
+              disabled={placing}
+              className="flex h-11 items-center justify-center rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {placing ? "Placing…" : "Place bid"}
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            className="mt-3 min-h-11 text-sm font-semibold text-primary"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleExpand();
+            }}
+          >
+            Place bid
+          </button>
+        )
+      ) : (
+        <p className="mt-2 text-xs text-neutral-600">
+          You cannot bid on your own product.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ProductDetailView({ productId }: { productId: string }) {
   const router = useRouter();
   const [detail, setDetail] = useState<ProductDetailDto | null>(null);
@@ -57,6 +233,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [notifyPending, setNotifyPending] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+  const [expandedBidBatchId, setExpandedBidBatchId] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/member/products/${productId}`);
@@ -139,6 +318,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const canBuyNow = batchAvailable && priceCents != null;
   const canTrade = batchAvailable && product.acceptTrade;
   const blockedByActiveBid = selectedBatch?.hasActiveBid === true;
+  const selectedOpenAuction = selectedBatch?.openAuction ?? null;
 
   const buyNowLabel = selectedBatch
     ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
@@ -276,6 +456,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
             {batchSlice.map((batch) => (
               <li
                 key={batch.id}
+                id={`batch-row-${batch.id}`}
                 className={`rounded-md border bg-white p-3 text-sm ${
                   batch.id === selectedBatchId
                     ? "border-primary ring-1 ring-primary"
@@ -321,6 +502,21 @@ export function ProductDetailView({ productId }: { productId: string }) {
                   </p>
                 ) : null}
                 </button>
+                {batch.openAuction ? (
+                  <BatchOpenAuctionPanel
+                    auction={batch.openAuction}
+                    canBid={detail.canBid}
+                    expanded={expandedBidBatchId === batch.id}
+                    onToggleExpand={() =>
+                      setExpandedBidBatchId((current) =>
+                        current === batch.id ? null : batch.id,
+                      )
+                    }
+                    onPlaced={(bidRef) => {
+                      router.push(`/bid/${bidRef}`);
+                    }}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>
@@ -432,6 +628,29 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 : blockedByActiveBid
                   ? "Trade unavailable — bid in progress"
                   : "Select an open date to trade"}
+            </button>
+          ) : null}
+          {selectedOpenAuction?.memberHasActiveBid &&
+          selectedOpenAuction.memberBidRef ? (
+            <Link
+              href={`/bid/${selectedOpenAuction.memberBidRef}`}
+              className="flex h-12 w-full items-center justify-center rounded-md border border-neutral-300 bg-white text-sm font-semibold text-primary"
+            >
+              View bid
+            </Link>
+          ) : selectedOpenAuction && detail.canBid ? (
+            <button
+              type="button"
+              className="flex h-12 w-full items-center justify-center rounded-md border border-neutral-300 bg-white text-sm font-semibold text-primary"
+              onClick={() => {
+                if (!selectedBatchId) return;
+                setExpandedBidBatchId(selectedBatchId);
+                document
+                  .getElementById(`batch-row-${selectedBatchId}`)
+                  ?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }}
+            >
+              Place bid on this date
             </button>
           ) : null}
         </div>

@@ -186,6 +186,7 @@ export async function loadCheckoutContext(
       closeAt: batch.closeAt.toISOString(),
       maxQuantity,
       hasActiveBid,
+      openAuction: null,
     },
     deliveryEligibility,
     deliveryFeeCents: effective.deliveryFeeCents,
