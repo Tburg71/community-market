@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./order-notifications", () => ({
-  dispatchOrderCreatedNotification: vi.fn(),
+  dispatchOrderCreatedNotification: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("./active-bids", () => ({

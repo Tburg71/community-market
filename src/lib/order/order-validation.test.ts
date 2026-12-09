@@ -30,6 +30,30 @@ describe("parseCreateOrderBody", () => {
     }
   });
 
+  it("accepts trade channel without member note", () => {
+    const parsed = parseCreateOrderBody({
+      batchId: "b1",
+      productId: "p1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "trade",
+      saleChannel: "trade",
+    });
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("rejects trade channel with non-trade payment", () => {
+    const parsed = parseCreateOrderBody({
+      batchId: "b1",
+      productId: "p1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "cash",
+      saleChannel: "trade",
+    });
+    expect(parsed.ok).toBe(false);
+  });
+
   it("rejects invalid fulfillment", () => {
     const parsed = parseCreateOrderBody({
       batchId: "b1",

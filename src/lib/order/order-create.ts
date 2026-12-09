@@ -205,11 +205,13 @@ export async function createMemberProductOrder(
     throw error;
   }
 
-  dispatchOrderCreatedNotification({
+  void dispatchOrderCreatedNotification({
     orderId: created.orderId,
     producerId: producer.id,
     memberId,
     batchId: batch.id,
+  }).catch((error) => {
+    console.error("order created notification failed", error);
   });
 
   return created;
