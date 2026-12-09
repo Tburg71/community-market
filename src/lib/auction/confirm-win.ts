@@ -227,11 +227,13 @@ export async function confirmAuctionWinWithNotify(
     select: { batchId: true, producerId: true, memberId: true },
   });
   if (batch) {
-    dispatchOrderCreatedNotification({
+    void dispatchOrderCreatedNotification({
       orderId: created.orderId,
       producerId: batch.producerId,
       memberId: batch.memberId,
       batchId: batch.batchId,
+    }).catch((error) => {
+      console.error("order created notification failed", error);
     });
   }
   return created;
