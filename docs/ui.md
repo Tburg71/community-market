@@ -1278,11 +1278,13 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  ┌───────────────────────────────────┐  │
 │  │ Raw milk · Rosa's Kitchen         │  │  Order row
 │  │ 1 gallon · $8.00                  │  │
-│  │ Pickup Sat, Nov 14 · [Ready]      │  │  Status badge
+│  │ Placed Nov 12, 3:42 PM              │  │  Order placed (timeline format)
+│  │ Pickup Sat, Nov 14 · [Ready]      │  │  Pickup + status badge
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
 │  │ Butter · Rosa's Kitchen           │  │
 │  │ 1 lb · $12.00                     │  │
+│  │ Placed Nov 13, 10:15 AM             │  │
 │  │ Pickup Sat, Nov 21 · [Ordered]    │  │
 │  └───────────────────────────────────┘  │
 │                                         │
@@ -1290,6 +1292,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  ┌───────────────────────────────────┐  │
 │  │ Eggs · Sarah's Farm               │  │
 │  │ 1 dozen · $6.00                   │  │
+│  │ Placed Oct 10, 2:00 PM              │  │
 │  │ Picked up Oct 12 · [Picked up]    │  │
 │  └───────────────────────────────────┘  │
 │                                         │
@@ -1299,7 +1302,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **Tabs**
-- **Orders:** list of orders grouped by Active / Past.
+- **Orders:** list of orders grouped by Active / Past. Each order row shows **order placed** date/time on its own line (`Placed` + timeline format), then pickup or picked-up date and status badge.
 - **Bids:** active bids (auction open, member is high bidder or not) and past bids (won, lost).
 - **Queue:** active queue entries with target date and position.
 
@@ -2781,11 +2784,13 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │  TODAY (pickup)                         │  Group by batch date
 │  ┌───────────────────────────────────┐  │
 │  │ Alice · Raw milk · 1 gallon       │  │  Order row
-│  │ Sat, Nov 14 · Pickup · [Ready]    │  │
+│  │ Placed Nov 12, 3:42 PM            │  │  Order placed (timeline format)
+│  │ Sat, Nov 14 · Pickup · [Ready]    │  │  Pickup date + fulfillment + badge
 │  │ Cash                              │  │
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
 │  │ Bob · Butter · 1 lb               │  │
+│  │ Placed Nov 12, 4:10 PM            │  │
 │  │ Sat, Nov 14 · Delivery · [Ready]  │  │
 │  │ Cash · $5 delivery fee            │  │
 │  └───────────────────────────────────┘  │
@@ -2793,6 +2798,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │  NEXT                                   │
 │  ┌───────────────────────────────────┐  │
 │  │ Carol · Raw milk · 1 gallon       │  │
+│  │ Placed Nov 13, 9:05 AM            │  │
 │  │ Sun, Nov 15 · Pickup · [Ordered]  │  │
 │  │ Trade                             │  │
 │  └───────────────────────────────────┘  │
@@ -2804,7 +2810,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 
 **Notes**
 - Producer sees only their orders.
-- Each row shows: member first name, product, quantity, batch pickup date, fulfillment method, status badge, payment preference.
+- Each row shows: member first name, product, quantity, **order placed** date/time (`Placed` + same format as order detail timeline), batch pickup date, fulfillment method, status badge, payment preference.
 - Orders grouped by batch pickup date (Today / Next / Later / Past).
 - Tap order → P14.
 

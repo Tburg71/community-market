@@ -41,7 +41,7 @@ function OrderRow({ order }: { order: ProducerOrderListItemDto }) {
         <StatusPill label={order.statusLabel} />
       </div>
       <p className="text-sm text-neutral-600">
-        {order.pickupDateLabel} · {fulfillment}
+        {order.placedLine} · {order.pickupDateLabel} · {fulfillment}
       </p>
       <p className="text-sm text-neutral-700">
         {order.paymentLine}

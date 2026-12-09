@@ -12,6 +12,7 @@ export type ProducerOrderListItemDto = {
   productSummary: string;
   quantity: number;
   pickupDateLabel: string;
+  placedLine: string;
   fulfillmentMethod: FulfillmentKind;
   paymentLine: string;
   deliveryFeeLabel: string | null;

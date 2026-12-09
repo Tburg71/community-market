@@ -22,6 +22,7 @@ import type {
 import {
   canMemberCancelOrder,
   formatOrderDisplayRef,
+  formatOrderPlacedLine,
   formatPaymentPreferenceLabel,
   formatPickupAddressLine,
   formatUsPhoneDisplay,
@@ -124,6 +125,7 @@ function listItemFromRow(
     productSummary: productSummaryForOrder(row),
     quantity: totalQuantity(row),
     pickupDateLabel,
+    placedLine: formatOrderPlacedLine(row.requestedAt.toISOString()),
     fulfillmentMethod: row.fulfillmentMethod,
     paymentLine: formatPaymentPreferenceLabel(row.paymentPreference, totalLabel),
     deliveryFeeLabel: deliveryFee,
