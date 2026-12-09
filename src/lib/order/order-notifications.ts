@@ -55,12 +55,32 @@ export async function dispatchOrderCreatedNotification(input: {
     select: {
       saleChannel: true,
       fulfillmentMethod: true,
+      memberNote: true,
       member: { select: { displayName: true } },
       items: { select: { quantity: true } },
+      skillsWanted: {
+        select: { skillWanted: { select: { skill: true } } },
+      },
     },
   });
 
   if (!order) return;
+
+  const skillLabels = (order.skillsWanted ?? []).map(
+    (row) => row.skillWanted.skill,
+  );
+  if (skillLabels.length > 0) {
+    const memberName = memberFirstName(order.member.displayName);
+    const skillsList = skillLabels.join(", ");
+    const note = order.memberNote?.trim()
+      ? truncateNote(order.memberNote.trim())
+      : "";
+    const link = `${resolveAppBaseUrl()}/producer/orders/${input.orderId}`;
+    const notePart = note ? `: '${note}'` : "";
+    const body = `New trade offer from ${memberName} for ${skillsList}${notePart}. ${link}`;
+    await sendTransactionalSms({ to: producerPhone, body });
+    return;
+  }
 
   const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
   const itemsLabel = itemCount === 1 ? "1 item" : `${itemCount} items`;
@@ -71,6 +91,26 @@ export async function dispatchOrderCreatedNotification(input: {
 
   const body = `New order from ${memberName} (${channel}): ${itemsLabel}, ${fulfillment}. ${link}`;
   await sendTransactionalSms({ to: producerPhone, body });
+}
+
+function truncateNote(note: string, max = 80): string {
+  if (note.length <= max) return note;
+  return `${note.slice(0, max - 1)}…`;
+}
+
+export async function dispatchSkillsTradeOrderNotification(input: {
+  orderId: string;
+  producerId: string;
+  memberId: string;
+  skillLabels: string[];
+  memberNote: string;
+}): Promise<void> {
+  await dispatchOrderCreatedNotification({
+    orderId: input.orderId,
+    producerId: input.producerId,
+    memberId: input.memberId,
+    batchId: null,
+  });
 }
 
 export function dispatchOrderCancelledNotification(input: {

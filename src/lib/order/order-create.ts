@@ -9,7 +9,7 @@ import { readBuyNowPriceCents } from "@/lib/member/browse-catalog";
 
 import { batchHasActiveBids } from "./active-bids";
 import { OrderServiceError } from "./order-errors";
-import type { CreateOrderBody } from "./order-validation";
+import type { CreateProductOrderBody } from "./order-validation";
 import { dispatchOrderCreatedNotification } from "./order-notifications";
 import { buildPickupLocationSnapshot } from "./pickup-snapshot";
 import { serializeOrderSummary } from "./serialize";
@@ -41,7 +41,7 @@ function assertBuyNowPaymentAllowed(
 
 export async function createMemberProductOrder(
   memberId: string,
-  body: CreateOrderBody,
+  body: CreateProductOrderBody,
 ) {
   const now = new Date();
   const isTradeChannel = body.saleChannel === "trade";

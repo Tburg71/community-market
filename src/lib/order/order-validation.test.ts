@@ -54,6 +54,17 @@ describe("parseCreateOrderBody", () => {
     expect(parsed.ok).toBe(false);
   });
 
+  it("accepts skills trade payload", () => {
+    const parsed = parseCreateOrderBody({
+      saleChannel: "trade",
+      paymentPreference: "trade",
+      skillWantedIds: ["sw1", "sw2"],
+      memberNote: "Weekend help",
+      fulfillmentMethod: "pickup",
+    });
+    expect(parsed.ok).toBe(true);
+  });
+
   it("rejects invalid fulfillment", () => {
     const parsed = parseCreateOrderBody({
       batchId: "b1",

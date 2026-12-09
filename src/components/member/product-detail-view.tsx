@@ -605,7 +605,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
           <p className="mt-2 text-sm text-neutral-500">No skills listed yet.</p>
         )}
         <Link
-          href="/skills"
+          href={`/skills?producerId=${encodeURIComponent(product.producer.id)}`}
           className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary"
         >
           See all skills wanted
