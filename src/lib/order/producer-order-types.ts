@@ -57,6 +57,7 @@ export type ProducerOrderDetailDto = {
   canEditSettled: boolean;
   canCancel: boolean;
   trustRating: OrderTrustRatingStateDto | null;
+  skillLabels: string[];
   items: Array<{
     productId: string;
     name: string;

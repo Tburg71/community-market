@@ -138,6 +138,22 @@ export function ProducerOrderDetailView({
       <main className="flex flex-col gap-6 px-4 py-6 pb-[calc(4rem+11.25rem+env(safe-area-inset-bottom,0px))]">
         <StatusBadge label={order.statusLabel} />
 
+        {order.skillLabels.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <SectionTitle>SKILLS OFFERED</SectionTitle>
+            <ul className="flex flex-col gap-2">
+              {order.skillLabels.map((skill) => (
+                <li
+                  key={skill}
+                  className="rounded-md border border-neutral-200 bg-white p-3 text-sm font-semibold text-neutral-900"
+                >
+                  {skill}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <div className="flex flex-col gap-3">
           {order.items.map((item) => (
             <div

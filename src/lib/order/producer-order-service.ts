@@ -53,6 +53,9 @@ const orderListInclude = {
       },
     },
   },
+  skillsWanted: {
+    include: { skillWanted: { select: { skill: true } } },
+  },
 } as const;
 
 type ListRow = Awaited<
@@ -82,15 +85,27 @@ function formatPickupTimeRange(start: Date | null, end: Date | null): string {
   return `${startLabel}–${endLabel}`;
 }
 
+function skillLabelsFromOrder(row: {
+  skillsWanted: Array<{ skillWanted: { skill: string } }>;
+}): string[] {
+  return row.skillsWanted.map((entry) => entry.skillWanted.skill);
+}
+
 function productSummaryForOrder(row: ListRow): string {
   const item = row.items[0];
-  if (!item) return "Order";
-  const size = formatSizeLine(
-    item.product.sizeValue.toString(),
-    item.product.sizeUnit,
-    item.product.sizeUnitNote,
-  );
-  return `${item.product.name} · ${size}`;
+  if (item) {
+    const size = formatSizeLine(
+      item.product.sizeValue.toString(),
+      item.product.sizeUnit,
+      item.product.sizeUnitNote,
+    );
+    return `${item.product.name} · ${size}`;
+  }
+  const skills = skillLabelsFromOrder(row);
+  if (skills.length > 0) {
+    return skills.join(", ");
+  }
+  return "Order";
 }
 
 function totalQuantity(row: ListRow): number {
@@ -301,10 +316,14 @@ export async function loadProducerOrderDetail(
           },
         },
       },
+      skillsWanted: {
+        include: { skillWanted: { select: { skill: true } } },
+      },
     },
   });
 
-  if (!order || order.items.length === 0) {
+  const skillLabels = order ? skillLabelsFromOrder(order) : [];
+  if (!order || (order.items.length === 0 && skillLabels.length === 0)) {
     return null;
   }
 
@@ -418,6 +437,7 @@ export async function loadProducerOrderDetail(
       producerDisplayName: order.producer.displayName,
       ratings: order.trustRatings,
     }),
+    skillLabels,
     items: order.items.map((item) => {
       const image =
         item.product.media.find((m) => m.kind === "image") ??
