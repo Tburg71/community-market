@@ -74,6 +74,11 @@ export function formatTimelineWhen(iso: string): string {
   }).format(date);
 }
 
+/** List/card copy for when the member placed the order (matches M9/P14 timeline). */
+export function formatOrderPlacedLine(requestedAtIso: string): string {
+  return `Placed ${formatTimelineWhen(requestedAtIso)}`;
+}
+
 export function buildOrderTimeline(input: {
   status: OrderStatus;
   requestedAt: string;
