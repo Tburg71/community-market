@@ -52,6 +52,36 @@ describe("dispatchOrderCreatedNotification", () => {
     });
   });
 
+  it("sends skills trade SMS listing all skills", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: "+15551234567",
+      smsOptIn: true,
+    } as never);
+    vi.mocked(prisma.order.findUnique).mockResolvedValue({
+      saleChannel: "trade",
+      fulfillmentMethod: "pickup",
+      memberNote: "I can milk goats",
+      member: { displayName: "Alex Rivera" },
+      items: [],
+      skillsWanted: [
+        { skillWanted: { skill: "Farm labor" } },
+        { skillWanted: { skill: "Web design" } },
+      ],
+    } as never);
+
+    await dispatchOrderCreatedNotification({
+      orderId: "order_skills",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: null,
+    });
+
+    expect(sendTransactionalSms).toHaveBeenCalledWith({
+      to: "+15551234567",
+      body: "New trade offer from Alex for Farm labor, Web design: 'I can milk goats'. https://example.test/producer/orders/order_skills",
+    });
+  });
+
   it("skips SMS when producer has no phone or opt-out", async () => {
     vi.mocked(prisma.person.findUnique).mockResolvedValue({
       phoneE164: null,

@@ -25,9 +25,19 @@ const buyNowOrderSchema = orderCoreSchema.extend({
   paymentPreference: paymentSchema,
 });
 
-const tradeOrderSchema = orderCoreSchema.extend({
+const productTradeOrderSchema = orderCoreSchema.extend({
   saleChannel: z.literal(SaleChannel.trade),
   paymentPreference: z.literal(PaymentPref.trade),
+});
+
+const skillsTradeOrderSchema = z.object({
+  saleChannel: z.literal(SaleChannel.trade),
+  paymentPreference: z.literal(PaymentPref.trade),
+  skillWantedIds: z.array(z.string().min(1)).min(1),
+  memberNote: z.string().trim().min(1).max(2000),
+  fulfillmentMethod: fulfillmentSchema,
+  productId: z.string().min(1).optional().nullable(),
+  batchId: z.string().min(1).optional().nullable(),
 });
 
 export const createOrderBodySchema = z.preprocess((data) => {
@@ -35,9 +45,19 @@ export const createOrderBodySchema = z.preprocess((data) => {
     return { ...data, saleChannel: SaleChannel.buy_now };
   }
   return data;
-}, z.union([buyNowOrderSchema, tradeOrderSchema]));
+}, z.union([buyNowOrderSchema, productTradeOrderSchema, skillsTradeOrderSchema]));
 
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
+export type CreateProductOrderBody = z.infer<
+  typeof buyNowOrderSchema | typeof productTradeOrderSchema
+>;
+export type CreateSkillsTradeOrderBody = z.infer<typeof skillsTradeOrderSchema>;
+
+export function isSkillsTradeOrderBody(
+  body: CreateOrderBody,
+): body is CreateSkillsTradeOrderBody {
+  return "skillWantedIds" in body;
+}
 
 export function parseCreateOrderBody(data: unknown) {
   const parsed = createOrderBodySchema.safeParse(data);

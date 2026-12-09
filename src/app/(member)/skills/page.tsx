@@ -1,10 +1,31 @@
-import { AppHeader } from "@/components/layout/app-header";
+import { redirect } from "next/navigation";
 
-export default function Page() {
+import { AppHeader } from "@/components/layout/app-header";
+import { SkillsWantedBrowse } from "@/components/member/skills-wanted-browse";
+import { auth } from "@/lib/auth";
+import { listActiveSkillsForBrowse } from "@/lib/skill-wanted/service";
+
+type PageProps = {
+  searchParams: Promise<{ producerId?: string }>;
+};
+
+export default async function SkillsWantedBrowsePage({ searchParams }: PageProps) {
+  const session = await auth();
+  if (!session?.user) {
+    redirect("/signin?callbackUrl=%2Fskills");
+  }
+
+  const { producerId } = await searchParams;
+  const groups = await listActiveSkillsForBrowse({
+    producerId: producerId?.trim() || null,
+  });
+
   return (
     <>
-      <AppHeader title="Skills" />
-      <main className="px-4 py-6 pb-20 text-sm text-neutral-700">Coming in a later task.</main>
+      <AppHeader title="Skills wanted" />
+      <main>
+        <SkillsWantedBrowse groups={groups} />
+      </main>
     </>
   );
 }

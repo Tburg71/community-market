@@ -1,13 +1,10 @@
 import { prisma } from "@/lib/db";
+import { keywordMatchesText } from "@/lib/keyword-alert/match";
 
 export type BatchOpenNotificationResult = {
   keywordAlertsDispatched: number;
   productSubscriptionsDispatched: number;
 };
-
-function keywordMatchesProductName(keyword: string, productName: string): boolean {
-  return productName.toLowerCase().includes(keyword.trim().toLowerCase());
-}
 
 /**
  * Queues keyword-alert and product-subscription recipients when a batch opens.
@@ -31,7 +28,7 @@ export async function dispatchBatchOpenNotifications(
   ]);
 
   const matchingAlerts = keywordAlerts.filter((row) =>
-    keywordMatchesProductName(row.keyword, productName),
+    keywordMatchesText(row.keyword, productName),
   );
 
   const now = new Date();
