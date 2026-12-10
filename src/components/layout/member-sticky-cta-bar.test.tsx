@@ -1,9 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi, afterEach } from "vitest";
 
 import {
+  MemberStickyCtaBar,
   memberStickyCtaContentPadding,
   scrollSubmitErrorIntoView,
 } from "@/components/layout/member-sticky-cta-bar";
+
+afterEach(() => {
+  cleanup();
+});
 
 describe("memberStickyCtaContentPadding", () => {
   it("includes nav, sticky stack, and safe-area", () => {
@@ -38,5 +44,31 @@ describe("scrollSubmitErrorIntoView", () => {
 
   it("no-ops when element is null", () => {
     expect(() => scrollSubmitErrorIntoView(null)).not.toThrow();
+  });
+});
+
+describe("MemberStickyCtaBar", () => {
+  it("renders submit error above CTA inside the fixed stack", () => {
+    render(
+      <MemberStickyCtaBar error="Could not place order.">
+        <button type="button">Place order</button>
+      </MemberStickyCtaBar>,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Could not place order.");
+    expect(alert.className).toContain("bg-danger/10");
+    const stack = alert.parentElement;
+    expect(stack?.className).toContain("z-[45]");
+    expect(stack?.className).toContain("bottom-16");
+    expect(stack?.querySelector("button")).toHaveTextContent("Place order");
+  });
+
+  it("omits error row when error is not set", () => {
+    render(
+      <MemberStickyCtaBar>
+        <button type="button">Place order</button>
+      </MemberStickyCtaBar>,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

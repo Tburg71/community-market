@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  MemberInlineSubmitError,
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
   useMemberStickyCtaErrorScroll,
@@ -54,9 +53,7 @@ export function CheckoutForm({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const submitErrorRef = useRef<HTMLDivElement>(null);
   const noteErrorRef = useRef<HTMLParagraphElement>(null);
-  useMemberStickyCtaErrorScroll(submitError, submitErrorRef);
   useMemberStickyCtaErrorScroll(noteError, noteErrorRef);
 
   const load = useCallback(async () => {
@@ -228,7 +225,7 @@ export function CheckoutForm({
 
   return (
     <div
-      className={`flex flex-col gap-6 px-4 py-4 ${memberStickyCtaContentPadding(false)}`}
+      className={`flex flex-col gap-6 px-4 py-4 ${memberStickyCtaContentPadding(Boolean(submitError))}`}
     >
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
@@ -399,13 +396,7 @@ export function CheckoutForm({
         <p className="mt-1">{totalSummary}</p>
       </section>
 
-      {submitError ? (
-        <MemberInlineSubmitError ref={submitErrorRef}>
-          {submitError}
-        </MemberInlineSubmitError>
-      ) : null}
-
-      <MemberStickyCtaBar>
+      <MemberStickyCtaBar error={submitError}>
         <button
           type="button"
           disabled={submitting}

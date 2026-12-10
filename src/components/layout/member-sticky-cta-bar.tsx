@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from "react";
 
-/** Scroll target for submit errors — must live in normal document flow, not `position: fixed`. */
+/** Scroll target for in-flow submit errors (e.g. note validation), not fixed CTA stack errors. */
 export function scrollSubmitErrorIntoView(
   element: HTMLElement | null | undefined,
   options?: ScrollIntoViewOptions,
@@ -20,9 +20,9 @@ export function scrollSubmitErrorIntoView(
 }
 
 /**
- * When a submit error appears, scroll an in-flow banner into view.
- * Do not attach this to `MemberStickyCtaBar` (`position: fixed`): `scrollIntoView` on
- * fixed elements does not move the document, so the message can stay off-screen.
+ * Scroll an in-flow error banner into view when it appears (e.g. note field errors).
+ * Submit errors on pages with {@link MemberStickyCtaBar} belong in the bar's `error` prop
+ * so they are not painted under the fixed CTA or bottom nav.
  */
 export function useMemberStickyCtaErrorScroll(
   errorMessage: string | null | undefined,
@@ -49,7 +49,7 @@ export function memberStickyCtaContentPadding(
   return `pb-[calc(${navRem}rem+${stickyStackRem}rem+${alertRem}rem+env(safe-area-inset-bottom,0px))]`;
 }
 
-/** Inline submit error in scrollable page content (danger badge styling, docs/ui.md §3.6). */
+/** Inline submit error in scrollable page content (no adjacent fixed CTA). */
 export const MemberInlineSubmitError = forwardRef<
   HTMLDivElement,
   { children: ReactNode }
@@ -65,7 +65,7 @@ export const MemberInlineSubmitError = forwardRef<
   );
 });
 
-/** @deprecated Prefer {@link MemberInlineSubmitError} in page content; fixed alerts are not scroll-reliable. */
+/** @deprecated Use `MemberStickyCtaBar` `error` prop instead. */
 export const MemberStickyCtaAlert = forwardRef<
   HTMLParagraphElement,
   { children: ReactNode }
@@ -81,21 +81,31 @@ export const MemberStickyCtaAlert = forwardRef<
   );
 });
 
-/** Fixed bar above member bottom nav. */
+/** Fixed stack above member bottom nav (`bottom-16`): optional error row, then CTA children. */
 export const MemberStickyCtaBar = forwardRef<
   HTMLDivElement,
   {
-    /** @deprecated Use {@link MemberInlineSubmitError} in scrollable content instead. */
+    /** Submit/action error rendered above children inside this fixed stack (not occluded by nav). */
+    error?: ReactNode;
+    /** @deprecated Use `error` instead. */
     alert?: ReactNode;
     children: ReactNode;
   }
->(function MemberStickyCtaBar({ alert, children }, ref) {
+>(function MemberStickyCtaBar({ error, alert, children }, ref) {
+  const errorContent = error ?? alert;
   return (
     <div
       ref={ref}
-      className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]"
+      className="fixed inset-x-0 bottom-16 z-[45] mx-auto flex max-w-lg flex-col border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]"
     >
-      {alert}
+      {errorContent ? (
+        <div
+          className="mb-2 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger"
+          role="alert"
+        >
+          {errorContent}
+        </div>
+      ) : null}
       {children}
     </div>
   );

@@ -3,13 +3,11 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Copy, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
-  MemberInlineSubmitError,
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
-  useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
@@ -134,14 +132,12 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   };
 
   const showPayment = order.status !== "cancelled";
-  const submitErrorRef = useRef<HTMLDivElement>(null);
   const stickyAlertMessage = cancelError ?? confirmReceiptError;
-  useMemberStickyCtaErrorScroll(stickyAlertMessage, submitErrorRef);
 
   return (
     <>
       <main
-        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(false)}`}
+        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(Boolean(stickyAlertMessage))}`}
       >
         <StatusBadge label={order.statusLabel} />
 
@@ -290,15 +286,10 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
           </ul>
         </section>
 
-        {stickyAlertMessage ? (
-          <MemberInlineSubmitError ref={submitErrorRef}>
-            {stickyAlertMessage}
-          </MemberInlineSubmitError>
-        ) : null}
       </main>
 
       {order.canConfirmReceipt || order.cancellable ? (
-        <MemberStickyCtaBar>
+        <MemberStickyCtaBar error={stickyAlertMessage}>
           {order.canConfirmReceipt ? (
             <button
               type="button"
