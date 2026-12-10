@@ -6,7 +6,7 @@ import { Copy, X } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
 import {
-  MemberStickyCtaAlert,
+  MemberInlineSubmitError,
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
   useMemberStickyCtaErrorScroll,
@@ -134,14 +134,14 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   };
 
   const showPayment = order.status !== "cancelled";
-  const stickyCtaRef = useRef<HTMLDivElement>(null);
+  const submitErrorRef = useRef<HTMLDivElement>(null);
   const stickyAlertMessage = cancelError ?? confirmReceiptError;
-  useMemberStickyCtaErrorScroll(stickyAlertMessage, stickyCtaRef);
+  useMemberStickyCtaErrorScroll(stickyAlertMessage, submitErrorRef);
 
   return (
     <>
       <main
-        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(!!stickyAlertMessage)}`}
+        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(false)}`}
       >
         <StatusBadge label={order.statusLabel} />
 
@@ -290,17 +290,15 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
           </ul>
         </section>
 
+        {stickyAlertMessage ? (
+          <MemberInlineSubmitError ref={submitErrorRef}>
+            {stickyAlertMessage}
+          </MemberInlineSubmitError>
+        ) : null}
       </main>
 
       {order.canConfirmReceipt || order.cancellable ? (
-        <MemberStickyCtaBar
-          ref={stickyCtaRef}
-          alert={
-            stickyAlertMessage ? (
-              <MemberStickyCtaAlert>{stickyAlertMessage}</MemberStickyCtaAlert>
-            ) : null
-          }
-        >
+        <MemberStickyCtaBar>
           {order.canConfirmReceipt ? (
             <button
               type="button"
