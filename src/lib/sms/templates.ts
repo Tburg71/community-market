@@ -1,16 +1,9 @@
 import { resolveAppBaseUrl } from "@/lib/sms/app-base-url";
+import { renderSmsTemplate } from "@/lib/sms/templates/render-core";
 
-/** Substitutes `{{key}}` placeholders in a template string. */
-export function renderSmsTemplate(
-  template: string,
-  variables: Record<string, string | number>,
-): string {
-  let result = template;
-  for (const [key, value] of Object.entries(variables)) {
-    result = result.split(`{{${key}}}`).join(String(value));
-  }
-  return result;
-}
+export * from "@/lib/sms/templates/keys";
+export * from "@/lib/sms/templates/render-core";
+export * from "@/lib/sms/templates/section82";
 
 const KEYWORD_DIGEST_TEMPLATE =
   "{{count}} new items match your keywords: {{shortList}}. {{link}}";

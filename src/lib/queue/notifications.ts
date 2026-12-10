@@ -1,7 +1,11 @@
 import { formatAvailabilityDate } from "@/lib/member/browse-catalog";
-import { resolveAppBaseUrl } from "@/lib/sms/app-base-url";
 import { loadTransactionalSmsTarget } from "@/lib/sms/person-phone";
 import { sendTransactionalSms } from "@/lib/sms/send-transactional";
+import {
+  renderQueueJoinedBody,
+  renderQueuePromotedBody,
+} from "@/lib/sms/templates";
+import { SMS_TEMPLATE_KEYS } from "@/lib/sms/templates/keys";
 
 export async function dispatchQueueJoinedNotification(input: {
   memberId: string;
@@ -12,12 +16,15 @@ export async function dispatchQueueJoinedNotification(input: {
   const target = await loadTransactionalSmsTarget(input.memberId);
   if (!target) return;
 
-  const link = `${resolveAppBaseUrl()}/queue/${input.queueEntryId}`;
-  const body = `You're #${input.position} in line for ${input.productName}. We'll text you when it's ready. ${link}`;
+  const body = renderQueueJoinedBody({
+    position: input.position,
+    productName: input.productName,
+    queueEntryId: input.queueEntryId,
+  });
   await sendTransactionalSms({
     to: target.phone,
     personId: target.personId,
-    templateKey: "queue_joined",
+    templateKey: SMS_TEMPLATE_KEYS.queueJoined,
     body,
   });
 }
@@ -35,12 +42,16 @@ export async function dispatchQueuePromotedNotification(input: {
   const dateLabel = input.readyAt
     ? formatAvailabilityDate(input.readyAt)
     : "soon";
-  const link = `${resolveAppBaseUrl()}/order/${input.orderId}`;
-  const body = `Your queue entry was promoted to an order! ${input.productName} from ${input.producerName}, ready ${dateLabel}. ${link}`;
+  const body = renderQueuePromotedBody({
+    productName: input.productName,
+    producerName: input.producerName,
+    readyLabel: dateLabel,
+    orderId: input.orderId,
+  });
   await sendTransactionalSms({
     to: target.phone,
     personId: target.personId,
-    templateKey: "queue_promoted",
+    templateKey: SMS_TEMPLATE_KEYS.queuePromoted,
     body,
   });
 }
@@ -57,7 +68,7 @@ export async function dispatchQueueExpiredNotification(input: {
   await sendTransactionalSms({
     to: target.phone,
     personId: target.personId,
-    templateKey: "queue_expired",
+    templateKey: SMS_TEMPLATE_KEYS.queueExpired,
     body,
   });
 }

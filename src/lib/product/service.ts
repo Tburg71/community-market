@@ -127,6 +127,19 @@ export async function createProduct(
       include: productInclude,
     });
     return serializeProduct(full, { batchCount: 0, activeBatchCount: 0 });
+  }).then((product) => {
+    void import("@/lib/product/keyword-create-notifications").then(
+      ({ dispatchProductCreatedKeywordAlerts }) =>
+        dispatchProductCreatedKeywordAlerts({
+          productId: product.id,
+          productName: product.name,
+          grouping: product.grouping,
+          producerId,
+        }).catch((error) => {
+          console.error("product keyword notification failed", error);
+        }),
+    );
+    return product;
   });
 }
 

@@ -326,6 +326,10 @@ export async function cancelProducerAuction(
     throw new AuctionServiceError(BID_CANCEL_CLOSED_MESSAGE, 422);
   }
 
+  const cancelRecipients = existing.bids
+    .filter((row) => row.status === "active" || row.status === "provisional")
+    .map((row) => ({ memberId: row.memberId, bidId: row.id }));
+
   const { auction, bidsLost } = await prisma.$transaction(async (tx) => {
     const current = await tx.auction.findFirst({
       where: { id: auctionId, status: "open" },
@@ -353,11 +357,14 @@ export async function cancelProducerAuction(
     return { auction: updated, bidsLost: bidUpdate.count };
   });
 
-  dispatchBidCancelledNotification({
+  void dispatchBidCancelledNotification({
     auctionId,
     batchId: existing.batchId,
     reason,
     bidsLost,
+    recipients: cancelRecipients,
+  }).catch((error) => {
+    console.error("bid cancel notification failed", error);
   });
 
   return serializeProducerAuctionWithBids(auction, existing.bids);

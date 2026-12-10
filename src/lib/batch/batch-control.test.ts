@@ -16,6 +16,7 @@ vi.mock("./cancel-cascade", () => ({
   cancelOpenAuctionsOnBatch: vi.fn().mockResolvedValue({
     auctionsCancelled: 1,
     bidsLost: 2,
+    bidRecipients: [{ memberId: "mem_bid", bidId: "bid_1" }],
   }),
   executeBatchCancelCascade: vi.fn(),
 }));
@@ -99,6 +100,7 @@ describe("pauseProducerBatch", () => {
     expect(dispatchBatchPauseAuctionNotifications).toHaveBeenCalledWith(
       "batch_1",
       2,
+      [{ memberId: "mem_bid", bidId: "bid_1" }],
     );
   });
 
@@ -129,6 +131,7 @@ describe("cancelProducerBatch", () => {
       auctionsCancelled: 0,
       bidsLost: 0,
       memberIds: ["mem_1"],
+      bidRecipients: [],
     });
 
     vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {

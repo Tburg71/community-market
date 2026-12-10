@@ -1,14 +1,12 @@
 import { prisma } from "@/lib/db";
 import { keywordMatchesText } from "@/lib/keyword-alert/match";
+import { dispatchKeywordSkillWantedAlerts } from "@/lib/keyword-alert/sms-dispatch";
 
 export type SkillWantedKeywordNotificationResult = {
   keywordAlertsDispatched: number;
 };
 
-/**
- * Records keyword-alert intent when a producer adds a skills-wanted entry.
- * SMS delivery is deferred to the notifications phase.
- */
+/** Keyword-alert SMS when a producer adds a skills-wanted entry (§8.2). */
 export async function dispatchSkillWantedKeywordNotifications(input: {
   skillWantedId: string;
   skill: string;
@@ -16,7 +14,7 @@ export async function dispatchSkillWantedKeywordNotifications(input: {
 }): Promise<SkillWantedKeywordNotificationResult> {
   const keywordAlerts = await prisma.keywordAlert.findMany({
     where: { status: "active" },
-    select: { id: true, keyword: true },
+    select: { id: true, keyword: true, memberId: true },
   });
 
   const matching = keywordAlerts.filter((row) =>
@@ -29,13 +27,14 @@ export async function dispatchSkillWantedKeywordNotifications(input: {
       where: { id: { in: matching.map((row) => row.id) } },
       data: { lastNotifiedAt: now },
     });
-    console.info("skills-wanted keyword alerts (SMS deferred)", {
-      skillWantedId: input.skillWantedId,
-      skill: input.skill,
-      producer: input.producerDisplayName,
-      keywordAlerts: matching.length,
-    });
   }
 
-  return { keywordAlertsDispatched: matching.length };
+  const keywordAlertsDispatched = await dispatchKeywordSkillWantedAlerts({
+    skillWantedId: input.skillWantedId,
+    skill: input.skill,
+    producerDisplayName: input.producerDisplayName,
+    memberIds: matching.map((row) => row.memberId),
+  });
+
+  return { keywordAlertsDispatched };
 }

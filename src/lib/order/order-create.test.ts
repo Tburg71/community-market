@@ -29,6 +29,18 @@ vi.mock("./order-notifications", () => ({
   dispatchOrderCreatedNotification: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("@/lib/batch/cancel-cascade", () => ({
+  cancelOpenAuctionsOnBatch: vi.fn().mockResolvedValue({
+    auctionsCancelled: 0,
+    bidsLost: 0,
+    bidRecipients: [],
+  }),
+}));
+
+vi.mock("@/lib/auction/bid-closed-by-purchase-sms", () => ({
+  dispatchBidClosedByPurchaseNotification: vi.fn(),
+}));
+
 const txCreate = vi.fn();
 const txItemCreate = vi.fn();
 const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 
+import { dispatchOrderPickedUpTrustPrompts } from "./trust-sms-notifications";
 import { maybeMarkBatchPickedUp } from "./maybe-complete-batch";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -68,6 +69,11 @@ export async function runOrderAutoConfirmJob(
     });
 
     if (didConfirm) {
+      void dispatchOrderPickedUpTrustPrompts({ orderId: row.id }).catch(
+        (error) => {
+          console.error("trust rating SMS failed", error);
+        },
+      );
       confirmed += 1;
     } else {
       skipped += 1;

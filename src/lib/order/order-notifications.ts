@@ -1,16 +1,14 @@
 import type { FulfillmentKind, SaleChannel } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { resolveAppBaseUrl } from "@/lib/sms/app-base-url";
 import { loadTransactionalSmsTarget } from "@/lib/sms/person-phone";
 import { sendTransactionalSms } from "@/lib/sms/send-transactional";
-
-function memberFirstName(displayName: string): string {
-  const trimmed = displayName.trim();
-  if (!trimmed) return "A member";
-  const first = trimmed.split(/\s+/)[0];
-  return first ?? trimmed;
-}
+import {
+  memberFirstName,
+  renderOrderCreatedBody,
+  renderTradeOfferBody,
+} from "@/lib/sms/templates";
+import { SMS_TEMPLATE_KEYS } from "@/lib/sms/templates/keys";
 
 function saleChannelLabel(channel: SaleChannel): string {
   switch (channel) {
@@ -27,7 +25,7 @@ function saleChannelLabel(channel: SaleChannel): string {
   }
 }
 
-function fulfillmentLabel(method: FulfillmentKind): string {
+function fulfillmentLabel(method: FulfillmentKind): "pickup" | "delivery" {
   return method === "delivery" ? "delivery" : "pickup";
 }
 
@@ -60,42 +58,35 @@ export async function dispatchOrderCreatedNotification(input: {
     (row) => row.skillWanted.skill,
   );
   if (skillLabels.length > 0) {
-    const memberName = memberFirstName(order.member.displayName);
-    const skillsList = skillLabels.join(", ");
-    const note = order.memberNote?.trim()
-      ? truncateNote(order.memberNote.trim())
-      : "";
-    const link = `${resolveAppBaseUrl()}/producer/orders/${input.orderId}`;
-    const notePart = note ? `: '${note}'` : "";
-    const body = `New trade offer from ${memberName} for ${skillsList}${notePart}. ${link}`;
+    const body = renderTradeOfferBody({
+      memberName: memberFirstName(order.member.displayName),
+      skillsList: skillLabels.join(", "),
+      shortNote: order.memberNote?.trim() ?? "",
+      orderId: input.orderId,
+    });
     await sendTransactionalSms({
       to: producer.phone,
       personId: producer.personId,
-      templateKey: "trade_offer",
+      templateKey: SMS_TEMPLATE_KEYS.tradeOffer,
       body,
     });
     return;
   }
 
   const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
-  const itemsLabel = itemCount === 1 ? "1 item" : `${itemCount} items`;
-  const memberName = memberFirstName(order.member.displayName);
-  const channel = saleChannelLabel(order.saleChannel);
-  const fulfillment = fulfillmentLabel(order.fulfillmentMethod);
-  const link = `${resolveAppBaseUrl()}/producer/orders/${input.orderId}`;
-
-  const body = `New order from ${memberName} (${channel}): ${itemsLabel}, ${fulfillment}. ${link}`;
+  const body = renderOrderCreatedBody({
+    memberFirstName: memberFirstName(order.member.displayName),
+    channelLabel: saleChannelLabel(order.saleChannel),
+    itemCount,
+    fulfillment: fulfillmentLabel(order.fulfillmentMethod),
+    orderId: input.orderId,
+  });
   await sendTransactionalSms({
     to: producer.phone,
     personId: producer.personId,
-    templateKey: "order_created",
+    templateKey: SMS_TEMPLATE_KEYS.orderCreated,
     body,
   });
-}
-
-function truncateNote(note: string, max = 80): string {
-  if (note.length <= max) return note;
-  return `${note.slice(0, max - 1)}…`;
 }
 
 export async function dispatchSkillsTradeOrderNotification(input: {

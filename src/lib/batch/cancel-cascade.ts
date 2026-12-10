@@ -8,11 +8,18 @@ export type BatchCancelCascadeCounts = {
   auctionsCancelled: number;
   bidsLost: number;
   memberIds: string[];
+  bidRecipients: CancelOpenAuctionsBidRecipient[];
+};
+
+export type CancelOpenAuctionsBidRecipient = {
+  memberId: string;
+  bidId: string;
 };
 
 export type CancelOpenAuctionsResult = {
   auctionsCancelled: number;
   bidsLost: number;
+  bidRecipients: CancelOpenAuctionsBidRecipient[];
 };
 
 /**
@@ -29,10 +36,18 @@ export async function cancelOpenAuctionsOnBatch(
   });
 
   if (openAuctions.length === 0) {
-    return { auctionsCancelled: 0, bidsLost: 0 };
+    return { auctionsCancelled: 0, bidsLost: 0, bidRecipients: [] };
   }
 
   const auctionIds = openAuctions.map((row) => row.id);
+
+  const activeBids = await tx.bid.findMany({
+    where: {
+      auctionId: { in: auctionIds },
+      status: { in: ["active", "provisional"] },
+    },
+    select: { id: true, memberId: true },
+  });
 
   const bidUpdate = await tx.bid.updateMany({
     where: {
@@ -54,6 +69,10 @@ export async function cancelOpenAuctionsOnBatch(
   return {
     auctionsCancelled: openAuctions.length,
     bidsLost: bidUpdate.count,
+    bidRecipients: activeBids.map((row) => ({
+      memberId: row.memberId,
+      bidId: row.id,
+    })),
   };
 }
 
@@ -140,5 +159,6 @@ export async function executeBatchCancelCascade(
     auctionsCancelled: auctionResult.auctionsCancelled,
     bidsLost: auctionResult.bidsLost,
     memberIds: [...memberIds],
+    bidRecipients: auctionResult.bidRecipients,
   };
 }

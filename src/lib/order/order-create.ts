@@ -7,6 +7,9 @@ import { prisma } from "@/lib/db";
 import { evaluateDeliveryEligibilityWithFee } from "@/lib/member/delivery-eligibility";
 import { readBuyNowPriceCents } from "@/lib/member/browse-catalog";
 
+import { dispatchBidClosedByPurchaseNotification } from "@/lib/auction/bid-closed-by-purchase-sms";
+import { cancelOpenAuctionsOnBatch } from "@/lib/batch/cancel-cascade";
+
 import { batchHasActiveBids } from "./active-bids";
 import { OrderServiceError } from "./order-errors";
 import type { CreateProductOrderBody } from "./order-validation";
@@ -155,12 +158,22 @@ export async function createMemberProductOrder(
     batch,
   );
 
-  let created: { orderId: string; summary: ReturnType<typeof serializeOrderSummary> };
+  let created: {
+    orderId: string;
+    summary: ReturnType<typeof serializeOrderSummary>;
+    auctionsClosedByPurchase: number;
+  };
 
   try {
     created = await prisma.$transaction(async (tx) => {
       if (await batchHasActiveBids(tx, batch.id)) {
         throw new OrderServiceError(ORDER_ACTIVE_BID_MESSAGE, 409);
+      }
+
+      let auctionsClosedByPurchase = 0;
+      if (isTradeChannel || body.saleChannel === "buy_now") {
+        const auctionCancel = await cancelOpenAuctionsOnBatch(tx, batch.id, now);
+        auctionsClosedByPurchase = auctionCancel.auctionsCancelled;
       }
 
       await reserveBatchStock(tx, {
@@ -195,6 +208,7 @@ export async function createMemberProductOrder(
       return {
         orderId: order.id,
         summary: serializeOrderSummary(order, [item]),
+        auctionsClosedByPurchase,
       };
     });
   } catch (error) {
@@ -214,7 +228,22 @@ export async function createMemberProductOrder(
     console.error("order created notification failed", error);
   });
 
-  return created;
+  if (created.auctionsClosedByPurchase > 0) {
+    const purchaseKind = isTradeChannel ? "Trade" : "Buy Now";
+    void dispatchBidClosedByPurchaseNotification({
+      producerId: producer.id,
+      productName: product.name,
+      batchId: batch.id,
+      purchaseKind,
+    }).catch((error) => {
+      console.error("bid closed by purchase notification failed", error);
+    });
+  }
+
+  return {
+    orderId: created.orderId,
+    summary: created.summary,
+  };
 }
 
 /** @deprecated Use createMemberProductOrder */
