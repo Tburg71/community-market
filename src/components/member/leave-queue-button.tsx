@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { MemberStickyCtaAlert } from "@/components/layout/member-sticky-cta-bar";
+
 export function LeaveQueueButton({
   queueEntryId,
   redirectHref = "/activity",
@@ -43,7 +45,7 @@ export function LeaveQueueButton({
           Leave the queue? You can join again later if the product is still
           sold out.
         </p>
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        {error ? <MemberStickyCtaAlert>{error}</MemberStickyCtaAlert> : null}
         <div className="flex flex-col gap-2">
           <button
             type="button"

@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import {
+  MemberStickyCtaAlert,
+  MemberStickyCtaBar,
+} from "@/components/layout/member-sticky-cta-bar";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import { evaluateDeliveryEligibility } from "@/lib/member/delivery-eligibility";
 import type { ProducerDeliveryConfig } from "@prisma/client";
@@ -248,13 +252,9 @@ export function SkillsTradeOfferForm({
         </select>
       </section>
 
-      {error ? (
-        <p className="text-sm font-medium text-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
+      <MemberStickyCtaBar
+        alert={error ? <MemberStickyCtaAlert>{error}</MemberStickyCtaAlert> : null}
+      >
         <button
           type="submit"
           disabled={submitting}
@@ -262,7 +262,7 @@ export function SkillsTradeOfferForm({
         >
           {submitting ? "Sending…" : "Send offer"}
         </button>
-      </div>
+      </MemberStickyCtaBar>
     </form>
   );
 }
