@@ -1,12 +1,11 @@
-import { resolveAppBaseUrl } from "@/lib/sms/app-base-url";
 import { loadTransactionalSmsTarget } from "@/lib/sms/person-phone";
 import { sendTransactionalSms } from "@/lib/sms/send-transactional";
-
-import { formatBidMoney } from "@/lib/bid/types";
-
-function formatHours(hours: number): string {
-  return hours === 1 ? "1h" : `${hours}h`;
-}
+import {
+  renderBidClosedNextProvisionalBody,
+  renderBidClosedNoWinnerBody,
+  renderBidClosedProvisionalWinnerBody,
+} from "@/lib/sms/templates";
+import { SMS_TEMPLATE_KEYS } from "@/lib/sms/templates/keys";
 
 /** §8.2 — bid closed provisional winner. */
 export async function notifyProvisionalBidWinner(input: {
@@ -19,14 +18,16 @@ export async function notifyProvisionalBidWinner(input: {
   const target = await loadTransactionalSmsTarget(input.memberId);
   if (!target) return;
 
-  const link = `${resolveAppBaseUrl()}/bid/${input.bidId}`;
-  const amount = formatBidMoney(input.amountCents);
-  const windowLabel = formatHours(input.confirmWindowHours);
-  const body = `You won the bid for ${input.productName} at ${amount}! Confirm within ${windowLabel}: ${link}`;
+  const body = renderBidClosedProvisionalWinnerBody({
+    productName: input.productName,
+    amountCents: input.amountCents,
+    confirmWindowHours: input.confirmWindowHours,
+    bidId: input.bidId,
+  });
   await sendTransactionalSms({
     to: target.phone,
     personId: target.personId,
-    templateKey: "bid_closed_provisional_winner",
+    templateKey: SMS_TEMPLATE_KEYS.bidClosedProvisionalWinner,
     body,
   });
 }
@@ -42,14 +43,16 @@ export async function notifyNextProvisionalBidWinner(input: {
   const target = await loadTransactionalSmsTarget(input.memberId);
   if (!target) return;
 
-  const link = `${resolveAppBaseUrl()}/bid/${input.bidId}`;
-  const amount = formatBidMoney(input.amountCents);
-  const windowLabel = formatHours(input.confirmWindowHours);
-  const body = `The previous winner didn't confirm. You're the provisional winner for ${input.productName} at ${amount}. Confirm within ${windowLabel}: ${link}`;
+  const body = renderBidClosedNextProvisionalBody({
+    productName: input.productName,
+    amountCents: input.amountCents,
+    confirmWindowHours: input.confirmWindowHours,
+    bidId: input.bidId,
+  });
   await sendTransactionalSms({
     to: target.phone,
     personId: target.personId,
-    templateKey: "bid_closed_next_provisional",
+    templateKey: SMS_TEMPLATE_KEYS.bidClosedNextProvisional,
     body,
   });
 }
@@ -63,12 +66,14 @@ export async function notifyProducerBidNoWinner(input: {
   const target = await loadTransactionalSmsTarget(input.producerId);
   if (!target) return;
 
-  const link = `${resolveAppBaseUrl()}/producer/batches/${input.batchId}`;
-  const body = `Your bid for ${input.productName} ended with no winner. ${link}`;
+  const body = renderBidClosedNoWinnerBody({
+    productName: input.productName,
+    batchId: input.batchId,
+  });
   await sendTransactionalSms({
     to: target.phone,
     personId: target.personId,
-    templateKey: "bid_closed_no_winner",
+    templateKey: SMS_TEMPLATE_KEYS.bidClosedNoWinner,
     body,
   });
 }

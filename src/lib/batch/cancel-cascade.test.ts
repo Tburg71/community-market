@@ -23,9 +23,15 @@ describe("cancelOpenAuctionsOnBatch", () => {
       .fn()
       .mockResolvedValue([{ id: "auc_1", quantity: 2 }]);
 
+    const bidFindMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: "bid_1", memberId: "mem_1" },
+        { id: "bid_2", memberId: "mem_2" },
+      ]);
     const tx = {
       auction: { findMany: auctionFindMany, updateMany: auctionUpdateMany },
-      bid: { updateMany: bidUpdateMany },
+      bid: { findMany: bidFindMany, updateMany: bidUpdateMany },
     };
 
     const result = await cancelOpenAuctionsOnBatch(
@@ -34,7 +40,14 @@ describe("cancelOpenAuctionsOnBatch", () => {
       new Date("2026-06-01T12:00:00.000Z"),
     );
 
-    expect(result).toEqual({ auctionsCancelled: 1, bidsLost: 2 });
+    expect(result).toEqual({
+      auctionsCancelled: 1,
+      bidsLost: 2,
+      bidRecipients: [
+        { memberId: "mem_1", bidId: "bid_1" },
+        { memberId: "mem_2", bidId: "bid_2" },
+      ],
+    });
     expect(releaseBatchStock).toHaveBeenCalledWith(tx, "batch_1", 2);
     expect(auctionUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -58,8 +58,8 @@ export async function pauseProducerBatch(
     };
   }
 
-  const { batch, auctionsCancelled, bidsLost } = await prisma.$transaction(
-    async (tx) => {
+  const { batch, auctionsCancelled, bidsLost, bidRecipients } =
+    await prisma.$transaction(async (tx) => {
       const auctionResult = await cancelOpenAuctionsOnBatch(tx, batchId, now);
 
       const updated = await tx.batch.update({
@@ -72,11 +72,15 @@ export async function pauseProducerBatch(
         batch: updated,
         auctionsCancelled: auctionResult.auctionsCancelled,
         bidsLost: auctionResult.bidsLost,
+        bidRecipients: auctionResult.bidRecipients,
       };
-    },
-  );
+    });
 
-  await dispatchBatchPauseAuctionNotifications(batchId, bidsLost);
+  await dispatchBatchPauseAuctionNotifications(
+    batchId,
+    bidsLost,
+    bidRecipients,
+  );
 
   return {
     batch: serializeBatch(batch),

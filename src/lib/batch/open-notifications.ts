@@ -1,4 +1,8 @@
 import { prisma } from "@/lib/db";
+import {
+  dispatchKeywordBatchOpenAlerts,
+  dispatchProductSubscriptionBatchAlerts,
+} from "@/lib/keyword-alert/sms-dispatch";
 import { keywordMatchesText } from "@/lib/keyword-alert/match";
 
 export type BatchOpenNotificationResult = {
@@ -7,15 +11,31 @@ export type BatchOpenNotificationResult = {
 };
 
 /**
- * Queues keyword-alert and product-subscription recipients when a batch opens.
- * SMS delivery is deferred to the notifications phase; this records intent and
- * updates `last_notified_ts` for idempotent replays at the data layer.
+ * Sends keyword-alert and product-subscription SMS when a batch opens (§8.2).
  */
 export async function dispatchBatchOpenNotifications(
   batchId: string,
   productId: string,
   productName: string,
 ): Promise<BatchOpenNotificationResult> {
+  const batch = await prisma.batch.findUnique({
+    where: { id: batchId },
+    select: {
+      effectivePickupWindow: true,
+      product: {
+        select: {
+          id: true,
+          name: true,
+          grouping: true,
+          producer: { select: { displayName: true } },
+        },
+      },
+    },
+  });
+  if (!batch) {
+    return { keywordAlertsDispatched: 0, productSubscriptionsDispatched: 0 };
+  }
+
   const [keywordAlerts, subscriptions] = await Promise.all([
     prisma.keywordAlert.findMany({
       where: { status: "active" },
@@ -47,18 +67,32 @@ export async function dispatchBatchOpenNotifications(
     });
   }
 
-  if (matchingAlerts.length > 0 || subscriptions.length > 0) {
-    console.info("batch open notifications (SMS deferred)", {
-      batchId,
+  const producerName = batch.product.producer.displayName;
+
+  const keywordAlertsDispatched = await dispatchKeywordBatchOpenAlerts({
+    productId,
+    productName: batch.product.name,
+    grouping: batch.product.grouping,
+    producerDisplayName: producerName,
+    effectivePickupWindow: batch.effectivePickupWindow,
+    recipients: matchingAlerts.map((row) => ({
+      memberId: row.memberId,
+      alertId: row.id,
+    })),
+  });
+
+  const productSubscriptionsDispatched =
+    await dispatchProductSubscriptionBatchAlerts({
       productId,
-      keywordAlerts: matchingAlerts.length,
-      productSubscriptions: subscriptions.length,
+      productName: batch.product.name,
+      producerDisplayName: producerName,
+      effectivePickupWindow: batch.effectivePickupWindow,
+      memberIds: subscriptions.map((row) => row.memberId),
     });
-  }
 
   return {
-    keywordAlertsDispatched: matchingAlerts.length,
-    productSubscriptionsDispatched: subscriptions.length,
+    keywordAlertsDispatched,
+    productSubscriptionsDispatched,
   };
 }
 
@@ -66,21 +100,41 @@ export type BatchReadyNotificationResult = {
   ordersNotified: number;
 };
 
-/** Transactional member notifications when a batch is marked ready (SMS deferred). */
+/** Transactional member notifications when a batch is marked ready (§8.2). */
 export async function dispatchBatchReadyNotifications(
   batchId: string,
 ): Promise<BatchReadyNotificationResult> {
   const orders = await prisma.order.findMany({
     where: { batchId, status: { in: ["ordered", "ready"] } },
-    select: { id: true, memberId: true },
+    select: {
+      id: true,
+      memberId: true,
+      fulfillmentMethod: true,
+      paymentPreference: true,
+      pickupLocationSnapshot: true,
+      producer: { select: { displayName: true } },
+    },
   });
 
-  if (orders.length > 0) {
-    console.info("batch ready notifications (SMS deferred)", {
-      batchId,
-      orderCount: orders.length,
-    });
+  if (orders.length === 0) {
+    return { ordersNotified: 0 };
   }
 
-  return { ordersNotified: orders.length };
+  const { dispatchBatchReadyOrderSms } =
+    await import("@/lib/batch/batch-ready-sms");
+
+  let ordersNotified = 0;
+  for (const order of orders) {
+    const sent = await dispatchBatchReadyOrderSms({
+      orderId: order.id,
+      memberId: order.memberId,
+      producerName: order.producer.displayName,
+      fulfillmentMethod: order.fulfillmentMethod,
+      paymentPreference: order.paymentPreference,
+      pickupLocationSnapshot: order.pickupLocationSnapshot,
+    });
+    if (sent) ordersNotified += 1;
+  }
+
+  return { ordersNotified };
 }

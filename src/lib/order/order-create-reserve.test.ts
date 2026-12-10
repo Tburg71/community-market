@@ -8,6 +8,18 @@ vi.mock("./active-bids", () => ({
   batchHasActiveBids: vi.fn().mockResolvedValue(false),
 }));
 
+vi.mock("@/lib/batch/cancel-cascade", () => ({
+  cancelOpenAuctionsOnBatch: vi.fn().mockResolvedValue({
+    auctionsCancelled: 0,
+    bidsLost: 0,
+    bidRecipients: [],
+  }),
+}));
+
+vi.mock("@/lib/auction/bid-closed-by-purchase-sms", () => ({
+  dispatchBidClosedByPurchaseNotification: vi.fn(),
+}));
+
 type LockedRow = {
   id: string;
   mode: "batch";
