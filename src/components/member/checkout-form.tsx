@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   MemberStickyCtaAlert,
   MemberStickyCtaBar,
+  memberStickyCtaContentPadding,
+  useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
 import type { CheckoutContextDto } from "@/lib/order/checkout-context";
 import { formatPrice } from "@/lib/order/checkout-context";
@@ -52,6 +54,9 @@ export function CheckoutForm({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const stickyCtaRef = useRef<HTMLDivElement>(null);
+  const stickyAlertMessage = submitError ?? noteError;
+  useMemberStickyCtaErrorScroll(stickyAlertMessage, stickyCtaRef);
 
   const load = useCallback(async () => {
     const channelQuery =
@@ -221,7 +226,9 @@ export function CheckoutForm({
       : "Trade";
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div
+      className={`flex flex-col gap-6 px-4 py-4 ${memberStickyCtaContentPadding(!!stickyAlertMessage)}`}
+    >
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
           ORDER SUMMARY
@@ -390,9 +397,10 @@ export function CheckoutForm({
       </section>
 
       <MemberStickyCtaBar
+        ref={stickyCtaRef}
         alert={
-          submitError ? (
-            <MemberStickyCtaAlert>{submitError}</MemberStickyCtaAlert>
+          stickyAlertMessage ? (
+            <MemberStickyCtaAlert>{stickyAlertMessage}</MemberStickyCtaAlert>
           ) : null
         }
       >

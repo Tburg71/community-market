@@ -3,9 +3,19 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, type ReactNode } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { MemberStickyCtaAlert } from "@/components/layout/member-sticky-cta-bar";
+import {
+  MemberStickyCtaAlert,
+  memberStickyCtaContentPadding,
+  useMemberStickyCtaErrorScroll,
+} from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { SettledAmountDialog } from "@/components/producer/settled-amount-dialog";
 import type { ProducerOrderDetailDto } from "@/lib/order/producer-order-types";
@@ -134,9 +144,14 @@ export function ProducerOrderDetailView({
     }
   };
 
+  const stickyCtaRef = useRef<HTMLDivElement>(null);
+  useMemberStickyCtaErrorScroll(actionError, stickyCtaRef);
+
   return (
     <>
-      <main className="flex flex-col gap-6 px-4 py-6 pb-[calc(4rem+11.25rem+env(safe-area-inset-bottom,0px))]">
+      <main
+        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(!!actionError, { stickyStackRem: 11.25 })}`}
+      >
         <StatusBadge label={order.statusLabel} />
 
         {order.skillLabels.length > 0 ? (
@@ -272,6 +287,7 @@ export function ProducerOrderDetailView({
       </main>
 
       <StickyActions
+        ref={stickyCtaRef}
         alert={
           actionError ? (
             <MemberStickyCtaAlert>{actionError}</MemberStickyCtaAlert>
@@ -380,22 +396,25 @@ export function ProducerOrderDetailView({
   );
 }
 
-function StickyActions({
-  alert,
-  children,
-}: {
-  alert?: ReactNode;
-  children: ReactNode;
-}) {
+const StickyActions = forwardRef<
+  HTMLDivElement,
+  {
+    alert?: ReactNode;
+    children: ReactNode;
+  }
+>(function StickyActions({ alert, children }, ref) {
   const items = Array.isArray(children) ? children.filter(Boolean) : [children];
   if (items.length === 0 && !alert) return null;
   return (
-    <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-white p-4 shadow-[var(--shadow-sticky)]">
+    <div
+      ref={ref}
+      className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-white p-4 shadow-[var(--shadow-sticky)]"
+    >
       {alert}
       {items}
     </div>
   );
-}
+});
 
 function CancelOrderDialog({
   reason,
