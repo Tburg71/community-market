@@ -106,12 +106,12 @@ describe("validateBatchCreateScheduleClient", () => {
 
   it("rejects open time after close time", () => {
     const errors = validateBatchCreateScheduleClient({
-      pickupDate: "2026-12-15",
+      pickupDate: "2030-06-16",
       pickupHours,
       usState: "IL",
       closePattern: "explicit",
-      explicitCloseLocal: "2026-12-05T10:00",
-      openAtLocal: "2026-12-10T10:00",
+      explicitCloseLocal: "2030-06-10T10:00",
+      openAtLocal: "2030-06-12T10:00",
     });
     expect(errors.openAt).toBe("Ordering must open before orders close");
   });

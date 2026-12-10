@@ -4,6 +4,10 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import {
+  MemberStickyCtaAlert,
+  MemberStickyCtaBar,
+} from "@/components/layout/member-sticky-cta-bar";
 import type { CheckoutContextDto } from "@/lib/order/checkout-context";
 import { formatPrice } from "@/lib/order/checkout-context";
 
@@ -385,13 +389,13 @@ export function CheckoutForm({
         <p className="mt-1">{totalSummary}</p>
       </section>
 
-      {submitError ? (
-        <p className="text-sm text-danger" role="alert">
-          {submitError}
-        </p>
-      ) : null}
-
-      <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
+      <MemberStickyCtaBar
+        alert={
+          submitError ? (
+            <MemberStickyCtaAlert>{submitError}</MemberStickyCtaAlert>
+          ) : null
+        }
+      >
         <button
           type="button"
           disabled={submitting}
@@ -406,7 +410,7 @@ export function CheckoutForm({
               ? "Place trade offer"
               : "Place order"}
         </button>
-      </div>
+      </MemberStickyCtaBar>
     </div>
   );
 }

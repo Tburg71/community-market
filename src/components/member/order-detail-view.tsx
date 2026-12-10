@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { Copy, X } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import {
+  MemberStickyCtaAlert,
+  MemberStickyCtaBar,
+} from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import type { OrderDetailDto } from "@/lib/order/order-detail-types";
@@ -279,15 +283,18 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
           </ul>
         </section>
 
-        {cancelError || confirmReceiptError ? (
-          <p className="text-sm text-danger" role="alert">
-            {cancelError ?? confirmReceiptError}
-          </p>
-        ) : null}
       </main>
 
       {order.canConfirmReceipt || order.cancellable ? (
-        <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
+        <MemberStickyCtaBar
+          alert={
+            cancelError || confirmReceiptError ? (
+              <MemberStickyCtaAlert>
+                {cancelError ?? confirmReceiptError}
+              </MemberStickyCtaAlert>
+            ) : null
+          }
+        >
           {order.canConfirmReceipt ? (
             <button
               type="button"
@@ -309,7 +316,7 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
               Cancel order
             </button>
           ) : null}
-        </div>
+        </MemberStickyCtaBar>
       ) : null}
 
       <ConfirmationDialog

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { MemberStickyCtaAlert } from "@/components/layout/member-sticky-cta-bar";
 import { PickupHoursEditor } from "@/components/pickup-location/pickup-hours-editor";
 import { TextField } from "@/components/ui/text-field";
 import type { PickupHoursWindow } from "@/lib/pickup-location/types";
@@ -229,13 +230,10 @@ export function PickupLocationForm({
         placeholder="Enter through the side gate."
       />
 
-      {formError ? (
-        <p className="text-sm text-danger" role="alert">
-          {formError}
-        </p>
-      ) : null}
-
       <div className="fixed bottom-0 left-0 right-0 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-neutral-50 p-4 shadow-sticky">
+        {formError ? (
+          <MemberStickyCtaAlert>{formError}</MemberStickyCtaAlert>
+        ) : null}
         {canDelete ? (
           <button
             type="button"
