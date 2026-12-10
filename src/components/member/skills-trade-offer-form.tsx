@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import {
-  MemberInlineSubmitError,
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
   useMemberStickyCtaErrorScroll,
@@ -125,16 +124,13 @@ export function SkillsTradeOfferForm({
     (row) => !skills.some((s) => s.id === row.id),
   );
 
-  const submitErrorRef = useRef<HTMLDivElement>(null);
   const noteErrorRef = useRef<HTMLParagraphElement>(null);
-  const inlineSubmitError = error ?? null;
-  useMemberStickyCtaErrorScroll(inlineSubmitError, submitErrorRef);
   useMemberStickyCtaErrorScroll(noteError, noteErrorRef);
 
   return (
     <form
       onSubmit={handleSubmit}
-      className={`flex flex-col gap-6 p-4 ${memberStickyCtaContentPadding(false)}`}
+      className={`flex flex-col gap-6 p-4 ${memberStickyCtaContentPadding(Boolean(error))}`}
     >
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">TO</h2>
@@ -263,13 +259,7 @@ export function SkillsTradeOfferForm({
         </select>
       </section>
 
-      {inlineSubmitError ? (
-        <MemberInlineSubmitError ref={submitErrorRef}>
-          {inlineSubmitError}
-        </MemberInlineSubmitError>
-      ) : null}
-
-      <MemberStickyCtaBar>
+      <MemberStickyCtaBar error={error}>
         <button
           type="submit"
           disabled={submitting}
