@@ -217,6 +217,33 @@ enum TargetEntityType {
   system_config
 }
 
+enum SmsDirection {
+  inbound
+  outbound
+}
+
+enum SmsDeliveryStatus {
+  queued
+  deferred
+  sent
+  delivered
+  failed
+}
+
+enum SmsCategory {
+  transactional
+  marketing
+  compliance
+}
+
+enum SmsMarketingKind {
+  keyword_alert
+  product_subscription
+  batch_opening
+  digest
+  general
+}
+
 enum ProducerPlanTier {
   free
   paid
@@ -230,7 +257,10 @@ model Person {
   passwordHash      String          @map("password_hash")
   displayName       String          @map("display_name")
   phoneE164         String          @unique @map("phone_e164")
-  smsOptIn          Boolean         @default(true) @map("sms_opt_in")
+  smsOptIn              Boolean  @default(true) @map("sms_opt_in")
+  timezone              String   @default("America/Chicago") @map("timezone")
+  smsQuietHoursStart    Int      @default(21) @map("sms_quiet_hours_start")
+  smsQuietHoursEnd      Int      @default(8) @map("sms_quiet_hours_end")
   postalCode            String?  @map("postal_code") @db.VarChar(5)
   browseGroupingFilter  String?  @map("browse_grouping_filter") @db.VarChar(16)
   browseSortOption      String?  @map("browse_sort_option") @db.VarChar(32)
@@ -262,6 +292,8 @@ model Person {
   ratingsReceived       OrderTrustRating[]  @relation("TrustRatingRatee")
   producerOnboarding    ProducerOnboarding?
   producerSlugRedirects ProducerProfileSlugRedirect[]
+  smsMessages           SmsMessage[]
+  smsMarketingDigestItems SmsMarketingDigestItem[]
 
   @@map("person")
 }
@@ -709,6 +741,7 @@ model SystemConfig {
   homeCountry                      String   @default("US") @map("home_country")
   feedbackVoteDailyLimit           Int      @default(20) @map("feedback_vote_daily_limit")
   keywordRateLimitPerDay           Int      @default(5) @map("keyword_rate_limit_per_day")
+  marketingSmsLimitPerDay          Int      @default(10) @map("marketing_sms_limit_per_day")
   keywordDigestThreshold           Int      @default(5) @map("keyword_digest_threshold")
   auctionConfirmWindowHoursDefault Int      @default(24) @map("auction_confirm_window_hours_default")
   auctionMinConfirmWindowHours     Int      @default(1) @map("auction_min_confirm_window_hours")
@@ -749,6 +782,44 @@ model SystemConfig {
   updatedAt                          DateTime @updatedAt @map("updated_ts")
 
   @@map("system_config")
+}
+
+model SmsMessage {
+  id            String             @id @default(cuid())
+  personId      String?            @map("person_id")
+  phoneE164     String             @map("phone_e164")
+  direction     SmsDirection
+  category      SmsCategory?
+  marketingKind SmsMarketingKind?  @map("marketing_kind")
+  templateKey   String?            @map("template_key")
+  body          String
+  providerSid   String?            @map("provider_sid")
+  status        SmsDeliveryStatus
+  scheduledFor  DateTime?          @map("scheduled_for_ts")
+  sentAt        DateTime?          @map("sent_at")
+  errorMessage  String?            @map("error_message")
+  createdAt     DateTime           @default(now()) @map("created_ts")
+
+  person Person? @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([personId, createdAt])
+  @@index([phoneE164, direction, category, createdAt])
+  @@index([status, scheduledFor])
+  @@map("sms_message")
+}
+
+model SmsMarketingDigestItem {
+  id                 String    @id @default(cuid())
+  personId           String    @map("person_id")
+  summary            String
+  deepLink           String?   @map("deep_link")
+  createdAt          DateTime  @default(now()) @map("created_ts")
+  includedInDigestAt DateTime? @map("included_in_digest_at")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, includedInDigestAt])
+  @@map("sms_marketing_digest_item")
 }
 
 model AdminAction {

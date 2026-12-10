@@ -33,7 +33,11 @@ Orphan cleanup: `npm run media:orphan-cleanup` or `POST /api/cron/media-orphan-c
 
 Batch lifecycle (batch open/close, bid close at `ends_ts`, order auto-confirm — every minute in production): `npm run batch:lifecycle` or `POST /api/cron/batch-lifecycle` with the same `Authorization: Bearer $CRON_SECRET` header. Producer **mark ready** is `POST /api/batches/{id}/mark-ready` (authenticated producer session).
 
-Bid winner confirmation expiry (every 5 minutes in production): `npm run bid:winner-expiry` or `POST /api/cron/bid-winner-expiry` with the same `Authorization: Bearer $CRON_SECRET` header. Member confirm win: `POST /api/auctions/{id}/confirm` (session). Transactional bid SMS uses Twilio when `TWILIO_*` env vars are set; otherwise messages are logged to the server console.
+Bid winner confirmation expiry (every 5 minutes in production): `npm run bid:winner-expiry` or `POST /api/cron/bid-winner-expiry` with the same `Authorization: Bearer $CRON_SECRET` header. Member confirm win: `POST /api/auctions/{id}/confirm` (session).
+
+### SMS (T7.1)
+
+Outbound SMS uses the Twilio SDK when `TWILIO_*` env vars are set; otherwise sends are **mock-logged** to the server console (no A2P 10DLC registration required locally). Every send is recorded in `sms_message` (`provider_sid`, direction, status). Transactional SMS is uncapped; marketing SMS is capped at **10/day** (keyword alerts **5/day** sub-limit) with **digest** fallback. Marketing respects member quiet hours (default 9pm–8am member timezone) and defers until `POST /api/cron/sms-deferred` runs. Inbound `STOP` / `HELP` / `START`: `POST /api/sms/webhooks/twilio` (configure the Twilio number’s messaging webhook to this URL).
 
 Trust badge recompute (daily in production): `npm run trust:recompute-badges` or `POST /api/cron/trust-badges` with the same `Authorization: Bearer $CRON_SECRET` header.
 
