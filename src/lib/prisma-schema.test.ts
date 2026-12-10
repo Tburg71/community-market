@@ -32,6 +32,8 @@ const EXPECTED_TABLES = [
   "feedback_vote",
   "system_config",
   "admin_action",
+  "sms_message",
+  "sms_marketing_digest_item",
 ] as const;
 
 const EXPECTED_ENUMS: Record<string, string[]> = {
@@ -131,6 +133,16 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "system_config",
   ],
   ProducerPlanTier: ["free", "paid"],
+  SmsDirection: ["inbound", "outbound"],
+  SmsDeliveryStatus: ["queued", "deferred", "sent", "delivered", "failed"],
+  SmsCategory: ["transactional", "marketing", "compliance"],
+  SmsMarketingKind: [
+    "keyword_alert",
+    "product_subscription",
+    "batch_opening",
+    "digest",
+    "general",
+  ],
 };
 
 function loadSchemaSource(): string {
@@ -144,7 +156,7 @@ describe("prisma schema (static)", () => {
     for (const table of EXPECTED_TABLES) {
       expect(schema).toMatch(new RegExp(`@@map\\("${table}"\\)`));
     }
-    expect(EXPECTED_TABLES).toHaveLength(28);
+    expect(EXPECTED_TABLES).toHaveLength(30);
     expect(schema).not.toMatch(/ProductCapacity/);
     expect(schema).not.toMatch(/product_capacity/);
   });

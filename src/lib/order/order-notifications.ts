@@ -2,6 +2,7 @@ import type { FulfillmentKind, SaleChannel } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { resolveAppBaseUrl } from "@/lib/sms/app-base-url";
+import { loadTransactionalSmsTarget } from "@/lib/sms/person-phone";
 import { sendTransactionalSms } from "@/lib/sms/send-transactional";
 
 function memberFirstName(displayName: string): string {
@@ -30,25 +31,14 @@ function fulfillmentLabel(method: FulfillmentKind): string {
   return method === "delivery" ? "delivery" : "pickup";
 }
 
-async function loadProducerPhone(producerId: string): Promise<string | null> {
-  const row = await prisma.person.findUnique({
-    where: { id: producerId },
-    select: { phoneE164: true, smsOptIn: true },
-  });
-  if (!row?.phoneE164?.trim() || row.smsOptIn === false) {
-    return null;
-  }
-  return row.phoneE164.trim();
-}
-
 export async function dispatchOrderCreatedNotification(input: {
   orderId: string;
   producerId: string;
   memberId: string;
   batchId: string | null;
 }): Promise<void> {
-  const producerPhone = await loadProducerPhone(input.producerId);
-  if (!producerPhone) return;
+  const producer = await loadTransactionalSmsTarget(input.producerId);
+  if (!producer) return;
 
   const order = await prisma.order.findUnique({
     where: { id: input.orderId },
@@ -78,7 +68,12 @@ export async function dispatchOrderCreatedNotification(input: {
     const link = `${resolveAppBaseUrl()}/producer/orders/${input.orderId}`;
     const notePart = note ? `: '${note}'` : "";
     const body = `New trade offer from ${memberName} for ${skillsList}${notePart}. ${link}`;
-    await sendTransactionalSms({ to: producerPhone, body });
+    await sendTransactionalSms({
+      to: producer.phone,
+      personId: producer.personId,
+      templateKey: "trade_offer",
+      body,
+    });
     return;
   }
 
@@ -90,7 +85,12 @@ export async function dispatchOrderCreatedNotification(input: {
   const link = `${resolveAppBaseUrl()}/producer/orders/${input.orderId}`;
 
   const body = `New order from ${memberName} (${channel}): ${itemsLabel}, ${fulfillment}. ${link}`;
-  await sendTransactionalSms({ to: producerPhone, body });
+  await sendTransactionalSms({
+    to: producer.phone,
+    personId: producer.personId,
+    templateKey: "order_created",
+    body,
+  });
 }
 
 function truncateNote(note: string, max = 80): string {

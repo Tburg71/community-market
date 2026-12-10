@@ -48,6 +48,8 @@ describe("dispatchOrderCreatedNotification", () => {
 
     expect(sendTransactionalSms).toHaveBeenCalledWith({
       to: "+15551234567",
+      personId: "producer_1",
+      templateKey: "order_created",
       body: "New order from Alex (Trade): 2 items, pickup. https://example.test/producer/orders/order_trade",
     });
   });
@@ -78,14 +80,15 @@ describe("dispatchOrderCreatedNotification", () => {
 
     expect(sendTransactionalSms).toHaveBeenCalledWith({
       to: "+15551234567",
+      personId: "producer_1",
+      templateKey: "trade_offer",
       body: "New trade offer from Alex for Farm labor, Web design: 'I can milk goats'. https://example.test/producer/orders/order_skills",
     });
   });
 
-  it("skips SMS when producer has no phone or opt-out", async () => {
+  it("skips SMS when producer has no phone", async () => {
     vi.mocked(prisma.person.findUnique).mockResolvedValue({
       phoneE164: null,
-      smsOptIn: true,
     } as never);
 
     await dispatchOrderCreatedNotification({
@@ -97,5 +100,27 @@ describe("dispatchOrderCreatedNotification", () => {
 
     expect(sendTransactionalSms).not.toHaveBeenCalled();
     expect(prisma.order.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("sends transactional SMS when marketing opt-out is set", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: "+15551234567",
+    } as never);
+    vi.mocked(prisma.order.findUnique).mockResolvedValue({
+      saleChannel: "buy_now",
+      fulfillmentMethod: "pickup",
+      member: { displayName: "Alex Rivera" },
+      items: [{ quantity: 1 }],
+      skillsWanted: [],
+    } as never);
+
+    await dispatchOrderCreatedNotification({
+      orderId: "order_1",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: "batch_1",
+    });
+
+    expect(sendTransactionalSms).toHaveBeenCalledOnce();
   });
 });
