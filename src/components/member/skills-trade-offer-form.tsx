@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import {
   MemberStickyCtaAlert,
   MemberStickyCtaBar,
+  memberStickyCtaContentPadding,
+  useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import { evaluateDeliveryEligibility } from "@/lib/member/delivery-eligibility";
@@ -123,8 +125,15 @@ export function SkillsTradeOfferForm({
     (row) => !skills.some((s) => s.id === row.id),
   );
 
+  const stickyCtaRef = useRef<HTMLDivElement>(null);
+  const stickyAlertMessage = error ?? noteError;
+  useMemberStickyCtaErrorScroll(stickyAlertMessage, stickyCtaRef);
+
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6 p-4 pb-24">
+    <form
+      onSubmit={handleSubmit}
+      className={`flex flex-col gap-6 p-4 ${memberStickyCtaContentPadding(!!stickyAlertMessage)}`}
+    >
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">TO</h2>
         <p className="mt-1 text-sm font-semibold text-neutral-900">
@@ -253,7 +262,12 @@ export function SkillsTradeOfferForm({
       </section>
 
       <MemberStickyCtaBar
-        alert={error ? <MemberStickyCtaAlert>{error}</MemberStickyCtaAlert> : null}
+        ref={stickyCtaRef}
+        alert={
+          stickyAlertMessage ? (
+            <MemberStickyCtaAlert>{stickyAlertMessage}</MemberStickyCtaAlert>
+          ) : null
+        }
       >
         <button
           type="submit"

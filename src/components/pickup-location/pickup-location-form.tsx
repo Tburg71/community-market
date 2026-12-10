@@ -2,9 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { MemberStickyCtaAlert } from "@/components/layout/member-sticky-cta-bar";
+import {
+  MemberStickyCtaAlert,
+  memberStickyCtaContentPadding,
+  useMemberStickyCtaErrorScroll,
+} from "@/components/layout/member-sticky-cta-bar";
 import { PickupHoursEditor } from "@/components/pickup-location/pickup-hours-editor";
 import { TextField } from "@/components/ui/text-field";
 import type { PickupHoursWindow } from "@/lib/pickup-location/types";
@@ -139,8 +143,14 @@ export function PickupLocationForm({
     setFormError(payload.error ?? "Could not delete this location.");
   }
 
+  const stickyCtaRef = useRef<HTMLDivElement>(null);
+  useMemberStickyCtaErrorScroll(formError, stickyCtaRef);
+
   return (
-    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-6 p-4 pb-28">
+    <form
+      onSubmit={handleSubmit}
+      className={`flex flex-1 flex-col gap-6 p-4 ${memberStickyCtaContentPadding(!!formError, { navRem: 0, stickyStackRem: 7 })}`}
+    >
       <div className="flex items-center gap-3">
         <Link
           href="/producer/settings/locations"
@@ -230,7 +240,10 @@ export function PickupLocationForm({
         placeholder="Enter through the side gate."
       />
 
-      <div className="fixed bottom-0 left-0 right-0 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-neutral-50 p-4 shadow-sticky">
+      <div
+        ref={stickyCtaRef}
+        className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-neutral-50 p-4 shadow-sticky"
+      >
         {formError ? (
           <MemberStickyCtaAlert>{formError}</MemberStickyCtaAlert>
         ) : null}
