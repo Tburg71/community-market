@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  MemberStickyCtaAlert,
+  MemberInlineSubmitError,
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
   useMemberStickyCtaErrorScroll,
@@ -54,9 +54,10 @@ export function CheckoutForm({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const stickyCtaRef = useRef<HTMLDivElement>(null);
-  const stickyAlertMessage = submitError ?? noteError;
-  useMemberStickyCtaErrorScroll(stickyAlertMessage, stickyCtaRef);
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  const noteErrorRef = useRef<HTMLParagraphElement>(null);
+  useMemberStickyCtaErrorScroll(submitError, submitErrorRef);
+  useMemberStickyCtaErrorScroll(noteError, noteErrorRef);
 
   const load = useCallback(async () => {
     const channelQuery =
@@ -227,7 +228,7 @@ export function CheckoutForm({
 
   return (
     <div
-      className={`flex flex-col gap-6 px-4 py-4 ${memberStickyCtaContentPadding(!!stickyAlertMessage)}`}
+      className={`flex flex-col gap-6 px-4 py-4 ${memberStickyCtaContentPadding(false)}`}
     >
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
@@ -385,7 +386,9 @@ export function CheckoutForm({
           </p>
         ) : null}
         {noteError ? (
-          <p className="text-sm text-danger">{noteError}</p>
+          <p ref={noteErrorRef} className="text-sm text-danger" role="alert">
+            {noteError}
+          </p>
         ) : null}
       </section>
 
@@ -396,14 +399,13 @@ export function CheckoutForm({
         <p className="mt-1">{totalSummary}</p>
       </section>
 
-      <MemberStickyCtaBar
-        ref={stickyCtaRef}
-        alert={
-          stickyAlertMessage ? (
-            <MemberStickyCtaAlert>{stickyAlertMessage}</MemberStickyCtaAlert>
-          ) : null
-        }
-      >
+      {submitError ? (
+        <MemberInlineSubmitError ref={submitErrorRef}>
+          {submitError}
+        </MemberInlineSubmitError>
+      ) : null}
+
+      <MemberStickyCtaBar>
         <button
           type="button"
           disabled={submitting}

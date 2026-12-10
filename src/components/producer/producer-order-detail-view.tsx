@@ -12,7 +12,7 @@ import {
 } from "react";
 
 import {
-  MemberStickyCtaAlert,
+  MemberInlineSubmitError,
   memberStickyCtaContentPadding,
   useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
@@ -144,13 +144,13 @@ export function ProducerOrderDetailView({
     }
   };
 
-  const stickyCtaRef = useRef<HTMLDivElement>(null);
-  useMemberStickyCtaErrorScroll(actionError, stickyCtaRef);
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  useMemberStickyCtaErrorScroll(actionError, submitErrorRef);
 
   return (
     <>
       <main
-        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(!!actionError, { stickyStackRem: 11.25 })}`}
+        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(false, { stickyStackRem: 11.25 })}`}
       >
         <StatusBadge label={order.statusLabel} />
 
@@ -284,16 +284,14 @@ export function ProducerOrderDetailView({
           </ul>
         </div>
 
+        {actionError ? (
+          <MemberInlineSubmitError ref={submitErrorRef}>
+            {actionError}
+          </MemberInlineSubmitError>
+        ) : null}
       </main>
 
-      <StickyActions
-        ref={stickyCtaRef}
-        alert={
-          actionError ? (
-            <MemberStickyCtaAlert>{actionError}</MemberStickyCtaAlert>
-          ) : null
-        }
-      >
+      <StickyActions>
         {showMarkReadyBeforePickupHint(order.status, order.canMarkPickedUp) &&
         order.batchId ? (
           <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">

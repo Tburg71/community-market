@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import {
-  MemberStickyCtaAlert,
+  MemberInlineSubmitError,
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
   useMemberStickyCtaErrorScroll,
@@ -125,14 +125,16 @@ export function SkillsTradeOfferForm({
     (row) => !skills.some((s) => s.id === row.id),
   );
 
-  const stickyCtaRef = useRef<HTMLDivElement>(null);
-  const stickyAlertMessage = error ?? noteError;
-  useMemberStickyCtaErrorScroll(stickyAlertMessage, stickyCtaRef);
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  const noteErrorRef = useRef<HTMLParagraphElement>(null);
+  const inlineSubmitError = error ?? null;
+  useMemberStickyCtaErrorScroll(inlineSubmitError, submitErrorRef);
+  useMemberStickyCtaErrorScroll(noteError, noteErrorRef);
 
   return (
     <form
       onSubmit={handleSubmit}
-      className={`flex flex-col gap-6 p-4 ${memberStickyCtaContentPadding(!!stickyAlertMessage)}`}
+      className={`flex flex-col gap-6 p-4 ${memberStickyCtaContentPadding(false)}`}
     >
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">TO</h2>
@@ -199,7 +201,7 @@ export function SkillsTradeOfferForm({
           placeholder="Describe what you can offer"
         />
         {noteError ? (
-          <p className="mt-1 text-sm text-error" role="alert">
+          <p ref={noteErrorRef} className="mt-1 text-sm text-danger" role="alert">
             {noteError}
           </p>
         ) : (
@@ -261,14 +263,13 @@ export function SkillsTradeOfferForm({
         </select>
       </section>
 
-      <MemberStickyCtaBar
-        ref={stickyCtaRef}
-        alert={
-          stickyAlertMessage ? (
-            <MemberStickyCtaAlert>{stickyAlertMessage}</MemberStickyCtaAlert>
-          ) : null
-        }
-      >
+      {inlineSubmitError ? (
+        <MemberInlineSubmitError ref={submitErrorRef}>
+          {inlineSubmitError}
+        </MemberInlineSubmitError>
+      ) : null}
+
+      <MemberStickyCtaBar>
         <button
           type="submit"
           disabled={submitting}

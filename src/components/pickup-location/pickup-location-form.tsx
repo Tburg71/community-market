@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import {
-  MemberStickyCtaAlert,
+  MemberInlineSubmitError,
   memberStickyCtaContentPadding,
   useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
@@ -143,13 +143,13 @@ export function PickupLocationForm({
     setFormError(payload.error ?? "Could not delete this location.");
   }
 
-  const stickyCtaRef = useRef<HTMLDivElement>(null);
-  useMemberStickyCtaErrorScroll(formError, stickyCtaRef);
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  useMemberStickyCtaErrorScroll(formError, submitErrorRef);
 
   return (
     <form
       onSubmit={handleSubmit}
-      className={`flex flex-1 flex-col gap-6 p-4 ${memberStickyCtaContentPadding(!!formError, { navRem: 0, stickyStackRem: 7 })}`}
+      className={`flex flex-1 flex-col gap-6 p-4 ${memberStickyCtaContentPadding(false, { navRem: 0, stickyStackRem: 7 })}`}
     >
       <div className="flex items-center gap-3">
         <Link
@@ -240,13 +240,13 @@ export function PickupLocationForm({
         placeholder="Enter through the side gate."
       />
 
-      <div
-        ref={stickyCtaRef}
-        className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-neutral-50 p-4 shadow-sticky"
-      >
-        {formError ? (
-          <MemberStickyCtaAlert>{formError}</MemberStickyCtaAlert>
-        ) : null}
+      {formError ? (
+        <MemberInlineSubmitError ref={submitErrorRef}>
+          {formError}
+        </MemberInlineSubmitError>
+      ) : null}
+
+      <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-neutral-50 p-4 shadow-sticky">
         {canDelete ? (
           <button
             type="button"
