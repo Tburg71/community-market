@@ -12,7 +12,7 @@ export default async function MemberProfileSettingsPage() {
 
   return (
     <>
-      <AppHeader title="Profile" backHref="/" />
+      <AppHeader title="Profile" backHref="/settings" />
       <main>
         <MemberProfileForm />
       </main>
