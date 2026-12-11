@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import type { AdminUserDetail } from "@/lib/admin/user-management/service";
 
-type ActionKind = "remove" | "promote" | "demote";
+type ActionKind = "remove" | "promote" | "demote" | "grantProducer";
 
 export function AdminUserDetailActions({
   user,
@@ -18,11 +18,14 @@ export function AdminUserDetailActions({
   const [openAction, setOpenAction] = useState<ActionKind | null>(null);
   const [reason, setReason] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmGrantProducer, setConfirmGrantProducer] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isFounder = user.roles.includes("founder");
   const isAdmin = user.roles.includes("admin") || isFounder;
+  const isProducer = user.roles.includes("producer");
+  const canGrantProducer = !user.removed && !isProducer;
   const canPromote = !user.removed && !isAdmin;
   const canDemote = !user.removed && user.roles.includes("admin") && !isFounder;
   const canRemove = !user.removed && !isFounder;
@@ -36,7 +39,9 @@ export function AdminUserDetailActions({
           ? "remove"
           : action === "promote"
             ? "promote"
-            : "demote";
+            : action === "demote"
+              ? "demote"
+              : "grant-producer";
       const response = await fetch(`/api/admin/users/${user.id}/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -50,6 +55,7 @@ export function AdminUserDetailActions({
       setOpenAction(null);
       setReason("");
       setConfirmRemove(false);
+      setConfirmGrantProducer(false);
       router.refresh();
       if (action === "remove") {
         router.push("/admin/users");
@@ -70,6 +76,15 @@ export function AdminUserDetailActions({
         </p>
       ) : null}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        {canGrantProducer ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-md border border-primary/40 bg-primary/10 px-4 text-sm font-semibold text-primary"
+            onClick={() => setOpenAction("grantProducer")}
+          >
+            Grant producer
+          </button>
+        ) : null}
         {canPromote ? (
           <button
             type="button"
@@ -112,9 +127,11 @@ export function AdminUserDetailActions({
           <p className="text-sm text-neutral-800">
             {openAction === "remove"
               ? "Removing cancels active orders, queue entries, and bids, and anonymizes feedback. This cannot be undone."
-              : openAction === "promote"
-                ? "Grant admin access with full management privileges (except founder-only settings)."
-                : "Revoke admin access. The person keeps their member and producer roles until removed separately."}
+              : openAction === "grantProducer"
+                ? "Grants producer access and sends the same welcome notifications as approving a producer application. Use after an offline appeal or when onboarding a member manually."
+                : openAction === "promote"
+                  ? "Grant admin access with full management privileges (except founder-only settings)."
+                  : "Revoke admin access. The person keeps their member and producer roles until removed separately."}
           </p>
           <label className="block text-sm font-medium text-neutral-800">
             Reason (required)
@@ -136,13 +153,25 @@ export function AdminUserDetailActions({
               I understand this will remove access and cancel in-flight activity.
             </label>
           ) : null}
+          {openAction === "grantProducer" ? (
+            <label className="flex min-h-11 items-center gap-2 text-sm text-neutral-800">
+              <input
+                type="checkbox"
+                checked={confirmGrantProducer}
+                onChange={(e) => setConfirmGrantProducer(e.target.checked)}
+                className="h-5 w-5"
+              />
+              I confirm granting producer access to this member.
+            </label>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={
                 submitting ||
                 reason.trim().length < 3 ||
-                (openAction === "remove" && !confirmRemove)
+                (openAction === "remove" && !confirmRemove) ||
+                (openAction === "grantProducer" && !confirmGrantProducer)
               }
               className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
               onClick={() => submit(openAction)}
@@ -156,6 +185,7 @@ export function AdminUserDetailActions({
                 setOpenAction(null);
                 setReason("");
                 setConfirmRemove(false);
+                setConfirmGrantProducer(false);
                 setError(null);
               }}
             >

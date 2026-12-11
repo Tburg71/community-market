@@ -1,5 +1,6 @@
 import type { ProducerApplicationStatus } from "@prisma/client";
 
+import { isRemovedPerson } from "@/lib/admin/user-management/constants";
 import { prisma } from "@/lib/db";
 import {
   dispatchProducerApplicationApprovedEmail,
@@ -276,6 +277,104 @@ export async function decideProducerApplication(input: {
   }
 
   return { ok: true, data: { personId: result.personId } };
+}
+
+export async function grantProducerAccess(input: {
+  adminId: string;
+  personId: string;
+  reason: string;
+}): Promise<ServiceOk<{ personId: string }> | ServiceError> {
+  const reasonError = validateReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const person = await tx.person.findUnique({
+      where: { id: input.personId },
+      include: { roles: { select: { role: true } } },
+    });
+
+    if (!person) {
+      return { kind: "not_found" as const };
+    }
+    if (isRemovedPerson(person)) {
+      return { kind: "removed" as const };
+    }
+    if (person.roles.some((r) => r.role === "producer")) {
+      return { kind: "already_producer" as const };
+    }
+
+    const now = new Date();
+
+    const pending = await tx.producerApplication.findFirst({
+      where: { personId: input.personId, status: "pending" },
+      orderBy: { createdAt: "desc" },
+    });
+    if (pending) {
+      await tx.producerApplication.update({
+        where: { id: pending.id },
+        data: { status: "approved", decidedAt: now },
+      });
+    } else {
+      const denied = await tx.producerApplication.findFirst({
+        where: { personId: input.personId, status: "denied" },
+        orderBy: { decidedAt: "desc" },
+      });
+      if (denied) {
+        await tx.producerApplication.update({
+          where: { id: denied.id },
+          data: { status: "approved", decidedAt: now },
+        });
+      }
+    }
+
+    await tx.role.create({
+      data: {
+        personId: input.personId,
+        role: "producer",
+      },
+    });
+
+    await tx.producerOnboarding.upsert({
+      where: { producerId: input.personId },
+      create: { producerId: input.personId },
+      update: {},
+    });
+
+    await tx.adminAction.create({
+      data: {
+        adminId: input.adminId,
+        action: "role_change",
+        targetPersonId: input.personId,
+        targetEntityType: "person",
+        targetEntityId: input.personId,
+        reason: `Grant producer: ${input.reason.trim()}`,
+      },
+    });
+
+    return {
+      kind: "ok" as const,
+      email: person.email,
+    };
+  });
+
+  if (result.kind === "not_found") {
+    return { ok: false, status: 404, error: "User not found" };
+  }
+  if (result.kind === "removed") {
+    return { ok: false, status: 409, error: "Cannot grant producer to a removed user" };
+  }
+  if (result.kind === "already_producer") {
+    return { ok: false, status: 409, error: "User is already a producer" };
+  }
+
+  await dispatchProducerApplicationApprovedEmail({
+    applicantId: input.personId,
+    email: result.email,
+  });
+
+  return { ok: true, data: { personId: input.personId } };
 }
 
 export async function loadAllProducerApplicationsForMetrics() {
