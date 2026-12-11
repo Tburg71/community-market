@@ -1,3 +1,4 @@
+import { formatPrice, formatSizeLine } from "@/lib/member/product-detail-service";
 import { prisma } from "@/lib/db";
 import {
   buildOrderTimeline,
@@ -16,6 +17,14 @@ export type AdminOrderTrustRatingRow = {
   submittedAt: string;
 };
 
+export type AdminOrderLineItemDto = {
+  productId: string;
+  name: string;
+  quantity: number;
+  sizeLine: string;
+  linePriceLabel: string;
+};
+
 export type AdminOrderDetailDto = {
   ref: string;
   displayRef: string;
@@ -25,6 +34,7 @@ export type AdminOrderDetailDto = {
   memberEmail: string;
   producerName: string;
   productName: string;
+  items: AdminOrderLineItemDto[];
   fulfillmentMethod: string;
   buyerPostalCode: string | null;
   pickupAddressLine: string | null;
@@ -66,8 +76,17 @@ export async function loadAdminOrderDetail(
         },
       },
       items: {
-        take: 1,
-        include: { product: { select: { name: true } } },
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              sizeValue: true,
+              sizeUnit: true,
+              sizeUnitNote: true,
+            },
+          },
+        },
       },
       trustRatings: {
         include: {
@@ -102,6 +121,22 @@ export async function loadAdminOrderDetail(
 
   const productName = order.items[0]?.product.name ?? "Order";
 
+  const items: AdminOrderLineItemDto[] = order.items.map((item) => {
+    const sizeLine = formatSizeLine(
+      item.product.sizeValue.toString(),
+      item.product.sizeUnit,
+      item.product.sizeUnitNote,
+    );
+    const lineCents = item.quantity * item.unitPriceCents;
+    return {
+      productId: item.product.id,
+      name: item.product.name,
+      quantity: item.quantity,
+      sizeLine,
+      linePriceLabel: formatPrice(lineCents) ?? "$0.00",
+    };
+  });
+
   const trustRatings: AdminOrderTrustRatingRow[] = order.trustRatings.map(
     (row) => ({
       id: row.id,
@@ -125,6 +160,7 @@ export async function loadAdminOrderDetail(
     memberEmail: order.member.email,
     producerName: order.producer.displayName,
     productName,
+    items,
     fulfillmentMethod: order.fulfillmentMethod,
     buyerPostalCode:
       order.fulfillmentMethod === "delivery" ? order.member.postalCode : null,
