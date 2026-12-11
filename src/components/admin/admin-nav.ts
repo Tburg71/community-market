@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   AlertTriangle,
+  BarChart3,
   ClipboardList,
   Gavel,
   Image,
@@ -38,6 +39,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: "Media", href: "/admin/media", icon: Image },
   { label: "Keyword alerts", href: "/admin/keywords", icon: KeyRound },
   { label: "Skills wanted", href: "/admin/skills", icon: Wrench },
+  { label: "Transparency", href: "/admin/transparency", icon: BarChart3 },
   { label: "Audit log", href: "/admin/audit", icon: AlertTriangle },
   { label: "Settings", href: "/admin/settings", icon: Settings, founderOnly: true },
 ];

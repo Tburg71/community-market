@@ -44,6 +44,17 @@ export default async function HomePage() {
             </Link>
           </section>
         )}
+        <footer className="mt-auto border-t border-neutral-200 pt-4">
+          <Link
+            href="/transparency"
+            className="text-sm font-semibold text-primary"
+          >
+            Community transparency
+          </Link>
+          <p className="mt-1 text-xs text-neutral-600">
+            See how producer applications are reviewed (last 90 days).
+          </p>
+        </footer>
       </main>
     </>
   );

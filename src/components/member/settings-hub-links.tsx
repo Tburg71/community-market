@@ -1,7 +1,10 @@
-import { Bell, MapPin, MessageCircle, User } from "lucide-react";
+import { Bell, MapPin, MessageCircle, Store, User } from "lucide-react";
 import Link from "next/link";
 
 import { prisma } from "@/lib/db";
+import { hasProducerAccess } from "@/lib/roles";
+import { getMemberProducerApplicationStatus } from "@/lib/producer-application/service";
+import { auth } from "@/lib/auth";
 
 export async function SettingsHubLinks({ memberId }: { memberId: string }) {
   const keywordCount = await prisma.keywordAlert.count({
@@ -34,6 +37,13 @@ export async function SettingsHubLinks({ memberId }: { memberId: string }) {
     select: { postalCode: true },
   });
 
+  const session = await auth();
+  const producerStatus = await getMemberProducerApplicationStatus(
+    memberId,
+    session?.user?.roles,
+  );
+  const showBecomeProducer = !hasProducerAccess(session?.user?.roles);
+
   return (
     <ul className="flex flex-col gap-2 px-4 py-4">
       {rows.map(({ href, label, icon: Icon, badge }) => (
@@ -57,6 +67,27 @@ export async function SettingsHubLinks({ memberId }: { memberId: string }) {
           </Link>
         </li>
       ))}
+      {showBecomeProducer ? (
+        <li>
+          <Link
+            href="/settings/producer"
+            className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-3"
+          >
+            <span className="flex items-center gap-3 text-sm font-semibold text-neutral-900">
+              <Store size={20} className="text-neutral-700" aria-hidden />
+              Become a producer
+            </span>
+            {producerStatus.status === "pending" ? (
+              <span className="rounded-full bg-[#FFF4E0] px-2 py-0.5 text-xs font-semibold text-[#B26A00]">
+                Pending
+              </span>
+            ) : null}
+            <span className="text-neutral-400" aria-hidden>
+              →
+            </span>
+          </Link>
+        </li>
+      ) : null}
       <li>
         <Link
           href="/settings/profile"

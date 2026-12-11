@@ -6,7 +6,7 @@ import {
 } from "@/lib/sms/templates";
 import { SMS_TEMPLATE_KEYS } from "@/lib/sms/templates/keys";
 
-/** §8.2 — wire from admin producer application decision (T9). */
+/** §8.2 — called from admin producer application decision (T8.2). */
 export async function dispatchProducerApplicationApprovedNotification(input: {
   applicantId: string;
 }): Promise<void> {
