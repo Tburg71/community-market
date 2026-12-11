@@ -5,7 +5,12 @@ import { useState } from "react";
 
 import type { AdminUserDetail } from "@/lib/admin/user-management/service";
 
-type ActionKind = "remove" | "promote" | "demote" | "grantProducer";
+type ActionKind =
+  | "remove"
+  | "promote"
+  | "demote"
+  | "grantProducer"
+  | "revokeProducer";
 
 export function AdminUserDetailActions({
   user,
@@ -19,6 +24,7 @@ export function AdminUserDetailActions({
   const [reason, setReason] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmGrantProducer, setConfirmGrantProducer] = useState(false);
+  const [confirmRevokeProducer, setConfirmRevokeProducer] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,6 +32,7 @@ export function AdminUserDetailActions({
   const isAdmin = user.roles.includes("admin") || isFounder;
   const isProducer = user.roles.includes("producer");
   const canGrantProducer = !user.removed && !isProducer;
+  const canRevokeProducer = !user.removed && isProducer && !isFounder;
   const canPromote = !user.removed && !isAdmin;
   const canDemote = !user.removed && user.roles.includes("admin") && !isFounder;
   const canRemove = !user.removed && !isFounder;
@@ -41,7 +48,9 @@ export function AdminUserDetailActions({
             ? "promote"
             : action === "demote"
               ? "demote"
-              : "grant-producer";
+              : action === "grantProducer"
+                ? "grant-producer"
+                : "revoke-producer";
       const response = await fetch(`/api/admin/users/${user.id}/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -56,6 +65,7 @@ export function AdminUserDetailActions({
       setReason("");
       setConfirmRemove(false);
       setConfirmGrantProducer(false);
+      setConfirmRevokeProducer(false);
       router.refresh();
       if (action === "remove") {
         router.push("/admin/users");
@@ -63,6 +73,30 @@ export function AdminUserDetailActions({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function actionDescription(action: ActionKind): string {
+    switch (action) {
+      case "remove":
+        return "Removing cancels active orders, queue entries, and bids, and anonymizes feedback. This cannot be undone.";
+      case "grantProducer":
+        return "Grants producer access and sends the same welcome notifications as approving a producer application. Use after an offline appeal or when onboarding a member manually.";
+      case "revokeProducer":
+        return "Revokes producer access only. The person stays a member (and keeps admin roles if any). Open batches are cancelled, products paused, and producer-side activity is cleared per §9.2.";
+      case "promote":
+        return "Grant admin access with full management privileges (except founder-only settings).";
+      case "demote":
+        return "Revoke admin access. The person keeps their member and producer roles until removed separately.";
+    }
+  }
+
+  function resetForm() {
+    setOpenAction(null);
+    setReason("");
+    setConfirmRemove(false);
+    setConfirmGrantProducer(false);
+    setConfirmRevokeProducer(false);
+    setError(null);
   }
 
   return (
@@ -83,6 +117,15 @@ export function AdminUserDetailActions({
             onClick={() => setOpenAction("grantProducer")}
           >
             Grant producer
+          </button>
+        ) : null}
+        {canRevokeProducer ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-md border border-danger/40 bg-danger/10 px-4 text-sm font-semibold text-danger"
+            onClick={() => setOpenAction("revokeProducer")}
+          >
+            Revoke producer
           </button>
         ) : null}
         {canPromote ? (
@@ -125,13 +168,7 @@ export function AdminUserDetailActions({
       {openAction ? (
         <div className="mt-2 space-y-3 border-t border-neutral-100 pt-4">
           <p className="text-sm text-neutral-800">
-            {openAction === "remove"
-              ? "Removing cancels active orders, queue entries, and bids, and anonymizes feedback. This cannot be undone."
-              : openAction === "grantProducer"
-                ? "Grants producer access and sends the same welcome notifications as approving a producer application. Use after an offline appeal or when onboarding a member manually."
-                : openAction === "promote"
-                  ? "Grant admin access with full management privileges (except founder-only settings)."
-                  : "Revoke admin access. The person keeps their member and producer roles until removed separately."}
+            {actionDescription(openAction)}
           </p>
           <label className="block text-sm font-medium text-neutral-800">
             Reason (required)
@@ -164,6 +201,17 @@ export function AdminUserDetailActions({
               I confirm granting producer access to this member.
             </label>
           ) : null}
+          {openAction === "revokeProducer" ? (
+            <label className="flex min-h-11 items-center gap-2 text-sm text-neutral-800">
+              <input
+                type="checkbox"
+                checked={confirmRevokeProducer}
+                onChange={(e) => setConfirmRevokeProducer(e.target.checked)}
+                className="h-5 w-5"
+              />
+              I understand this will cancel open batches and pause their products.
+            </label>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -171,7 +219,8 @@ export function AdminUserDetailActions({
                 submitting ||
                 reason.trim().length < 3 ||
                 (openAction === "remove" && !confirmRemove) ||
-                (openAction === "grantProducer" && !confirmGrantProducer)
+                (openAction === "grantProducer" && !confirmGrantProducer) ||
+                (openAction === "revokeProducer" && !confirmRevokeProducer)
               }
               className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
               onClick={() => submit(openAction)}
@@ -181,13 +230,7 @@ export function AdminUserDetailActions({
             <button
               type="button"
               className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm font-semibold"
-              onClick={() => {
-                setOpenAction(null);
-                setReason("");
-                setConfirmRemove(false);
-                setConfirmGrantProducer(false);
-                setError(null);
-              }}
+              onClick={resetForm}
             >
               Cancel
             </button>

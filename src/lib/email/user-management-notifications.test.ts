@@ -6,7 +6,10 @@ vi.mock("@/lib/email/send-transactional", () => ({
 
 import { sendTransactionalEmail } from "@/lib/email/send-transactional";
 
-import { dispatchFounderTransferEmails } from "./user-management-notifications";
+import {
+  dispatchFounderTransferEmails,
+  dispatchProducerRevokedEmail,
+} from "./user-management-notifications";
 
 describe("dispatchFounderTransferEmails", () => {
   beforeEach(() => {
@@ -20,5 +23,24 @@ describe("dispatchFounderTransferEmails", () => {
       reason: "Handoff",
     });
     expect(sendTransactionalEmail).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("dispatchProducerRevokedEmail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("sends producer revoked notice", async () => {
+    await dispatchProducerRevokedEmail({
+      email: "prod@example.com",
+      reason: "Listings policy",
+    });
+    expect(sendTransactionalEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "prod@example.com",
+        templateKey: "producer_revoked",
+      }),
+    );
   });
 });

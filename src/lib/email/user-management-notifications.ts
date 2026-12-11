@@ -12,6 +12,19 @@ export async function dispatchPersonRemovedEmail(input: {
   });
 }
 
+export async function dispatchProducerRevokedEmail(input: {
+  email: string;
+  reason: string;
+}): Promise<void> {
+  const reason = input.reason.trim();
+  await sendTransactionalEmail({
+    to: input.email,
+    subject: "Your producer access was revoked",
+    templateKey: "producer_revoked",
+    text: `An administrator revoked your producer access on the community market. Your member account remains active; you can still browse and place orders as a buyer.\n\nReason: ${reason}\n\nOpen batches were cancelled, products paused, and in-flight sales activity was cleared per platform policy.\n\nIf you believe this was a mistake, contact the community founder.`,
+  });
+}
+
 export async function dispatchFounderTransferEmails(input: {
   previousFounderEmail: string;
   newFounderEmail: string;

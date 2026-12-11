@@ -86,6 +86,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-A-02 | Admin | Triage | Review Triage (open items + signals) | §9.16 | Approved |
 | UC-A-03 | Admin | Producers | Approve or deny a producer application | §9.1, §6.1 | Approved |
 | UC-A-04 | Admin | Members | Remove a member or producer | §9.2 | Approved |
+| UC-A-21 | Admin | Producers | Revoke producer access | §9.2.1 | Approved |
 | UC-A-05 | Admin | Admins | Promote or demote an admin | §9.3, §10.6 | Approved |
 | UC-A-06 | Founder | Admins | Transfer founder role | §9.3.1, §10.4 | Approved |
 | UC-A-07 | Admin | Visibility | View all orders, batches, bids, queues, keyword alerts | §9.4 | Approved |
@@ -1076,6 +1077,22 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Target removed; cascades applied.
 - **Traces to:** §9.2
 
+### UC-A-21 — Revoke producer access
+- **Actor:** Admin
+- **Preconditions:** Target exists, is not removed, has `producer` role, is not founder.
+- **Main flow:**
+  1. Opens Users → user detail (A4); clicks "Revoke producer."
+  2. Enters required reason and confirms.
+  3. Producer cascade applied per §9.2 item 4 (§9.2.1).
+  4. `producer` role removed; `member` role retained; admin/founder roles unchanged.
+  5. `AdminAction` logged; target notified by email.
+- **Alternates:**
+  - A1: Target is founder → blocked (422).
+  - A2: Target is not a producer → blocked (409).
+  - A3: Reason empty or too short → blocked (422).
+- **Postconditions:** Target is a member only (plus any admin role); producer inventory and in-flight sales cleared.
+- **Traces to:** §9.2.1
+
 ### UC-A-05 — Promote or demote an admin
 - **Actor:** Admin
 - **Preconditions:** Target exists.
@@ -1840,6 +1857,13 @@ Each constraint use case describes what the system must **prevent** — invalid 
 - **Rule:** Founder cannot be demoted.
 - **Expected behavior:** 422; message "The founder cannot be demoted."
 - **Traces to:** §9.3, §10.4
+
+### UC-SC-131 — Reject founder producer revocation
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/revoke-producer` when target is the founder
+- **Rule:** Founder cannot have producer access revoked separately.
+- **Expected behavior:** 422; message "The founder cannot have producer access revoked separately."
+- **Traces to:** §9.2.1, §10.4
 
 ---
 

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import {
   dispatchFounderTransferEmails,
   dispatchPersonRemovedEmail,
+  dispatchProducerRevokedEmail,
 } from "@/lib/email/user-management-notifications";
 import { notifyNextProvisionalBidWinner } from "@/lib/auction/bid-close-notifications";
 import { hashPassword } from "@/lib/password";
@@ -11,6 +12,7 @@ import { hashPassword } from "@/lib/password";
 import {
   FOUNDER_DEMOTE_MESSAGE,
   FOUNDER_REMOVE_MESSAGE,
+  FOUNDER_REVOKE_PRODUCER_MESSAGE,
   FOUNDER_SELF_REMOVE_MESSAGE,
   isRemovedPerson,
   LAST_ADMIN_DEMOTE_MESSAGE,
@@ -310,6 +312,80 @@ export async function removeAdminUser(input: {
   }
 
   await dispatchPersonRemovedEmail({
+    email: txResult.email,
+    reason: input.reason,
+  });
+
+  return { ok: true, data: { personId: input.targetPersonId } };
+}
+
+export async function revokeProducerAccess(input: {
+  adminId: string;
+  targetPersonId: string;
+  reason: string;
+}): Promise<ServiceOk<{ personId: string }> | ServiceError> {
+  const reasonError = validateAdminReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  const now = new Date();
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    const target = await tx.person.findUnique({
+      where: { id: input.targetPersonId },
+      include: { roles: { select: { role: true } } },
+    });
+
+    if (!target) return { kind: "not_found" as const };
+    if (isRemovedPerson(target)) {
+      return { kind: "removed" as const };
+    }
+    if (personHasRole(target.roles, "founder")) {
+      return { kind: "founder" as const };
+    }
+    if (!personHasRole(target.roles, "producer")) {
+      return { kind: "not_producer" as const };
+    }
+
+    await cascadeProducerRemoval(tx, target.id, now);
+
+    await tx.role.deleteMany({
+      where: { personId: target.id, role: "producer" },
+    });
+
+    await tx.adminAction.create({
+      data: {
+        adminId: input.adminId,
+        action: "role_change",
+        targetPersonId: target.id,
+        targetEntityType: "person",
+        targetEntityId: target.id,
+        reason: `Revoke producer: ${input.reason.trim()}`,
+      },
+    });
+
+    return { kind: "ok" as const, email: target.email };
+  });
+
+  if (txResult.kind === "not_found") {
+    return { ok: false, status: 404, error: "User not found" };
+  }
+  if (txResult.kind === "removed") {
+    return {
+      ok: false,
+      status: 409,
+      error: "Cannot revoke producer for a removed user",
+    };
+  }
+  if (txResult.kind === "founder") {
+    return { ok: false, status: 422, error: FOUNDER_REVOKE_PRODUCER_MESSAGE };
+  }
+  if (txResult.kind === "not_producer") {
+    return { ok: false, status: 409, error: "User is not a producer" };
+  }
+
+  await dispatchProducerRevokedEmail({
     email: txResult.email,
     reason: input.reason,
   });

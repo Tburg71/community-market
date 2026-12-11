@@ -1029,6 +1029,26 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
    - Email notice.
 5. `AdminAction` logged.
 
+#### 9.2.1 Revoke producer (admin)
+
+Revokes **only** the `producer` role. The person remains a **member** (and keeps `admin` / `founder` roles if present). This is not account removal (§9.2) and does not demote admins (§9.3).
+
+1. Admin opens Users → user detail (A4); clicks **Revoke producer** when the target has the `producer` role, is not removed, and is **not** the founder.
+2. Enters required reason and confirms (same pattern as promote/demote/grant producer).
+3. **Producer removal cascade** — same effects as §9.2 item 4 (producer branch): open batches cancelled (§5.3 cascade), products paused, bids cancelled, queue entries cancelled, active orders from them cancelled, pickup locations and skills-wanted soft-deleted, payment QRs soft-deleted, keyword-alert/product-subscription behavior unchanged from full producer remove (retained but no longer fire).
+4. `producer` role removed; `member` role retained.
+5. `AdminAction` logged (`role_change`, reason documents revoke).
+6. Email notice to the person (producer access revoked; member account remains).
+
+**Contrast with related actions**
+
+| Action | Member account | Admin role | Producer role | Cascade |
+|--------|----------------|------------|---------------|---------|
+| **Remove** (§9.2) | Removed / anonymized | Removed | Removed (if present) | Member + producer cascades |
+| **Revoke producer** (this section) | Kept | Unchanged | Removed | Producer cascade only |
+| **Demote admin** (§9.3) | Kept | Removed | Unchanged | None |
+| **Grant producer** (user detail) | Kept | Unchanged | Granted | None (welcome email) |
+
 ### 9.3 Promote or demote an admin
 
 1. Admin opens the member list, selects a target.
