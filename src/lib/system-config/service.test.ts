@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+
+import { founderSystemConfigSchema } from "./service";
+
+describe("founderSystemConfigSchema", () => {
+  const base = {
+    homeBannerText: "",
+    supportModalEnabled: true,
+    supportModalText: "",
+    supportFundingEnabled: false,
+    supportFundingTargetCents: 0,
+    supportFundingRaisedCents: 0,
+    supportFundingPeriodLabel: "",
+    inviteCodeRequired: false,
+    inviteCode: null,
+    feedbackVoteDailyLimit: 20,
+    keywordRateLimitPerDay: 5,
+    keywordDigestThreshold: 5,
+    mediaFreeMaxImages: 6,
+    mediaFreeMaxVideos: 1,
+    mediaFreeMaxVideoSeconds: 60,
+    mediaPaidMaxImages: 12,
+    mediaPaidMaxVideos: 3,
+    mediaPaidMaxVideoSeconds: 180,
+    auctionConfirmWindowHoursDefault: 24,
+    auctionMinConfirmWindowHours: 1,
+    auctionBidMinimumCents: 100,
+    cartHoldMinutes: 30,
+    orderAutoConfirmDays: 7,
+    maxQrsPerPerson: 10,
+    bidCollusionThresholdWins: 3,
+    bidCollusionThresholdCancellations: 2,
+    queueCancelFlagThreshold: 3,
+    queueCancelFlagWindowDays: 30,
+    otpMaxPerHourPerPhone: 5,
+    otpMaxAttemptsPerCode: 10,
+    trustRatingWindowDays: 14,
+    trustBadgeEstablishedMinWeighted: 3,
+    trustBadgeTrustedMinWeighted: 10,
+    trustBadgeEstablishedMinAverage: 40,
+    trustBadgeTrustedMinAverage: 45,
+    trustBadgeNewMaxWeighted: 2,
+    reason: "Tune limits for launch",
+  };
+
+  it("accepts valid config", () => {
+    expect(founderSystemConfigSchema.safeParse(base).success).toBe(true);
+  });
+
+  it("requires invite code when gate enabled", () => {
+    const result = founderSystemConfigSchema.safeParse({
+      ...base,
+      inviteCodeRequired: true,
+      inviteCode: null,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects min confirm window above default", () => {
+    const result = founderSystemConfigSchema.safeParse({
+      ...base,
+      auctionConfirmWindowHoursDefault: 2,
+      auctionMinConfirmWindowHours: 4,
+    });
+    expect(result.success).toBe(false);
+  });
+});

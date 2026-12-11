@@ -1,0 +1,204 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import type { AdminProducerPlanRow } from "@/lib/admin/producer-plans/queries";
+
+import { AdminReasonAction } from "./admin-reason-action";
+
+function statusBadge(status: AdminProducerPlanRow["listStatus"]) {
+  switch (status) {
+    case "paid":
+      return "bg-success/15 text-success";
+    case "expired":
+      return "bg-danger/15 text-danger";
+    default:
+      return "bg-neutral-100 text-neutral-700";
+  }
+}
+
+function formatPaidThrough(value: Date | null): string {
+  if (!value) return "—";
+  return value.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function PaidThroughAction({ producerId }: { producerId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [paidThrough, setPaidThrough] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/admin/producer-plans/${producerId}/paid-through`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason, paidThrough }),
+        },
+      );
+      const body: { error?: string } = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(body.error ?? "Action failed");
+        return;
+      }
+      setOpen(false);
+      setReason("");
+      setPaidThrough("");
+      router.refresh();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        className="min-h-11 rounded-md border border-neutral-300 px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50"
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? "Cancel" : "Set paid-through"}
+      </button>
+      {open ? (
+        <div className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+          <label className="block text-sm font-medium text-neutral-800">
+            Paid through date
+            <input
+              type="date"
+              value={paidThrough}
+              onChange={(e) => setPaidThrough(e.target.value)}
+              className="mt-1 w-full min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="block text-sm font-medium text-neutral-800">
+            Reason (required)
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            />
+          </label>
+          {error ? (
+            <p className="text-sm font-medium text-danger" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            disabled={submitting || !paidThrough}
+            className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
+            onClick={() => void submit()}
+          >
+            {submitting ? "Saving…" : "Confirm"}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function AdminProducerPlansView({
+  rows,
+  filter,
+}: {
+  rows: AdminProducerPlanRow[];
+  filter: string;
+}) {
+  const activeFilter =
+    filter === "past-due" || filter === "expiring" ? filter : "all";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["all", "All"],
+            ["past-due", "Past due"],
+            ["expiring", "Expiring soon"],
+          ] as const
+        ).map(([value, label]) => (
+          <Link
+            key={value}
+            href={
+              value === "all" ?
+                "/admin/subscriptions"
+              : `/admin/subscriptions?filter=${value}`
+            }
+            className={`min-h-11 rounded-md px-3 text-sm font-semibold ${
+              activeFilter === value ?
+                "bg-primary text-white"
+              : "border border-neutral-300 bg-neutral-50 text-neutral-800"
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-neutral-600">No producers match this filter.</p>
+      ) : (
+        <ul className="space-y-3">
+          {rows.map((row) => (
+            <li
+              key={row.producerId}
+              className="rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <Link
+                    href={`/admin/users/${row.producerId}`}
+                    className="text-base font-semibold text-neutral-900"
+                  >
+                    {row.displayName}
+                  </Link>
+                  <p className="text-sm text-neutral-600">{row.email}</p>
+                  <p className="mt-2 text-sm text-neutral-800">
+                    Stored tier:{" "}
+                    <span className="font-medium capitalize">{row.tier}</span> ·
+                    Effective:{" "}
+                    <span className="font-medium capitalize">
+                      {row.effectiveTier}
+                    </span>{" "}
+                    · Paid through: {formatPaidThrough(row.paidThrough)}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${statusBadge(row.listStatus)}`}
+                >
+                  {row.listStatus}
+                </span>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <PaidThroughAction producerId={row.producerId} />
+                <AdminReasonAction
+                  label="Set tier to paid"
+                  endpoint={`/api/admin/producer-plans/${row.producerId}/tier-paid`}
+                  variant="secondary"
+                />
+                <AdminReasonAction
+                  label="Set tier to free"
+                  endpoint={`/api/admin/producer-plans/${row.producerId}/tier-free`}
+                  variant="danger"
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
