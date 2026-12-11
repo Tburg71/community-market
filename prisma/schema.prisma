@@ -249,6 +249,19 @@ enum ProducerPlanTier {
   paid
 }
 
+enum ProducerApplicationStatus {
+  pending
+  approved
+  denied
+}
+
+enum DisputeStatus {
+  open
+  investigating
+  resolved
+  dismissed
+}
+
 // --- Models ---
 
 model Person {
@@ -294,6 +307,7 @@ model Person {
   producerSlugRedirects ProducerProfileSlugRedirect[]
   smsMessages           SmsMessage[]
   smsMarketingDigestItems SmsMarketingDigestItem[]
+  producerApplications  ProducerApplication[]
 
   @@map("person")
 }
@@ -820,6 +834,30 @@ model SmsMarketingDigestItem {
 
   @@index([personId, includedInDigestAt])
   @@map("sms_marketing_digest_item")
+}
+
+model ProducerApplication {
+  id        String                    @id @default(cuid())
+  personId  String                    @map("person_id")
+  note      String?                   @db.VarChar(500)
+  status    ProducerApplicationStatus @default(pending)
+  createdAt DateTime                  @default(now()) @map("created_ts")
+  decidedAt DateTime?                 @map("decided_at_ts")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([personId, status])
+  @@map("producer_application")
+}
+
+model Dispute {
+  id        String        @id @default(cuid())
+  status    DisputeStatus @default(open)
+  createdAt DateTime      @default(now()) @map("created_ts")
+
+  @@index([status, createdAt])
+  @@map("dispute")
 }
 
 model AdminAction {
