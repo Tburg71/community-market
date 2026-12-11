@@ -1,10 +1,21 @@
-import { AppHeader } from "@/components/layout/app-header";
+import { redirect } from "next/navigation";
 
-export default function Page() {
+import { FeedbackBoardView } from "@/components/member/feedback-board-view";
+import { AppHeader } from "@/components/layout/app-header";
+import { auth } from "@/lib/auth";
+
+export default async function FeedbackPage() {
+  const session = await auth();
+  if (!session?.user) {
+    redirect("/signin?callbackUrl=/feedback");
+  }
+
   return (
     <>
-      <AppHeader title="Feedback" />
-      <main className="px-4 py-6 pb-20 text-sm text-neutral-700">Coming in a later task.</main>
+      <AppHeader title="Feedback" showBack={false} />
+      <main>
+        <FeedbackBoardView />
+      </main>
     </>
   );
 }
