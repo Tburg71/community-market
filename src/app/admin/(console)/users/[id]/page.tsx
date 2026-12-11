@@ -3,9 +3,11 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { AdminPaymentQrsSection } from "@/components/admin/admin-payment-qrs-section";
 import { AdminUserDetailActions } from "@/components/admin/admin-user-detail-actions";
-import { auth } from "@/lib/auth";
+import { listActivePaymentQrsForPerson } from "@/lib/admin/override/queries";
 import { getAdminUserDetail } from "@/lib/admin/user-management/service";
+import { auth } from "@/lib/auth";
 
 export default async function AdminUserDetailPage({
   params,
@@ -15,7 +17,10 @@ export default async function AdminUserDetailPage({
   const session = await auth();
   const viewerId = session?.user?.id ?? "";
   const { id } = await params;
-  const user = await getAdminUserDetail(id);
+  const [user, paymentQrs] = await Promise.all([
+    getAdminUserDetail(id),
+    listActivePaymentQrsForPerson(id),
+  ]);
   if (!user) notFound();
 
   const roleBadges = [
@@ -62,6 +67,13 @@ export default async function AdminUserDetailPage({
       </div>
 
       <AdminUserDetailActions user={user} viewerId={viewerId} />
+
+      <section className="space-y-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          Payment QR codes
+        </h2>
+        <AdminPaymentQrsSection qrs={paymentQrs} />
+      </section>
 
       {user.latestProducerApplication && !user.roles.includes("producer") ? (
         <section className="space-y-2 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm">

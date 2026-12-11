@@ -1,7 +1,27 @@
-import { AdminSectionPlaceholder } from "@/components/admin/admin-section-placeholder";
+export const dynamic = "force-dynamic";
 
-export default function AdminMediaPage() {
+import { AdminMediaList } from "@/components/admin/admin-media-list";
+import {
+  listAdminPaymentQrs,
+  listAdminProductMedia,
+} from "@/lib/admin/override/queries";
+
+export default async function AdminMediaPage() {
+  const [productMedia, paymentQrs] = await Promise.all([
+    listAdminProductMedia(),
+    listAdminPaymentQrs(),
+  ]);
+
   return (
-    <AdminSectionPlaceholder title="Media" description="Product images, videos, and payment QR codes." />
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-neutral-900">Media</h1>
+        <p className="mt-2 max-w-2xl text-sm text-neutral-700">
+          Product images, videos, and payment QR codes. Removals require a reason
+          and appear in the audit log.
+        </p>
+      </div>
+      <AdminMediaList productMedia={productMedia} paymentQrs={paymentQrs} />
+    </div>
   );
 }

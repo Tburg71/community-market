@@ -1,10 +1,21 @@
-import { AdminSectionPlaceholder } from "@/components/admin/admin-section-placeholder";
+export const dynamic = "force-dynamic";
 
-export default function AdminOrdersPage() {
+import { AdminOrdersList } from "@/components/admin/admin-orders-list";
+import { listAdminOrders } from "@/lib/admin/override/queries";
+
+export default async function AdminOrdersPage() {
+  const orders = await listAdminOrders();
+
   return (
-    <AdminSectionPlaceholder
-      title="Orders"
-      description="All orders across members and producers. Queue cancel flags link here for investigation."
-    />
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-neutral-900">Orders</h1>
+        <p className="mt-2 max-w-2xl text-sm text-neutral-700">
+          Cross-community orders (read-only). Full pickup addresses and buyer
+          ZIP on delivery orders are shown here and on order detail.
+        </p>
+      </div>
+      <AdminOrdersList orders={orders} />
+    </div>
   );
 }
