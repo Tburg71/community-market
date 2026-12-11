@@ -2,15 +2,31 @@ import Link from "next/link";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { AppHeader } from "@/components/layout/app-header";
+import { SupportCommunityHome } from "@/components/member/support-community-home";
 import { auth } from "@/lib/auth";
+import { loadSupportModalPublicData } from "@/lib/support/support-modal-service";
 
-export default async function HomePage() {
+type PageProps = {
+  searchParams: Promise<{ support?: string }>;
+};
+
+export default async function HomePage({ searchParams }: PageProps) {
   const session = await auth();
+  const params = await searchParams;
+  const supportData = await loadSupportModalPublicData();
+  const initialSupportOpen =
+    params.support === "1" || params.support === "open";
 
   return (
     <>
       <AppHeader title="Community Market" showBack={false} />
       <main className="flex flex-1 flex-col gap-6 px-4 py-6 pb-20">
+        {supportData ? (
+          <SupportCommunityHome
+            data={supportData}
+            initialOpen={initialSupportOpen}
+          />
+        ) : null}
         <section className="rounded-md bg-primary-tint p-4 shadow-[var(--shadow-card)]">
           <h2 className="text-lg font-semibold text-neutral-900">
             Local food &amp; livestock
