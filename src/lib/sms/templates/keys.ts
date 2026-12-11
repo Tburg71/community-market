@@ -20,6 +20,7 @@ export const SMS_TEMPLATE_KEYS = {
   keywordDigest: "keyword_digest",
   planExpiringSoon: "plan_expiring_soon",
   planExpired: "plan_expired",
+  planUpdated: "plan_updated",
   batchCancelled: "batch_cancelled",
   producerApplicationApproved: "producer_application_approved",
   producerApplicationDenied: "producer_application_denied",

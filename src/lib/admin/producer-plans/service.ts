@@ -1,0 +1,193 @@
+import type { ProducerPlanTier } from "@prisma/client";
+
+import { isRemovedPerson } from "@/lib/admin/user-management/constants";
+import { validateAdminReason } from "@/lib/admin/user-management/validate";
+import { prisma } from "@/lib/db";
+import { dispatchPlanUpdatedNotification } from "@/lib/sms/plan-notifications";
+
+export type ServiceError = { ok: false; status: number; error: string };
+export type ServiceOk<T> = { ok: true; data: T };
+
+async function ensureProducer(personId: string) {
+  const person = await prisma.person.findUnique({
+    where: { id: personId },
+    select: {
+      id: true,
+      email: true,
+      roles: { select: { role: true } },
+    },
+  });
+  if (!person) return { kind: "not_found" as const };
+  if (isRemovedPerson(person)) return { kind: "removed" as const };
+  if (!person.roles.some((r) => r.role === "producer")) {
+    return { kind: "not_producer" as const };
+  }
+  return { kind: "ok" as const, personId: person.id };
+}
+
+async function applyPlanChange(input: {
+  adminId: string;
+  producerId: string;
+  tier: ProducerPlanTier;
+  paidThrough: Date | null;
+  logReason: string;
+  smsSummary: string;
+}): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await tx.producerPlan.upsert({
+      where: { producerId: input.producerId },
+      create: {
+        producerId: input.producerId,
+        tier: input.tier,
+        paidThrough: input.paidThrough,
+      },
+      update: {
+        tier: input.tier,
+        paidThrough: input.paidThrough,
+      },
+    });
+    await tx.adminAction.create({
+      data: {
+        adminId: input.adminId,
+        action: "other",
+        targetPersonId: input.producerId,
+        targetEntityType: "person",
+        targetEntityId: input.producerId,
+        reason: input.logReason,
+      },
+    });
+  });
+
+  await dispatchPlanUpdatedNotification({
+    producerId: input.producerId,
+    summary: input.smsSummary,
+  });
+}
+
+export async function adminSetProducerPaidThrough(input: {
+  adminId: string;
+  producerId: string;
+  paidThrough: Date;
+  reason: string;
+}): Promise<ServiceOk<{ paidThrough: Date }> | ServiceError> {
+  const reasonError = validateAdminReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  if (Number.isNaN(input.paidThrough.getTime())) {
+    return { ok: false, status: 422, error: "Invalid paid-through date" };
+  }
+
+  const producer = await ensureProducer(input.producerId);
+  if (producer.kind === "not_found") {
+    return { ok: false, status: 404, error: "Producer not found" };
+  }
+  if (producer.kind === "removed") {
+    return { ok: false, status: 409, error: "Producer account is removed" };
+  }
+  if (producer.kind === "not_producer") {
+    return { ok: false, status: 422, error: "User is not a producer" };
+  }
+
+  const dateLabel = input.paidThrough.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const logReason = `Set paid-through to ${dateLabel}: ${input.reason.trim()}`;
+
+  await applyPlanChange({
+    adminId: input.adminId,
+    producerId: input.producerId,
+    tier: "paid",
+    paidThrough: input.paidThrough,
+    logReason,
+    smsSummary: `Your producer plan paid-through date was updated to ${dateLabel}.`,
+  });
+
+  return { ok: true, data: { paidThrough: input.paidThrough } };
+}
+
+export async function adminSetProducerTierPaid(input: {
+  adminId: string;
+  producerId: string;
+  paidThrough?: Date | null;
+  reason: string;
+}): Promise<ServiceOk<{ tier: "paid" }> | ServiceError> {
+  const reasonError = validateAdminReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  const producer = await ensureProducer(input.producerId);
+  if (producer.kind === "not_found") {
+    return { ok: false, status: 404, error: "Producer not found" };
+  }
+  if (producer.kind === "removed") {
+    return { ok: false, status: 409, error: "Producer account is removed" };
+  }
+  if (producer.kind === "not_producer") {
+    return { ok: false, status: 422, error: "User is not a producer" };
+  }
+
+  const paidThrough = input.paidThrough ?? null;
+
+  const logReason = `Set tier to paid: ${input.reason.trim()}`;
+  const smsSummary =
+    paidThrough ?
+      `Your producer plan was upgraded to paid (through ${paidThrough.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}).`
+    : "Your producer plan was upgraded to paid. Contact admin if you need a paid-through date set.";
+
+  await applyPlanChange({
+    adminId: input.adminId,
+    producerId: input.producerId,
+    tier: "paid",
+    paidThrough,
+    logReason,
+    smsSummary,
+  });
+
+  return { ok: true, data: { tier: "paid" } };
+}
+
+export async function adminSetProducerTierFree(input: {
+  adminId: string;
+  producerId: string;
+  reason: string;
+}): Promise<ServiceOk<{ tier: "free" }> | ServiceError> {
+  const reasonError = validateAdminReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  const producer = await ensureProducer(input.producerId);
+  if (producer.kind === "not_found") {
+    return { ok: false, status: 404, error: "Producer not found" };
+  }
+  if (producer.kind === "removed") {
+    return { ok: false, status: 409, error: "Producer account is removed" };
+  }
+  if (producer.kind === "not_producer") {
+    return { ok: false, status: 422, error: "User is not a producer" };
+  }
+
+  const existing = await prisma.producerPlan.findUnique({
+    where: { producerId: input.producerId },
+    select: { paidThrough: true },
+  });
+
+  const logReason = `Set tier to free: ${input.reason.trim()}`;
+
+  await applyPlanChange({
+    adminId: input.adminId,
+    producerId: input.producerId,
+    tier: "free",
+    paidThrough: existing?.paidThrough ?? null,
+    logReason,
+    smsSummary:
+      "Your producer plan was changed to the free tier. Existing media is preserved.",
+  });
+
+  return { ok: true, data: { tier: "free" } };
+}

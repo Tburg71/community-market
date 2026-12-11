@@ -1,0 +1,120 @@
+import Link from "next/link";
+
+import type { ProducerMyPlanView } from "@/lib/producer/my-plan";
+
+function formatDate(value: Date | null): string {
+  if (!value) return "—";
+  return value.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+export function ProducerMyPlanView({ plan }: { plan: ProducerMyPlanView }) {
+  const showRenewalPrompt =
+    plan.effectiveTier === "paid" &&
+    (plan.expiringSoon || plan.paidExpired === false);
+
+  return (
+    <main className="flex flex-1 flex-col gap-4 p-4 pb-8">
+      <Link
+        href="/producer/settings"
+        className="text-sm font-semibold text-primary"
+      >
+        ← Settings
+      </Link>
+      <h1 className="text-lg font-semibold text-neutral-900">My plan</h1>
+
+      {plan.paidExpired ? (
+        <p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+          Your paid plan expired on {formatDate(plan.paidThrough)}. Existing
+          media is preserved; new media is limited to free caps until you renew.
+        </p>
+      ) : null}
+
+      {!plan.paidExpired && plan.expiringSoon && plan.effectiveTier === "paid" ? (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-neutral-900">
+          Your paid plan expires on {formatDate(plan.paidThrough)}. Contact the
+          platform team to renew.
+        </p>
+      ) : null}
+
+      <div className="rounded-md border border-neutral-200 bg-white p-4 shadow-card">
+        <span
+          className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${
+            plan.effectiveTier === "paid" ?
+              "bg-success/15 text-success"
+            : "bg-neutral-100 text-neutral-700"
+          }`}
+        >
+          {plan.effectiveTier}
+        </span>
+        {plan.effectiveTier === "paid" && plan.paidThrough ? (
+          <p className="mt-2 text-sm text-neutral-800">
+            Paid through {formatDate(plan.paidThrough)}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="grid gap-3">
+        <PlanCard
+          title="Free plan"
+          caps={plan.caps.free}
+          current={plan.effectiveTier === "free"}
+        />
+        <PlanCard
+          title="Paid plan"
+          subtitle="$15/mo (billed offline)"
+          caps={plan.caps.paid}
+          current={plan.effectiveTier === "paid"}
+        />
+      </div>
+
+      <p className="text-sm text-neutral-600">
+        {plan.effectiveTier === "free" ?
+          "Contact the platform team to upgrade to the paid plan."
+        : showRenewalPrompt ?
+          "Paid plan is billed directly by the platform team. Contact us to renew."
+        : "Paid plan is billed directly by the platform team."}
+      </p>
+    </main>
+  );
+}
+
+function PlanCard({
+  title,
+  subtitle,
+  caps,
+  current,
+}: {
+  title: string;
+  subtitle?: string;
+  caps: { maxImages: number; maxVideos: number; maxVideoSeconds: number };
+  current: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-md border p-4 shadow-card ${
+        current ? "border-primary bg-primary/5" : "border-neutral-200 bg-white"
+      }`}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-semibold text-neutral-900">{title}</h2>
+        {subtitle ? (
+          <span className="text-sm text-neutral-600">{subtitle}</span>
+        ) : null}
+      </div>
+      <ul className="mt-2 list-inside list-disc text-sm text-neutral-800">
+        <li>
+          {caps.maxImages} photos, {caps.maxVideos} video
+          {caps.maxVideos === 1 ? "" : "s"}, {caps.maxVideoSeconds}s max
+        </li>
+        <li>Unlimited products and batches</li>
+      </ul>
+      {current ? (
+        <p className="mt-3 text-sm font-semibold text-primary">Current plan</p>
+      ) : null}
+    </div>
+  );
+}

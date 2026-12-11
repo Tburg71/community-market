@@ -358,7 +358,7 @@ export function renderPlanExpiringSoonBody(input: {
     "Your paid plan expires on {{date}}. Contact admin to renew. {{link}}",
     {
       date: dateLabel,
-      link: input.link ?? `${resolveAppBaseUrl()}/producer/settings`,
+      link: input.link ?? `${resolveAppBaseUrl()}/producer/settings/plan`,
     },
   );
 }
@@ -367,9 +367,19 @@ export function renderPlanExpiredBody(input: { link?: string }): string {
   return renderSmsTemplate(
     "Your paid plan has expired. Existing media preserved, but you can't add new media beyond free-plan limits until renewed. {{link}}",
     {
-      link: input.link ?? `${resolveAppBaseUrl()}/producer/settings`,
+      link: input.link ?? `${resolveAppBaseUrl()}/producer/settings/plan`,
     },
   );
+}
+
+export function renderPlanUpdatedBody(input: {
+  summary: string;
+  link?: string;
+}): string {
+  return renderSmsTemplate("{{summary}} {{link}}", {
+    summary: input.summary.trim(),
+    link: input.link ?? `${resolveAppBaseUrl()}/producer/settings/plan`,
+  });
 }
 
 export function renderBatchCancelledBody(input: {
