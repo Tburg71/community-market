@@ -262,6 +262,11 @@ enum DisputeStatus {
   dismissed
 }
 
+enum DisputeNoShowParty {
+  buyer
+  producer
+}
+
 // --- Models ---
 
 model Person {
@@ -308,6 +313,8 @@ model Person {
   smsMessages           SmsMessage[]
   smsMarketingDigestItems SmsMarketingDigestItem[]
   producerApplications  ProducerApplication[]
+  disputesReported      Dispute[]           @relation("DisputeReporter")
+  disputesAgainst       Dispute[]           @relation("DisputeCounterparty")
 
   @@map("person")
 }
@@ -580,6 +587,7 @@ model Order {
   items      OrderItem[]
   skillsWanted OrderSkillWanted[]
   trustRatings OrderTrustRating[]
+  disputes     Dispute[]
 
   @@unique([memberId, producerId, batchId])
   @@index([memberId])
@@ -852,11 +860,25 @@ model ProducerApplication {
 }
 
 model Dispute {
-  id        String        @id @default(cuid())
-  status    DisputeStatus @default(open)
-  createdAt DateTime      @default(now()) @map("created_ts")
+  id             String              @id @default(cuid())
+  status         DisputeStatus       @default(open)
+  reporterId     String              @map("reporter_id")
+  counterpartyId String              @map("counterparty_id")
+  orderId        String?             @map("order_id")
+  note           String              @db.VarChar(2000)
+  resolutionNote String?             @map("resolution_note") @db.VarChar(2000)
+  noShowParty    DisputeNoShowParty? @map("no_show_party")
+  createdAt      DateTime            @default(now()) @map("created_ts")
+  resolvedAt     DateTime?           @map("resolved_ts")
+
+  reporter     Person @relation("DisputeReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  counterparty Person @relation("DisputeCounterparty", fields: [counterpartyId], references: [id], onDelete: Cascade)
+  order        Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+  @@index([reporterId])
+  @@index([counterpartyId])
+  @@index([orderId])
   @@map("dispute")
 }
 

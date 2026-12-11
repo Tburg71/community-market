@@ -137,6 +137,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   ProducerPlanTier: ["free", "paid"],
   ProducerApplicationStatus: ["pending", "approved", "denied"],
   DisputeStatus: ["open", "investigating", "resolved", "dismissed"],
+  DisputeNoShowParty: ["buyer", "producer"],
   SmsDirection: ["inbound", "outbound"],
   SmsDeliveryStatus: ["queued", "deferred", "sent", "delivered", "failed"],
   SmsCategory: ["transactional", "marketing", "compliance"],
