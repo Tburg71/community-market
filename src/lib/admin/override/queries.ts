@@ -6,6 +6,10 @@ import type {
   QueueEntryStatus,
 } from "@prisma/client";
 
+import {
+  formatAdminOrderProductSummary,
+  totalOrderItemQuantity,
+} from "@/lib/admin/override/admin-order-display";
 import { prisma } from "@/lib/db";
 import { formatOrderDisplayRef } from "@/lib/order/order-member-display";
 
@@ -16,6 +20,7 @@ export type AdminOrderListRow = {
   memberName: string;
   producerName: string;
   productSummary: string;
+  quantity: number;
   fulfillmentMethod: string;
   buyerPostalCode: string | null;
   pickupAddressLine: string | null;
@@ -117,7 +122,6 @@ export async function listAdminOrders(limit = 50): Promise<AdminOrderListRow[]> 
       member: { select: { displayName: true, postalCode: true } },
       producer: { select: { displayName: true } },
       items: {
-        take: 1,
         include: { product: { select: { name: true } } },
       },
     },
@@ -125,6 +129,7 @@ export async function listAdminOrders(limit = 50): Promise<AdminOrderListRow[]> 
 
   return orders.map((order) => {
     const productName = order.items[0]?.product.name ?? "Order";
+    const quantity = totalOrderItemQuantity(order.items);
     const pickupLine =
       order.fulfillmentMethod === "pickup" ?
         pickupAddressFromSnapshot(order.pickupLocationSnapshot)
@@ -136,7 +141,8 @@ export async function listAdminOrders(limit = 50): Promise<AdminOrderListRow[]> 
       status: order.status,
       memberName: order.member.displayName,
       producerName: order.producer.displayName,
-      productSummary: productName,
+      productSummary: formatAdminOrderProductSummary(productName, quantity),
+      quantity,
       fulfillmentMethod: order.fulfillmentMethod,
       buyerPostalCode:
         order.fulfillmentMethod === "delivery" ? order.member.postalCode : null,

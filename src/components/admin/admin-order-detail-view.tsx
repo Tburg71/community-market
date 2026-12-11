@@ -12,13 +12,26 @@ export function AdminOrderDetailView({ order }: { order: AdminOrderDetailDto }) 
         <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
           Summary
         </h2>
-        <p className="mt-2 text-sm text-neutral-800">
-          {order.productName} · {order.statusLabel}
-        </p>
+        <p className="mt-2 text-sm text-neutral-800">{order.statusLabel}</p>
         <p className="text-sm text-neutral-700">
           Buyer: {order.memberName} ({order.memberEmail})
         </p>
         <p className="text-sm text-neutral-700">Producer: {order.producerName}</p>
+        {order.items.length > 0 ? (
+          <ul className="mt-3 space-y-2 border-t border-neutral-100 pt-3">
+            {order.items.map((item) => (
+              <li key={item.productId} className="text-sm text-neutral-800">
+                <span className="font-medium text-neutral-900">{item.name}</span>
+                <span className="text-neutral-700">
+                  {" "}
+                  · {item.quantity} × {item.sizeLine} · {item.linePriceLabel}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-neutral-600">{order.productName}</p>
+        )}
         {order.fulfillmentMethod === "delivery" ? (
           <p className="mt-2 text-sm text-neutral-800">
             Delivery · buyer ZIP {order.buyerPostalCode ?? "not on file"}
