@@ -18,3 +18,15 @@ export async function requireAdmin(): Promise<AdminAuthResult> {
   }
   return { ok: true, adminId: session.user.id, roles };
 }
+
+export async function requireFounder(): Promise<AdminAuthResult> {
+  const session = await auth();
+  const roles = session?.user?.roles ?? [];
+  if (!session?.user?.id || !roles.includes("founder")) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+    };
+  }
+  return { ok: true, adminId: session.user.id, roles };
+}

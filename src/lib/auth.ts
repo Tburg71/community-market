@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 
+import { isRemovedPerson } from "@/lib/admin/user-management/constants";
 import { authConfig } from "@/lib/auth.config";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
@@ -32,6 +33,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
 
         if (!person) {
+          return null;
+        }
+
+        if (isRemovedPerson(person)) {
           return null;
         }
 
