@@ -106,21 +106,12 @@ describe("validateBatchCreateScheduleClient", () => {
 
   it("rejects open time after close time", () => {
     const errors = validateBatchCreateScheduleClient({
-<<<<<<< HEAD
       pickupDate: "2030-06-16",
       pickupHours,
       usState: "IL",
       closePattern: "explicit",
       explicitCloseLocal: "2030-06-10T10:00",
       openAtLocal: "2030-06-12T10:00",
-=======
-      pickupDate: "2027-06-15",
-      pickupHours,
-      usState: "IL",
-      closePattern: "explicit",
-      explicitCloseLocal: "2027-06-05T10:00",
-      openAtLocal: "2027-06-10T10:00",
->>>>>>> 6ce7589 (feat(T7.3): keyword alerts, subscriptions, and member settings)
     });
     expect(errors.openAt).toBe("Ordering must open before orders close");
   });

@@ -43,6 +43,10 @@ Trust badge recompute (daily in production): `npm run trust:recompute-badges` or
 
 Queue expiry (daily in production): `npm run queue:expiry` or `POST /api/cron/queue-expiry` with the same `Authorization: Bearer $CRON_SECRET` header. Queue promotion runs inside the batch lifecycle job when batches open.
 
+Pickup reminders (hourly in production; sends at **8am local** on pickup day): `npm run pickup:reminders` or `POST /api/cron/pickup-reminders` with the same `Authorization: Bearer $CRON_SECRET` header.
+
+Phone OTP (signup / verification): `POST /api/auth/otp/send` and `POST /api/auth/otp/verify` — rate limited at **5 sends/hour/phone** and **10 verification attempts/code** (§5.16).
+
 ## Verification gate
 
 ```bash
