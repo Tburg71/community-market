@@ -3322,8 +3322,8 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 │          │  Joined Oct 15, 2026                     │
 │          │                                          │
 │          │  ACTIONS                                 │
-│          │  [ Approve as producer ]  (if pending)   │
-│          │  [ Suspend ]                              │
+│          │  [ Grant producer ]  (if member, not producer) │
+│          │  [ Revoke producer ]  (if producer, not founder) │
 │          │  [ Remove ]                               │
 │          │  [ Promote to admin ] / [Demote]          │
 │          │                                          │
@@ -3346,7 +3346,10 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 ```
 
 **Actions**
-- Approve / suspend / remove / promote / demote (each requires reason).
+- **Grant producer** — visible when the user is an active member without the `producer` role. Required reason + confirmation checkbox. Same welcome notifications as approving an application (§9.2.1 contrast table in `docs/design.md`).
+- **Revoke producer** — visible when the user has the `producer` role, is not removed, and is not the founder. Required reason + confirmation checkbox. Runs the producer removal cascade (§9.2 item 4 / §9.2.1); keeps the person as a member; does not demote admin.
+- **Remove** — full account removal (§9.2). Required reason + confirmation checkbox.
+- **Promote / demote admin** — required reason; demote does not remove producer or member access (§9.3).
 - Manage plan → A14.
 - View orders → A7 filtered to this user.
 

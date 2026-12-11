@@ -26,5 +26,8 @@ export const FOUNDER_DEMOTE_MESSAGE = "The founder cannot be demoted.";
 
 export const FOUNDER_REMOVE_MESSAGE = "The founder cannot be removed.";
 
+export const FOUNDER_REVOKE_PRODUCER_MESSAGE =
+  "The founder cannot have producer access revoked separately.";
+
 export const FOUNDER_SELF_REMOVE_MESSAGE =
   "Transfer the founder role to another admin before removing your account.";

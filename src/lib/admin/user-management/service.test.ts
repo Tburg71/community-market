@@ -18,6 +18,7 @@ vi.mock("@/lib/password", () => ({
 vi.mock("@/lib/email/user-management-notifications", () => ({
   dispatchPersonRemovedEmail: vi.fn(),
   dispatchFounderTransferEmails: vi.fn(),
+  dispatchProducerRevokedEmail: vi.fn(),
 }));
 
 vi.mock("@/lib/auction/bid-close-notifications", () => ({
@@ -41,11 +42,15 @@ import { prisma } from "@/lib/db";
 import {
   dispatchFounderTransferEmails,
   dispatchPersonRemovedEmail,
+  dispatchProducerRevokedEmail,
 } from "@/lib/email/user-management-notifications";
+
+import { cascadeProducerRemoval } from "./producer-cascade";
 
 import {
   demoteAdminUser,
   removeAdminUser,
+  revokeProducerAccess,
   transferFounderRole,
 } from "./service";
 
@@ -117,6 +122,84 @@ describe("demoteAdminUser", () => {
     if (!result.ok) {
       expect(result.error).toContain("Cannot demote the last admin");
     }
+  });
+});
+
+describe("revokeProducerAccess", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("blocks revoking producer from the founder", async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
+      const tx = {
+        person: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "f1",
+            email: "f@example.com",
+            roles: [
+              { role: "founder" },
+              { role: "producer" },
+              { role: "member" },
+            ],
+          }),
+        },
+        role: { deleteMany: vi.fn() },
+        adminAction: { create: vi.fn() },
+      };
+      return fn(tx as never);
+    });
+
+    const result = await revokeProducerAccess({
+      adminId: "a1",
+      targetPersonId: "f1",
+      reason: "revoke founder producer",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe(
+        "The founder cannot have producer access revoked separately.",
+      );
+    }
+    expect(cascadeProducerRemoval).not.toHaveBeenCalled();
+  });
+
+  it("cascades and emails on successful revoke", async () => {
+    const deleteMany = vi.fn();
+    const adminActionCreate = vi.fn();
+
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
+      const tx = {
+        person: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "p1",
+            email: "prod@example.com",
+            roles: [{ role: "producer" }, { role: "member" }],
+          }),
+        },
+        role: { deleteMany },
+        adminAction: { create: adminActionCreate },
+      };
+      return fn(tx as never);
+    });
+
+    const result = await revokeProducerAccess({
+      adminId: "a1",
+      targetPersonId: "p1",
+      reason: "policy violation on listings",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(cascadeProducerRemoval).toHaveBeenCalled();
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { personId: "p1", role: "producer" },
+    });
+    expect(adminActionCreate).toHaveBeenCalled();
+    expect(dispatchProducerRevokedEmail).toHaveBeenCalledWith({
+      email: "prod@example.com",
+      reason: "policy violation on listings",
+    });
   });
 });
 

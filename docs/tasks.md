@@ -649,6 +649,7 @@ Part 2 (Phases 6–10) follows in the next message.
 - [ ] Users list (A3 in `docs/ui.md`) and user detail (A4 in `docs/ui.md`).
 - [ ] Remove member: cascade per §9.2 (orders cancelled, queue entries cancelled, bids lost, keyword alerts deleted, product subscriptions deleted, QRs soft-deleted, feedback anonymized).
 - [ ] Remove producer: cascade per §9.2 (batches cancelled, bids cancelled, products paused, etc.).
+- [x] **Revoke producer** (§9.2.1, UC-A-21): user detail action + `POST /api/admin/users/[id]/revoke-producer`; producer cascade only; member retained; email notice. Shipped on branch `cursor/admin-revoke-producer` (follow-up to Grant producer).
 - [ ] Promote/demote admin with reason. Last admin cannot be demoted. Founder cannot be demoted.
 - [ ] Founder transfer: select target admin, reason, second confirmation, emails.
 - [ ] All constraint use cases above pass.

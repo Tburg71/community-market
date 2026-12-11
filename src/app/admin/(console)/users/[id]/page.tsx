@@ -63,6 +63,29 @@ export default async function AdminUserDetailPage({
 
       <AdminUserDetailActions user={user} viewerId={viewerId} />
 
+      {user.latestProducerApplication && !user.roles.includes("producer") ? (
+        <section className="space-y-2 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+            Producer application
+          </h2>
+          <p className="text-sm font-medium capitalize text-neutral-900">
+            Status: {user.latestProducerApplication.status}
+          </p>
+          {user.latestProducerApplication.note ? (
+            <p className="text-sm text-neutral-800">
+              {user.latestProducerApplication.note}
+            </p>
+          ) : null}
+          <p className="text-xs text-neutral-500">
+            Submitted{" "}
+            {user.latestProducerApplication.createdAt.toLocaleString("en-US")}
+            {user.latestProducerApplication.decidedAt
+              ? ` · Decided ${user.latestProducerApplication.decidedAt.toLocaleString("en-US")}`
+              : ""}
+          </p>
+        </section>
+      ) : null}
+
       {user.roles.includes("producer") ? (
         <section className="space-y-2 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
