@@ -1,4 +1,4 @@
-import type { RoleKind } from "@prisma/client";
+import type { ProducerApplicationStatus, RoleKind } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import {
@@ -133,6 +133,12 @@ export type AdminUserDetail = {
     createdAt: Date;
     adminDisplayName: string;
   }>;
+  latestProducerApplication: {
+    status: ProducerApplicationStatus;
+    createdAt: Date;
+    decidedAt: Date | null;
+    note: string | null;
+  } | null;
 };
 
 export async function getAdminUserDetail(
@@ -170,6 +176,18 @@ export async function getAdminUserDetail(
     },
   });
 
+  const latestProducerApplication =
+    await prisma.producerApplication.findFirst({
+      where: { personId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        status: true,
+        createdAt: true,
+        decidedAt: true,
+        note: true,
+      },
+    });
+
   return {
     id: person.id,
     displayName: person.displayName,
@@ -191,6 +209,7 @@ export async function getAdminUserDetail(
       createdAt: row.createdAt,
       adminDisplayName: row.admin.displayName,
     })),
+    latestProducerApplication,
   };
 }
 

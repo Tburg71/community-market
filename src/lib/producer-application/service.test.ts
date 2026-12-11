@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    person: { findUnique: vi.fn() },
     producerApplication: {
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
     },
@@ -28,6 +30,7 @@ import {
 
 import {
   getMemberProducerApplicationStatus,
+  grantProducerAccess,
   submitProducerApplication,
 } from "./service";
 
@@ -97,5 +100,119 @@ describe("producer application notifications", () => {
   it("exports dispatch helpers for approve/deny wiring", () => {
     expect(dispatchProducerApplicationApprovedEmail).toBeDefined();
     expect(dispatchProducerApplicationDeniedEmail).toBeDefined();
+  });
+});
+
+describe("grantProducerAccess", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("rejects when user is already a producer", async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) =>
+      fn({
+        person: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "p1",
+            email: "p@example.com",
+            roles: [{ role: "member" }, { role: "producer" }],
+          }),
+        },
+        producerApplication: { findFirst: vi.fn(), update: vi.fn() },
+        role: { create: vi.fn() },
+        producerOnboarding: { upsert: vi.fn() },
+        adminAction: { create: vi.fn() },
+      } as never),
+    );
+
+    const result = await grantProducerAccess({
+      adminId: "a1",
+      personId: "p1",
+      reason: "Appeal approved offline",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(409);
+      expect(result.error).toContain("already a producer");
+    }
+  });
+
+  it("grants producer, flips denied application, logs action, and notifies", async () => {
+    const update = vi.fn();
+    const roleCreate = vi.fn();
+    const adminActionCreate = vi.fn();
+    const onboardingUpsert = vi.fn();
+
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) =>
+      fn({
+        person: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "p1",
+            email: "p@example.com",
+            roles: [{ role: "member" }],
+          }),
+        },
+        producerApplication: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({
+              id: "app-denied",
+              status: "denied",
+            }),
+          update,
+        },
+        role: { create: roleCreate },
+        producerOnboarding: { upsert: onboardingUpsert },
+        adminAction: { create: adminActionCreate },
+      } as never),
+    );
+
+    const result = await grantProducerAccess({
+      adminId: "a1",
+      personId: "p1",
+      reason: "Appeal approved after review",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "app-denied" },
+        data: expect.objectContaining({ status: "approved" }),
+      }),
+    );
+    expect(roleCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { personId: "p1", role: "producer" },
+      }),
+    );
+    expect(onboardingUpsert).toHaveBeenCalled();
+    expect(adminActionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: "role_change",
+          reason: expect.stringContaining("Grant producer:"),
+        }),
+      }),
+    );
+    expect(dispatchProducerApplicationApprovedEmail).toHaveBeenCalledWith({
+      applicantId: "p1",
+      email: "p@example.com",
+    });
+  });
+
+  it("rejects short reasons", async () => {
+    const result = await grantProducerAccess({
+      adminId: "a1",
+      personId: "p1",
+      reason: "no",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(422);
+    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
