@@ -17,7 +17,7 @@ export default async function BrowsePage() {
         backHref="/"
         action={
           <a
-            href="/settings/profile"
+            href="/settings"
             className="flex h-11 w-11 items-center justify-center text-xs font-semibold text-primary"
           >
             ZIP
