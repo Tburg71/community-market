@@ -1,8 +1,7 @@
 import { prisma } from "@/lib/db";
 
-import { countBidCollusionFlagPairs } from "./bid-collusion-flags";
 import { formatAgeInDays, pluralCount } from "./format-age";
-import { countQueueCancelFlags } from "./queue-cancel-flags";
+import { countOpenTriageSignalFlags } from "./triage-signals-job";
 import { getSmsDeliveryAlertSummary } from "./sms-delivery-alert";
 import type { TriageCard, TriageSnapshot } from "./triage-types";
 
@@ -19,8 +18,6 @@ function card(
 }
 
 export async function loadTriageSnapshot(now: Date = new Date()): Promise<TriageSnapshot> {
-  const config = await prisma.systemConfig.findUnique({ where: { id: 1 } });
-
   const [
     pendingProducerRequests,
     openDisputes,
@@ -52,15 +49,8 @@ export async function loadTriageSnapshot(now: Date = new Date()): Promise<Triage
         paidThrough: { gt: now, lte: new Date(now.getTime() + 7 * MS_PER_DAY) },
       },
     }),
-    countBidCollusionFlagPairs(
-      config?.bidCollusionThresholdWins ?? 3,
-      config?.bidCollusionThresholdCancellations ?? 2,
-    ),
-    countQueueCancelFlags(
-      config?.queueCancelFlagThreshold ?? 3,
-      config?.queueCancelFlagWindowDays ?? 30,
-      now,
-    ),
+    countOpenTriageSignalFlags("bid_collusion"),
+    countOpenTriageSignalFlags("queue_cancel"),
     getSmsDeliveryAlertSummary(now),
   ]);
 
@@ -121,7 +111,7 @@ export async function loadTriageSnapshot(now: Date = new Date()): Promise<Triage
         id: "bid-collusion",
         title: pluralCount(bidCollusionFlags, "bid collusion flag"),
         description: "Bidder–producer pairs with repeated bad auction outcomes.",
-        href: "/admin/auctions?signal=bid-collusion",
+        href: "/admin/signals?kind=bid-collusion",
       }),
     );
   }
@@ -132,7 +122,7 @@ export async function loadTriageSnapshot(now: Date = new Date()): Promise<Triage
         id: "queue-cancel",
         title: pluralCount(queueCancelFlags, "queue cancel flag"),
         description: "Members with repeated queue joins/cancels on one product.",
-        href: "/admin/orders?signal=queue-cancel",
+        href: "/admin/signals?kind=queue-cancel",
       }),
     );
   }

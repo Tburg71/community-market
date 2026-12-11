@@ -215,6 +215,7 @@ enum TargetEntityType {
   dispute
   promotion
   system_config
+  triage_signal_flag
 }
 
 enum SmsDirection {
@@ -259,6 +260,16 @@ enum DisputeStatus {
   open
   investigating
   resolved
+  dismissed
+}
+
+enum TriageSignalKind {
+  bid_collusion
+  queue_cancel
+}
+
+enum TriageSignalStatus {
+  open
   dismissed
 }
 
@@ -315,6 +326,9 @@ model Person {
   producerApplications  ProducerApplication[]
   disputesReported      Dispute[]           @relation("DisputeReporter")
   disputesAgainst       Dispute[]           @relation("DisputeCounterparty")
+  triageSignalsAsMember   TriageSignalFlag[] @relation("TriageSignalMember")
+  triageSignalsAsProducer TriageSignalFlag[] @relation("TriageSignalProducer")
+  triageSignalsDismissed  TriageSignalFlag[] @relation("TriageSignalDismissedBy")
 
   @@map("person")
 }
@@ -456,6 +470,7 @@ model Product {
   subscriptions       ProductSubscription[]
   mediaUploads        MediaUpload[]
   orderItems          OrderItem[]
+  triageSignalFlags     TriageSignalFlag[]
 
   @@index([producerId])
   @@map("product")
@@ -880,6 +895,31 @@ model Dispute {
   @@index([counterpartyId])
   @@index([orderId])
   @@map("dispute")
+}
+
+model TriageSignalFlag {
+  id                 String             @id @default(cuid())
+  kind               TriageSignalKind
+  status             TriageSignalStatus @default(open)
+  dedupeKey          String             @unique @map("dedupe_key")
+  memberId           String             @map("member_id")
+  producerId         String?            @map("producer_id")
+  productId          String?            @map("product_id")
+  winCount           Int?               @map("win_count")
+  badOrderCount      Int?               @map("bad_order_count")
+  queueCancelCount   Int?               @map("queue_cancel_count")
+  lastComputedAt     DateTime           @default(now()) @map("last_computed_ts")
+  createdAt          DateTime           @default(now()) @map("created_ts")
+  dismissedAt        DateTime?          @map("dismissed_ts")
+  dismissedByAdminId String?            @map("dismissed_by_admin_id")
+
+  member      Person   @relation("TriageSignalMember", fields: [memberId], references: [id], onDelete: Cascade)
+  producer    Person?  @relation("TriageSignalProducer", fields: [producerId], references: [id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  dismissedBy Person?  @relation("TriageSignalDismissedBy", fields: [dismissedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status, kind])
+  @@map("triage_signal_flag")
 }
 
 model AdminAction {
