@@ -41,6 +41,8 @@ Outbound SMS uses the Twilio SDK when `TWILIO_*` env vars are set; otherwise sen
 
 Trust badge recompute (daily in production): `npm run trust:recompute-badges` or `POST /api/cron/trust-badges` with the same `Authorization: Bearer $CRON_SECRET` header.
 
+Triage anti-gaming signals (daily in production): `npm run triage:signals` or `POST /api/cron/triage-signals` with the same `Authorization: Bearer $CRON_SECRET` header. Computes bid collusion and queue-cancel flags for admin Triage (UC-S-16 / T8.7).
+
 Queue expiry (daily in production): `npm run queue:expiry` or `POST /api/cron/queue-expiry` with the same `Authorization: Bearer $CRON_SECRET` header. Queue promotion runs inside the batch lifecycle job when batches open.
 
 Pickup reminders (hourly in production; sends at **8am local** on pickup day): `npm run pickup:reminders` or `POST /api/cron/pickup-reminders` with the same `Authorization: Bearer $CRON_SECRET` header.
