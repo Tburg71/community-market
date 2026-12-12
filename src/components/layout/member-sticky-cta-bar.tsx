@@ -3,6 +3,7 @@
 import {
   forwardRef,
   useEffect,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -61,6 +62,25 @@ export function memberStickyCtaStackHeightRem(
 }
 
 /** Bottom padding for member pages with sticky CTA + bottom nav (docs/ui.md §2.2). */
+export function memberStickyCtaContentPaddingStyle(
+  hasExtraStickyStack = false,
+  options?: { stickyStackRem?: number; navRem?: number; alertRem?: number },
+): CSSProperties {
+  const navRem = options?.navRem ?? 4;
+  const stickyStackRem =
+    options?.stickyStackRem ??
+    memberStickyCtaStackHeightRem([MEMBER_STICKY_CTA_PRIMARY_ROW_REM]);
+  const alertRem =
+    options?.alertRem ?? (hasExtraStickyStack ? 3.5 : 0);
+  return {
+    paddingBottom: `calc(${navRem}rem + ${stickyStackRem}rem + ${alertRem}rem + env(safe-area-inset-bottom, 0px))`,
+  };
+}
+
+/**
+ * @deprecated Prefer {@link memberStickyCtaContentPaddingStyle}; Tailwind only emits
+ * scanned `pb-[calc(...)]` utilities, so runtime class strings are dropped from CSS.
+ */
 export function memberStickyCtaContentPadding(
   hasExtraStickyStack = false,
   options?: { stickyStackRem?: number; navRem?: number; alertRem?: number },

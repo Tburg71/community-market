@@ -9,7 +9,7 @@ import { JoinQueuePanel } from "@/components/member/join-queue-panel";
 import { ProducerLine } from "@/components/member/producer-line";
 import {
   MemberStickyCtaBar,
-  memberStickyCtaContentPadding,
+  memberStickyCtaContentPaddingStyle,
   memberStickyCtaStackHeightRem,
 } from "@/components/layout/member-sticky-cta-bar";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
@@ -356,12 +356,16 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const stickyStackRem = memberStickyCtaStackHeightRem(stickyCtaRowHeightsRem, {
     bannerRem: blockedByActiveBid ? 1.75 : 0,
   });
-  const contentPadding = memberStickyCtaContentPadding(false, {
+  const contentPaddingStyle = memberStickyCtaContentPaddingStyle(false, {
     stickyStackRem,
   });
 
   return (
-    <div className={`flex flex-col gap-6 px-4 py-4 ${contentPadding}`}>
+    <div
+      className="flex flex-col gap-6 px-4 py-4"
+      style={contentPaddingStyle}
+      data-member-sticky-cta-pad
+    >
       <section className="flex flex-col gap-2">
         {media.length > 0 ? (
           <div className="relative aspect-square w-full overflow-hidden rounded-md bg-neutral-100">
