@@ -18,6 +18,9 @@ import {
   verifyOtpChallenge,
 } from "@/lib/auth/otp/challenge";
 import {
+  OTP_VERIFY_ATTEMPT_LIMIT_MESSAGE,
+} from "@/lib/auth/otp/constants";
+import {
   isOtpSendRateLimited,
   otpSendWindowStart,
 } from "@/lib/auth/otp/rate-limits";
@@ -41,6 +44,41 @@ describe("OTP rate limits (UC-SC-106, UC-SC-107)", () => {
     if (!result.ok) {
       expect(result.status).toBe(429);
       expect(result.message).toContain("Too many verification requests");
+    }
+  });
+
+  it("verifyPhoneOtp returns 429 after attempt limit (UC-SC-107)", async () => {
+    const now = new Date("2026-06-15T12:00:00.000Z");
+    let token = issueOtpChallenge({
+      phoneE164: "+15551234567",
+      code: "123456",
+      now,
+      attempts: 0,
+    });
+
+    for (let i = 0; i < 9; i += 1) {
+      const attempt = await verifyPhoneOtp({
+        phoneE164: "+15551234567",
+        code: "000000",
+        challengeToken: token,
+        now,
+      });
+      expect(attempt.ok).toBe(false);
+      if (!attempt.ok && attempt.challengeToken) {
+        token = attempt.challengeToken;
+      }
+    }
+
+    const finalAttempt = await verifyPhoneOtp({
+      phoneE164: "+15551234567",
+      code: "000000",
+      challengeToken: token,
+      now,
+    });
+    expect(finalAttempt.ok).toBe(false);
+    if (!finalAttempt.ok) {
+      expect(finalAttempt.status).toBe(429);
+      expect(finalAttempt.message).toBe(OTP_VERIFY_ATTEMPT_LIMIT_MESSAGE);
     }
   });
 

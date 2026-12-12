@@ -49,6 +49,8 @@ Pickup reminders (hourly in production; sends at **8am local** on pickup day): `
 
 Phone OTP (signup / verification): `POST /api/auth/otp/send` and `POST /api/auth/otp/verify` — rate limited at **5 sends/hour/phone** and **10 verification attempts/code** (§5.16).
 
+Anti-gaming (T9.4): **feedback upvotes** capped at `SystemConfig.feedback_vote_daily_limit` (default **20/day**) via `POST /api/feedback/{id}/vote`; **buyer receipt** via `POST /api/orders/{ref}/confirm-receipt` when the order is `ready` (member order detail — sets `picked_up_source = buyer`); OTP limits above (UC-SC-106–108, UC-B-15).
+
 ## Verification gate
 
 ```bash
