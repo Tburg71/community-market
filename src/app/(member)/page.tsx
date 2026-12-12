@@ -61,14 +61,19 @@ export default async function HomePage({ searchParams }: PageProps) {
           </section>
         )}
         <footer className="mt-auto border-t border-neutral-200 pt-4">
-          <Link
-            href="/transparency"
-            className="text-sm font-semibold text-primary"
-          >
-            Community transparency
-          </Link>
-          <p className="mt-1 text-xs text-neutral-600">
-            See how producer applications are reviewed (last 90 days).
+          <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+            <Link href="/terms" className="text-primary">
+              Terms
+            </Link>
+            <Link href="/privacy" className="text-primary">
+              Privacy
+            </Link>
+            <Link href="/transparency" className="text-primary">
+              Transparency
+            </Link>
+          </nav>
+          <p className="mt-2 text-xs text-neutral-600">
+            Terms and Privacy are placeholders until legal review (T10.5).
           </p>
         </footer>
       </main>
