@@ -7,7 +7,7 @@ import { useCallback, useState } from "react";
 
 import {
   MemberStickyCtaBar,
-  memberStickyCtaContentPadding,
+  memberStickyCtaContentPaddingStyle,
 } from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
@@ -137,7 +137,8 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   return (
     <>
       <main
-        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(Boolean(stickyAlertMessage))}`}
+        className="flex flex-col gap-6 px-4 py-6"
+        style={memberStickyCtaContentPaddingStyle(Boolean(stickyAlertMessage))}
       >
         <StatusBadge label={order.statusLabel} />
 

@@ -42,6 +42,34 @@ describe("memberStickyCtaContentPaddingStyle", () => {
         "calc(4rem + 4.5rem + 0rem + env(safe-area-inset-bottom, 0px))",
     });
   });
+
+  it("adds alert stack height when sticky bar shows an extra alert row", () => {
+    expect(memberStickyCtaContentPaddingStyle(true)).toEqual({
+      paddingBottom:
+        "calc(4rem + 4.5rem + 3.5rem + env(safe-area-inset-bottom, 0px))",
+    });
+  });
+
+  it("supports producer order detail sticky stack without alert", () => {
+    expect(
+      memberStickyCtaContentPaddingStyle(false, { stickyStackRem: 11.25 }),
+    ).toEqual({
+      paddingBottom:
+        "calc(4rem + 11.25rem + 0rem + env(safe-area-inset-bottom, 0px))",
+    });
+  });
+
+  it("supports pickup location form stack without bottom nav", () => {
+    expect(
+      memberStickyCtaContentPaddingStyle(false, {
+        navRem: 0,
+        stickyStackRem: 7,
+      }),
+    ).toEqual({
+      paddingBottom:
+        "calc(0rem + 7rem + 0rem + env(safe-area-inset-bottom, 0px))",
+    });
+  });
 });
 
 describe("memberStickyCtaContentPadding", () => {

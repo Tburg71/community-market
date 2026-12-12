@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 
 import {
   MemberInlineSubmitError,
-  memberStickyCtaContentPadding,
+  memberStickyCtaContentPaddingStyle,
   useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
 import { PickupHoursEditor } from "@/components/pickup-location/pickup-hours-editor";
@@ -149,7 +149,11 @@ export function PickupLocationForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className={`flex flex-1 flex-col gap-6 p-4 ${memberStickyCtaContentPadding(false, { navRem: 0, stickyStackRem: 7 })}`}
+      className="flex flex-1 flex-col gap-6 p-4"
+      style={memberStickyCtaContentPaddingStyle(false, {
+        navRem: 0,
+        stickyStackRem: 7,
+      })}
     >
       <div className="flex items-center gap-3">
         <Link
