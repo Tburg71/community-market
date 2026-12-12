@@ -4,6 +4,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
+  memberStickyCtaContentPaddingStyle,
   memberStickyCtaStackHeightRem,
   scrollSubmitErrorIntoView,
 } from "@/components/layout/member-sticky-cta-bar";
@@ -22,6 +23,24 @@ describe("memberStickyCtaStackHeightRem", () => {
     expect(
       memberStickyCtaStackHeightRem([3, 3], { bannerRem: 1.75 }),
     ).toBe(9.75);
+  });
+});
+
+describe("memberStickyCtaContentPaddingStyle", () => {
+  it("includes nav, sticky stack, and safe-area for multi-row product detail", () => {
+    expect(
+      memberStickyCtaContentPaddingStyle(false, { stickyStackRem: 8 }),
+    ).toEqual({
+      paddingBottom:
+        "calc(4rem + 8rem + 0rem + env(safe-area-inset-bottom, 0px))",
+    });
+  });
+
+  it("matches default checkout stack", () => {
+    expect(memberStickyCtaContentPaddingStyle(false)).toEqual({
+      paddingBottom:
+        "calc(4rem + 4.5rem + 0rem + env(safe-area-inset-bottom, 0px))",
+    });
   });
 });
 
