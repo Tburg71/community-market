@@ -26,9 +26,15 @@ describe("ServiceWorkerRegister", () => {
     });
   });
 
-  it("skips registration in development", () => {
+  it("registers on localhost in development", async () => {
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubGlobal("window", {
+      location: { hostname: "localhost" },
+    });
     render(<ServiceWorkerRegister />);
-    expect(register).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/" });
+    });
+    vi.unstubAllGlobals();
   });
 });

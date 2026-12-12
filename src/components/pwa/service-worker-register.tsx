@@ -2,9 +2,11 @@
 
 import { useEffect } from "react";
 
+import { shouldRegisterServiceWorker } from "@/lib/pwa/should-register-sw";
+
 export function ServiceWorkerRegister() {
   useEffect(() => {
-    if (process.env.NODE_ENV !== "production") {
+    if (!shouldRegisterServiceWorker(process.env.NODE_ENV)) {
       return;
     }
     if (!("serviceWorker" in navigator)) {

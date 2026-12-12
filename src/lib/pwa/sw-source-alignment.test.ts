@@ -18,7 +18,8 @@ describe("public/sw.js alignment", () => {
     for (const precachePath of PRECACHE_PATHS) {
       expect(swSource).toContain(`"${precachePath}"`);
     }
-    expect(swSource).toContain("request.mode === \"navigate\"");
+    expect(swSource).toContain("isDocumentRequest");
+    expect(swSource).toContain("networkNavigateWithOfflineFallback");
     expect(swSource).not.toMatch(/cache\.put\([^)]*navigate/);
   });
 });
