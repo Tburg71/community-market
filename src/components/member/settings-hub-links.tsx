@@ -1,4 +1,4 @@
-import { Bell, MapPin, MessageCircle, Store, User } from "lucide-react";
+import { Bell, CreditCard, MapPin, MessageCircle, Store, User } from "lucide-react";
 import Link from "next/link";
 
 import { prisma } from "@/lib/db";
@@ -7,9 +7,14 @@ import { getMemberProducerApplicationStatus } from "@/lib/producer-application/s
 import { auth } from "@/lib/auth";
 
 export async function SettingsHubLinks({ memberId }: { memberId: string }) {
-  const keywordCount = await prisma.keywordAlert.count({
-    where: { memberId, status: "active" },
-  });
+  const [keywordCount, paymentQrCount] = await Promise.all([
+    prisma.keywordAlert.count({
+      where: { memberId, status: "active" },
+    }),
+    prisma.paymentQR.count({
+      where: { personId: memberId, status: "active" },
+    }),
+  ]);
 
   const rows = [
     {
@@ -29,6 +34,12 @@ export async function SettingsHubLinks({ memberId }: { memberId: string }) {
       label: "Keyword alerts",
       icon: Bell,
       badge: keywordCount > 0 ? String(keywordCount) : null,
+    },
+    {
+      href: "/settings/qr",
+      label: "Payment QR codes",
+      icon: CreditCard,
+      badge: paymentQrCount > 0 ? String(paymentQrCount) : null,
     },
   ];
 

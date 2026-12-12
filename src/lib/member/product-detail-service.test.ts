@@ -43,7 +43,6 @@ describe("buildProductDetailOpenAuction", () => {
 
 const personFindUnique = vi.fn();
 const productFindFirst = vi.fn();
-const producerFindUnique = vi.fn();
 const skillFindMany = vi.fn();
 const orderItemCount = vi.fn();
 const subscriptionFindFirst = vi.fn();
@@ -81,16 +80,23 @@ describe("loadMemberProductDetail open auction DTO", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     batchActiveGroup.mockResolvedValue(new Set());
-    personFindUnique.mockResolvedValue({ postalCode: "62704" });
+    personFindUnique.mockImplementation(
+      async (args: { where: { id: string } }) => {
+        if (args.where.id === "member_1") {
+          return { postalCode: "62704" };
+        }
+        return {
+          id: "producer_1",
+          displayName: "Rosa",
+          trustBadgeTier: "new",
+          producerProfile: null,
+          producerDeliveryConfig: null,
+          paymentQrs: [],
+        };
+      },
+    );
     subscriptionFindFirst.mockResolvedValue(null);
     queueEntryFindFirst.mockResolvedValue(null);
-    producerFindUnique.mockResolvedValue({
-      id: "producer_1",
-      displayName: "Rosa",
-      trustBadgeTier: "new",
-      producerProfile: null,
-      producerDeliveryConfig: null,
-    });
     skillFindMany.mockResolvedValue([]);
     orderItemCount.mockResolvedValue(0);
     systemConfigFindUnique.mockResolvedValue({ auctionBidMinimumCents: 100 });

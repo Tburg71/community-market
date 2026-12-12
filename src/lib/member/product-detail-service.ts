@@ -11,6 +11,7 @@ import {
 } from "@/lib/member/browse-catalog";
 import { minimumBidCents } from "@/lib/bid/minimum";
 import { productDetailDeliveryLines } from "@/lib/member/delivery-eligibility";
+import { formatPaymentAcceptsLine } from "@/lib/payment-qr/display";
 import { batchIdsWithActiveBids } from "@/lib/order/batch-active-bid-flags";
 import { evaluateQueueJoinEligibility } from "@/lib/queue/eligibility";
 
@@ -62,6 +63,7 @@ export type ProductDetailDto = {
   canBid: boolean;
   canJoinQueue: boolean;
   memberQueueEntry: { id: string; position: number } | null;
+  paymentAcceptsLine: string | null;
 };
 
 export function buildProductDetailOpenAuction(input: {
@@ -167,9 +169,18 @@ export async function loadMemberProductDetail(
         },
       },
       producerDeliveryConfig: true,
+      paymentQrs: {
+        where: { status: "active" },
+        orderBy: { createdAt: "asc" },
+        select: { platform: true },
+      },
     },
   });
   if (!producer) return null;
+
+  const paymentAcceptsLine = formatPaymentAcceptsLine(
+    producer.paymentQrs.map((qr) => qr.platform),
+  );
 
   const skills = await prisma.skillWanted.findMany({
     where: { producerId: producer.id, status: "active" },
@@ -314,6 +325,7 @@ export async function loadMemberProductDetail(
     memberQueueEntry: memberQueueEntry
       ? { id: memberQueueEntry.id, position: memberQueueEntry.position }
       : null,
+    paymentAcceptsLine,
   };
 }
 

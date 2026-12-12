@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server";
 
 import { requireProducerAccess } from "@/lib/api/producer-auth";
+import { requireSession } from "@/lib/api/session-auth";
 import { processReadyImageUpload } from "@/lib/media/process-image-upload";
+import { processReadyQrUpload } from "@/lib/media/process-qr-upload";
 import { finalizeVideoUpload } from "@/lib/media/finalize-video-upload";
 import { prisma } from "@/lib/db";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, context: RouteContext) {
-  const authResult = await requireProducerAccess();
-  if (!authResult.ok) return authResult.response;
+  const sessionAuth = await requireSession();
+  if (!sessionAuth.ok) return sessionAuth.response;
 
   const { id } = await context.params;
   const upload = await prisma.mediaUpload.findFirst({
-    where: { id, personId: authResult.userId },
+    where: { id, personId: sessionAuth.userId },
   });
   if (!upload) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -29,8 +31,18 @@ export async function POST(request: Request, context: RouteContext) {
         })
       : {};
 
-  if (upload.kind === "image" || upload.kind === "producer_logo") {
-    const result = await processReadyImageUpload(id, authResult.userId);
+  if (upload.kind === "qr") {
+    const result = await processReadyQrUpload(id, sessionAuth.userId);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+  } else if (upload.kind === "image" || upload.kind === "producer_logo") {
+    const producerAuth = await requireProducerAccess();
+    if (!producerAuth.ok) return producerAuth.response;
+    if (producerAuth.userId !== sessionAuth.userId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const result = await processReadyImageUpload(id, sessionAuth.userId);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
@@ -38,7 +50,12 @@ export async function POST(request: Request, context: RouteContext) {
     upload.kind === "video" ||
     upload.kind === "producer_profile_video"
   ) {
-    const result = await finalizeVideoUpload(id, authResult.userId, body);
+    const producerAuth = await requireProducerAccess();
+    if (!producerAuth.ok) return producerAuth.response;
+    if (producerAuth.userId !== sessionAuth.userId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const result = await finalizeVideoUpload(id, sessionAuth.userId, body);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
