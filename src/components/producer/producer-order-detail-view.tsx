@@ -13,7 +13,7 @@ import {
 
 import {
   MemberInlineSubmitError,
-  memberStickyCtaContentPadding,
+  memberStickyCtaContentPaddingStyle,
   useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
@@ -150,7 +150,10 @@ export function ProducerOrderDetailView({
   return (
     <>
       <main
-        className={`flex flex-col gap-6 px-4 py-6 ${memberStickyCtaContentPadding(false, { stickyStackRem: 11.25 })}`}
+        className="flex flex-col gap-6 px-4 py-6"
+        style={memberStickyCtaContentPaddingStyle(false, {
+          stickyStackRem: 11.25,
+        })}
       >
         <StatusBadge label={order.statusLabel} />
 
