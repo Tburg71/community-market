@@ -25,6 +25,16 @@ function isStaticBuildAsset(pathname) {
   return pathname.startsWith(STATIC_ASSET_PREFIX);
 }
 
+/** Avoid stale webpack chunks when verifying PWA on localhost in `next dev`. */
+function isLocalDevHost() {
+  const host = self.location.hostname;
+  return host === "localhost" || host === "127.0.0.1";
+}
+
+function isDocumentRequest(request) {
+  return request.mode === "navigate" || request.destination === "document";
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE).then((cache) => cache.addAll(PRECACHE_PATHS)),
@@ -61,16 +71,16 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isStaticBuildAsset(url.pathname)) {
-    event.respondWith(cacheFirstStatic(request));
+    if (isLocalDevHost()) {
+      event.respondWith(fetch(request));
+    } else {
+      event.respondWith(cacheFirstStatic(request));
+    }
     return;
   }
 
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(() =>
-        caches.match("/offline.html").then((cached) => cached ?? Response.error()),
-      ),
-    );
+  if (isDocumentRequest(request)) {
+    event.respondWith(networkNavigateWithOfflineFallback(request));
     return;
   }
 
@@ -80,6 +90,22 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+/**
+ * @param {Request} request
+ */
+async function networkNavigateWithOfflineFallback(request) {
+  try {
+    const response = await fetch(request);
+    if (response.ok || response.type === "opaqueredirect") {
+      return response;
+    }
+  } catch {
+    // network error — fall through to offline shell
+  }
+  const cached = await caches.match("/offline.html");
+  return cached ?? Response.error();
+}
 
 /**
  * @param {Request} request
