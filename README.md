@@ -101,3 +101,16 @@ npm run lighthouse:ci
 ```
 
 GitHub Actions runs the same audit on pull requests (see `.github/workflows/ci.yml`).
+
+## Production launch (T10.5)
+
+Operational docs only — **production is not configured by this repository**.
+
+| Doc | Purpose |
+|-----|---------|
+| [`docs/production-launch-checklist.md`](docs/production-launch-checklist.md) | Maps each T10.5 criterion to code vs human ops and verification steps |
+| [`docs/production-runbook.md`](docs/production-runbook.md) | Restore DB, rotate secrets, promote/demote admin, transfer founder, cron reference |
+
+Public legal stubs (counsel must replace before launch): app routes `/terms` and `/privacy`.
+
+**You configure externally when ready:** Vercel project, custom domain, Neon/Supabase Postgres, Cloudflare R2, Mux, Twilio A2P 10DLC, Sentry (or equivalent), backups, and Vercel Cron with `CRON_SECRET`.
