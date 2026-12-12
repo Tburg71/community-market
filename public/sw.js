@@ -94,7 +94,19 @@ self.addEventListener("fetch", (event) => {
 /**
  * @param {Request} request
  */
+async function offlineShellResponse() {
+  const cached = await caches.match("/offline.html");
+  return cached ?? Response.error();
+}
+
+/**
+ * Wi‑Fi off still reaches localhost in dev, so fetch can succeed while SSR fails
+ * against the remote DB. When the browser is offline, serve the shell without hitting the app server.
+ */
 async function networkNavigateWithOfflineFallback(request) {
+  if (!self.navigator.onLine) {
+    return offlineShellResponse();
+  }
   try {
     const response = await fetch(request);
     if (response.ok || response.type === "opaqueredirect") {
@@ -103,8 +115,7 @@ async function networkNavigateWithOfflineFallback(request) {
   } catch {
     // network error — fall through to offline shell
   }
-  const cached = await caches.match("/offline.html");
-  return cached ?? Response.error();
+  return offlineShellResponse();
 }
 
 /**
