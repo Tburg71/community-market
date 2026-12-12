@@ -402,6 +402,11 @@ export function ProductDetailView({ productId }: { productId: string }) {
         {product.acceptTrade ? (
           <p className="text-sm font-medium text-neutral-700">Trade accepted</p>
         ) : null}
+        {detail.paymentAcceptsLine ? (
+          <p className="text-sm font-medium text-neutral-700">
+            {detail.paymentAcceptsLine}
+          </p>
+        ) : null}
         {product.description ? (
           <p className="text-sm text-neutral-700 whitespace-pre-wrap">
             {product.description}
