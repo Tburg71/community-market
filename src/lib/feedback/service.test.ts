@@ -156,4 +156,13 @@ describe("addMemberFeedbackVote", () => {
       expect(result.error).toBe(FEEDBACK_VOTE_RATE_LIMIT_MESSAGE);
     }
   });
+
+  it("allows vote when below daily limit (UC-SC-108)", async () => {
+    vi.mocked(countMemberFeedbackVotesToday).mockResolvedValue(19);
+    vi.mocked(prisma.feedbackVote.count).mockResolvedValue(1);
+
+    const result = await addMemberFeedbackVote("member", "f1", now);
+    expect(result.ok).toBe(true);
+    expect(prisma.feedbackVote.create).toHaveBeenCalled();
+  });
 });
