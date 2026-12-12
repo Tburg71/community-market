@@ -3,15 +3,15 @@
 import { useEffect, useState } from "react";
 
 import { OfflineShell } from "@/components/pwa/offline-shell";
+import {
+  isBrowserOffline,
+  shouldShowOfflineShell,
+} from "@/lib/pwa/offline-error";
 
 type GlobalErrorProps = {
   error: Error & { digest?: string };
   reset: () => void;
 };
-
-function isBrowserOffline(): boolean {
-  return typeof navigator !== "undefined" && navigator.onLine === false;
-}
 
 /**
  * Root error boundary. When the server fails while the client is offline (no SW
@@ -36,7 +36,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
     console.error("[app] global error", error.digest ?? error.message);
   }, [error]);
 
-  if (offline) {
+  if (offline && shouldShowOfflineShell()) {
     return (
       <html lang="en">
         <body className="font-sans antialiased">
