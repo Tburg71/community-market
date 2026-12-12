@@ -16,8 +16,10 @@ module.exports = {
     collect: {
       url: loadUrls(),
       numberOfRuns: 1,
-      // GitHub-hosted runners block Chromium zygote sandbox (AppArmor userns).
-      chromeFlags: ["--no-sandbox", "--disable-setuid-sandbox"],
+      // puppeteerScript requires args here (top-level chromeFlags are ignored).
+      puppeteerLaunchOptions: {
+        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+      },
       puppeteerScript: "./scripts/lighthouse-auth.cjs",
       settings: {
         preset: "perf",
