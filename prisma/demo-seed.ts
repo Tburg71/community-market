@@ -256,7 +256,7 @@ async function ensureProduct(
             enabled: true,
             config:
               channel === ProductChannelKind.buy_now
-                ? { priceCents: spec.priceCents }
+                ? { price_cents: spec.priceCents }
                 : {},
           })),
         },
@@ -268,14 +268,17 @@ async function ensureProduct(
         where: {
           productId_channel: { productId: product.id, channel },
         },
-        update: { enabled: true },
+        update:
+          channel === ProductChannelKind.buy_now
+            ? { enabled: true, config: { price_cents: spec.priceCents } }
+            : { enabled: true },
         create: {
           productId: product.id,
           channel,
           enabled: true,
           config:
             channel === ProductChannelKind.buy_now
-              ? { priceCents: spec.priceCents }
+              ? { price_cents: spec.priceCents }
               : {},
         },
       });
@@ -465,7 +468,7 @@ export async function assertDemoSeedInvariants() {
     where: { email: DEMO_CREDENTIALS.producer.email },
     include: {
       roles: true,
-      products: { include: { batches: true } },
+      products: { include: { batches: true, channels: true } },
       producerProfile: true,
       skillsWanted: true,
     },
@@ -489,6 +492,26 @@ export async function assertDemoSeedInvariants() {
   );
   if (demoBatches.length !== 3) {
     throw new Error(`Expected 3 demo batches, got ${demoBatches.length}`);
+  }
+
+  for (const product of producer.products) {
+    const buyNow = product.channels.find(
+      (c) => c.channel === ProductChannelKind.buy_now,
+    );
+    if (!buyNow?.enabled) {
+      throw new Error(`Demo product ${product.name} must have buy_now enabled`);
+    }
+    const config = buyNow.config as { price_cents?: number; priceCents?: number };
+    if (typeof config.price_cents !== "number" || config.price_cents <= 0) {
+      throw new Error(
+        `Demo product ${product.name} buy_now config must use price_cents (got ${JSON.stringify(config)})`,
+      );
+    }
+    if (config.priceCents != null) {
+      throw new Error(
+        `Demo product ${product.name} buy_now config must not use camelCase priceCents`,
+      );
+    }
   }
 
   const member = await prisma.person.findUnique({
