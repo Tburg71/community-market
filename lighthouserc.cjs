@@ -18,6 +18,16 @@ module.exports = {
       numberOfRuns: 1,
       // GitHub-hosted runners block Chromium zygote sandbox (AppArmor userns).
       chromeFlags: ["--no-sandbox", "--disable-setuid-sandbox"],
+      puppeteerLaunchOptions: {
+        args: [
+          "--no-sandbox",
+          "--disable-setuid-sandbox",
+          "--disable-dev-shm-usage",
+        ],
+        ...(process.env.CHROME_PATH
+          ? { executablePath: process.env.CHROME_PATH }
+          : {}),
+      },
       puppeteerScript: "./scripts/lighthouse-auth.cjs",
       settings: {
         preset: "perf",
