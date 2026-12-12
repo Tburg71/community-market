@@ -11,6 +11,7 @@
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
+    "db:demo-reset": "prisma migrate reset --force",
     "media:orphan-cleanup": "tsx scripts/media-orphan-cleanup.ts",
     "batch:lifecycle": "tsx scripts/batch-lifecycle.ts",
     "bid:winner-expiry": "tsx scripts/bid-winner-expiry.ts",

@@ -12,6 +12,37 @@ npm run db:seed
 npm run dev
 ```
 
+### Demo seed and reset (T10.4)
+
+`npm run db:seed` creates a launch-preview dataset: founder admin, one producer (`demo-farm` slug) with three products (food + livestock), one member, one open batch per product, one open bid with a member bid, one skills-wanted entry, and one feedback post. Re-running the seed is idempotent.
+
+| Role | Email (default) | Password (default) |
+|------|-----------------|---------------------|
+| Founder / admin | `founder@community-market.test` | `founder-change-me-12` |
+| Demo producer | `demo-producer@community-market.test` | `demo-producer-password-12` |
+| Demo member | `demo-member@community-market.test` | `demo-member-password-12` |
+
+Override demo accounts with `DEMO_*` variables in `.env` (see `.env.example`). Founder uses `FOUNDER_*`.
+
+Reset the database and re-seed in one command (local dev; **destructive** — drops all data):
+
+```bash
+npm run db:demo-reset
+```
+
+### Staging demo (document-only)
+
+You do not need a Vercel account in this repo to follow the steps; deploy uses your own Vercel project and managed Postgres (Neon or Supabase).
+
+1. Create a Vercel project linked to this repo; set **Production** or **Preview** to a staging branch if desired.
+2. Provision Postgres; set `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) in Vercel.
+3. Set `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, and founder/demo credentials via env vars (use strong passwords; do not use `.env.example` defaults in staging).
+4. Build command: `npm run build`. After first deploy, run migrations against the staging DB: `npx prisma migrate deploy` (from CI, a one-off job, or your laptop with `DATABASE_URL` pointed at staging).
+5. Seed staging: `npm run db:seed` with the same `DATABASE_URL` / `DATABASE_URL_UNPOOLED`.
+6. Configure Vercel Cron (or external scheduler) to hit cron routes with `Authorization: Bearer $CRON_SECRET` as documented below (batch lifecycle, SMS, etc.).
+7. Optional SMS/media: leave Twilio and R2/Mux unset for mock mode, or add production-like keys for a fuller preview.
+8. To wipe staging data: reset the Neon branch or run `npm run db:demo-reset` against the staging URL (only when no real users exist on that database).
+
 ### Neon (production / shared dev)
 
 Project is linked via `neon.ts` and `.neon` (gitignored). On your machine:
