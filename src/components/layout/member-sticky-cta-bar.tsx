@@ -37,13 +37,38 @@ export function useMemberStickyCtaErrorScroll(
   }, [errorMessage, targetRef]);
 }
 
+const MEMBER_STICKY_CTA_BAR_PADDING_Y_REM = 1.5;
+const MEMBER_STICKY_CTA_ROW_GAP_REM = 0.5;
+const MEMBER_STICKY_CTA_PRIMARY_ROW_REM = 3;
+
+/**
+ * Fixed {@link MemberStickyCtaBar} height from visible rows (py-3, gap-2, h-12 buttons).
+ * Default single-row stack matches 4.5rem (checkout).
+ */
+export function memberStickyCtaStackHeightRem(
+  rowHeightsRem: readonly number[],
+  options?: { bannerRem?: number },
+): number {
+  const bannerRem = options?.bannerRem ?? 0;
+  const rowGapRem =
+    rowHeightsRem.length > 1
+      ? (rowHeightsRem.length - 1) * MEMBER_STICKY_CTA_ROW_GAP_REM
+      : 0;
+  const rowsRem = rowHeightsRem.reduce((sum, height) => sum + height, 0);
+  return (
+    MEMBER_STICKY_CTA_BAR_PADDING_Y_REM + bannerRem + rowsRem + rowGapRem
+  );
+}
+
 /** Bottom padding for member pages with sticky CTA + bottom nav (docs/ui.md §2.2). */
 export function memberStickyCtaContentPadding(
   hasExtraStickyStack = false,
   options?: { stickyStackRem?: number; navRem?: number; alertRem?: number },
 ): string {
   const navRem = options?.navRem ?? 4;
-  const stickyStackRem = options?.stickyStackRem ?? 4.5;
+  const stickyStackRem =
+    options?.stickyStackRem ??
+    memberStickyCtaStackHeightRem([MEMBER_STICKY_CTA_PRIMARY_ROW_REM]);
   const alertRem =
     options?.alertRem ?? (hasExtraStickyStack ? 3.5 : 0);
   return `pb-[calc(${navRem}rem+${stickyStackRem}rem+${alertRem}rem+env(safe-area-inset-bottom,0px))]`;

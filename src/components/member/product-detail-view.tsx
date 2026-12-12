@@ -7,6 +7,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { JoinQueuePanel } from "@/components/member/join-queue-panel";
 import { ProducerLine } from "@/components/member/producer-line";
+import {
+  MemberStickyCtaBar,
+  memberStickyCtaContentPadding,
+  memberStickyCtaStackHeightRem,
+} from "@/components/layout/member-sticky-cta-bar";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import type {
   ProductDetailBatch,
@@ -330,8 +335,33 @@ export function ProductDetailView({ productId }: { productId: string }) {
     ? `Trade — ${selectedBatch.pickupLabel}`
     : "Trade";
 
+  const stickyCtaRowHeightsRem: number[] = [];
+  if (priceCents != null) {
+    stickyCtaRowHeightsRem.push(3);
+  } else if (!product.acceptTrade) {
+    stickyCtaRowHeightsRem.push(1.5);
+  }
+  if (product.acceptTrade) {
+    stickyCtaRowHeightsRem.push(3);
+  }
+  if (
+    selectedOpenAuction?.memberHasActiveBid &&
+    selectedOpenAuction.memberBidRef
+  ) {
+    stickyCtaRowHeightsRem.push(3);
+  } else if (selectedOpenAuction && detail.canBid) {
+    stickyCtaRowHeightsRem.push(3);
+  }
+
+  const stickyStackRem = memberStickyCtaStackHeightRem(stickyCtaRowHeightsRem, {
+    bannerRem: blockedByActiveBid ? 1.75 : 0,
+  });
+  const contentPadding = memberStickyCtaContentPadding(false, {
+    stickyStackRem,
+  });
+
   return (
-    <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div className={`flex flex-col gap-6 px-4 py-4 ${contentPadding}`}>
       <section className="flex flex-col gap-2">
         {media.length > 0 ? (
           <div className="relative aspect-square w-full overflow-hidden rounded-md bg-neutral-100">
@@ -617,16 +647,13 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </Link>
       </section>
 
-      <div
-        className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]"
-        aria-live="polite"
-      >
+      <MemberStickyCtaBar>
         {blockedByActiveBid ? (
           <p className="mb-2 text-center text-xs font-medium text-neutral-600">
             {PRODUCT_DETAIL_ACTIVE_BID_HINT}
           </p>
         ) : null}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2" aria-live="polite">
           {priceCents != null ? (
             <button
               type="button"
@@ -693,7 +720,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
             </button>
           ) : null}
         </div>
-      </div>
+      </MemberStickyCtaBar>
     </div>
   );
 }
