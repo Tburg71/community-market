@@ -1,5 +1,7 @@
 import sharp from "sharp";
 
+import { mediaDeliveryUrl } from "@/lib/media/object-storage";
+
 export const IMAGE_VARIANT_WIDTHS = {
   thumb: 200,
   card: 600,
@@ -45,12 +47,26 @@ export type ImageVariantUrls = {
   avif: { thumb: string; card: string; hero: string };
 };
 
+function normalizeImageVariantUrls(urls: ImageVariantUrls): ImageVariantUrls {
+  return {
+    thumb: mediaDeliveryUrl(urls.thumb) ?? urls.thumb,
+    card: mediaDeliveryUrl(urls.card) ?? urls.card,
+    hero: mediaDeliveryUrl(urls.hero) ?? urls.hero,
+    avif: {
+      thumb: mediaDeliveryUrl(urls.avif.thumb) ?? urls.avif.thumb,
+      card: mediaDeliveryUrl(urls.avif.card) ?? urls.avif.card,
+      hero: mediaDeliveryUrl(urls.avif.hero) ?? urls.avif.hero,
+    },
+  };
+}
+
 export function parseImageVariantUrls(
   processedUrl: string | null,
 ): ImageVariantUrls | null {
   if (!processedUrl) return null;
   try {
-    return JSON.parse(processedUrl) as ImageVariantUrls;
+    const parsed = JSON.parse(processedUrl) as ImageVariantUrls;
+    return normalizeImageVariantUrls(parsed);
   } catch {
     return null;
   }

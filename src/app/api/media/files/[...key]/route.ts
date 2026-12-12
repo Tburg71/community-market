@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { NextResponse } from "next/server";
 
+import { readObject } from "@/lib/media/object-storage";
 import { getLocalMediaRoot, getMediaStorageMode } from "@/lib/media/storage-config";
 
 type RouteContext = { params: Promise<{ key: string[] }> };
@@ -16,18 +17,17 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 export async function GET(_request: Request, context: RouteContext) {
-  if (getMediaStorageMode() !== "local") {
-    return NextResponse.json({ error: "Not available" }, { status: 404 });
-  }
-
   const { key } = await context.params;
   const objectKey = key.map((part) => decodeURIComponent(part)).join("/");
-  const filePath = path.join(getLocalMediaRoot(), objectKey);
+  const ext = objectKey.split(".").pop()?.toLowerCase() ?? "";
+  const contentType = CONTENT_TYPES[ext] ?? "application/octet-stream";
+
   try {
-    const data = await fs.readFile(filePath);
-    const ext = objectKey.split(".").pop()?.toLowerCase() ?? "";
-    const contentType = CONTENT_TYPES[ext] ?? "application/octet-stream";
-    return new NextResponse(data, {
+    const data =
+      getMediaStorageMode() === "local"
+        ? await fs.readFile(path.join(getLocalMediaRoot(), objectKey))
+        : await readObject(objectKey);
+    return new NextResponse(new Uint8Array(data), {
       headers: {
         "Content-Type": contentType,
         "Cache-Control": "public, max-age=31536000, immutable",
