@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from "react";
 
 import {
   MemberStickyCtaBar,
-  memberStickyCtaContentPadding,
+  memberStickyCtaContentPaddingStyle,
   useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
@@ -130,7 +130,8 @@ export function SkillsTradeOfferForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className={`flex flex-col gap-6 p-4 ${memberStickyCtaContentPadding(Boolean(error))}`}
+      className="flex flex-col gap-6 p-4"
+      style={memberStickyCtaContentPaddingStyle(Boolean(error))}
     >
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">TO</h2>

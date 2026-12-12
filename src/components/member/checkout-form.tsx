@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   MemberStickyCtaBar,
-  memberStickyCtaContentPadding,
+  memberStickyCtaContentPaddingStyle,
   useMemberStickyCtaErrorScroll,
 } from "@/components/layout/member-sticky-cta-bar";
 import type { CheckoutContextDto } from "@/lib/order/checkout-context";
@@ -225,7 +225,8 @@ export function CheckoutForm({
 
   return (
     <div
-      className={`flex flex-col gap-6 px-4 py-4 ${memberStickyCtaContentPadding(Boolean(submitError))}`}
+      className="flex flex-col gap-6 px-4 py-4"
+      style={memberStickyCtaContentPaddingStyle(Boolean(submitError))}
     >
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
