@@ -4,11 +4,25 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   MemberStickyCtaBar,
   memberStickyCtaContentPadding,
+  memberStickyCtaStackHeightRem,
   scrollSubmitErrorIntoView,
 } from "@/components/layout/member-sticky-cta-bar";
 
 afterEach(() => {
   cleanup();
+});
+
+describe("memberStickyCtaStackHeightRem", () => {
+  it("matches single primary button stack (4.5rem)", () => {
+    expect(memberStickyCtaStackHeightRem([3])).toBe(4.5);
+  });
+
+  it("accounts for gaps and banner rows on product detail stacks", () => {
+    expect(memberStickyCtaStackHeightRem([3, 3])).toBe(8);
+    expect(
+      memberStickyCtaStackHeightRem([3, 3], { bannerRem: 1.75 }),
+    ).toBe(9.75);
+  });
 });
 
 describe("memberStickyCtaContentPadding", () => {
