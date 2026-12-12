@@ -18,6 +18,7 @@ import {
 } from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { SettledAmountDialog } from "@/components/producer/settled-amount-dialog";
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
 import type { ProducerOrderDetailDto } from "@/lib/order/producer-order-types";
 import { formatTimelineWhen } from "@/lib/order/order-member-display";
 import { showMarkReadyBeforePickupHint } from "@/lib/order/producer-order-display";
@@ -372,18 +373,17 @@ export function ProducerOrderDetailView({
         }}
       />
 
-      {cancelOpen ? (
-        <CancelOrderDialog
-          reason={cancelReason}
-          submitting={submitting}
-          onReasonChange={setCancelReason}
-          onConfirm={onCancel}
-          onCancel={() => {
-            if (submitting) return;
-            setCancelOpen(false);
-          }}
-        />
-      ) : null}
+      <CancelOrderDialog
+        open={cancelOpen}
+        reason={cancelReason}
+        submitting={submitting}
+        onReasonChange={setCancelReason}
+        onConfirm={onCancel}
+        onCancel={() => {
+          if (submitting) return;
+          setCancelOpen(false);
+        }}
+      />
 
       {toast ? (
         <div
@@ -418,18 +418,28 @@ const StickyActions = forwardRef<
 });
 
 function CancelOrderDialog({
+  open,
   reason,
   submitting,
   onReasonChange,
   onConfirm,
   onCancel,
 }: {
+  open: boolean;
   reason: string;
   submitting: boolean;
   onReasonChange: (v: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const panelRef = useModalA11y({
+    open,
+    onClose: onCancel,
+    closeDisabled: submitting,
+  });
+
+  if (!open) return null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
@@ -440,11 +450,13 @@ function CancelOrderDialog({
         onClick={submitting ? undefined : onCancel}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="producer-cancel-order-title"
         className="relative z-10 w-full max-w-sm rounded-lg bg-white p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
       >
-        <h3 className="text-base font-semibold text-neutral-900">
+        <h3 id="producer-cancel-order-title" className="text-base font-semibold text-neutral-900">
           Cancel order?
         </h3>
         <p className="mt-3 text-sm text-neutral-600">

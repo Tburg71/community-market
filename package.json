@@ -17,7 +17,9 @@
     "trust:recompute-badges": "tsx scripts/trust-badges.ts",
     "queue:expiry": "tsx scripts/queue-expiry.ts",
     "pickup:reminders": "tsx scripts/pickup-reminders.ts",
-    "triage:signals": "tsx scripts/triage-signals.ts"
+    "triage:signals": "tsx scripts/triage-signals.ts",
+    "seed:lighthouse": "tsx scripts/seed-lighthouse-fixtures.ts",
+    "lighthouse:ci": "lhci autorun"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -41,6 +43,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@lhci/cli": "^0.15.1",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",

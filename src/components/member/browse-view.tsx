@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProductCard } from "@/components/member/product-card";
+import { PageLoadingSkeleton } from "@/components/ui/page-loading-skeleton";
 import type { BrowseCatalogItem } from "@/lib/member/browse-catalog";
 import {
   filterBrowseProducts,
@@ -112,11 +113,7 @@ export function BrowseView() {
   };
 
   if (loading) {
-    return (
-      <p className="px-4 py-6 text-sm text-neutral-700" role="status">
-        Loading products…
-      </p>
-    );
+    return <PageLoadingSkeleton />;
   }
 
   if (error) {
@@ -188,7 +185,7 @@ export function BrowseView() {
           <p>No products match your filters.</p>
           <button
             type="button"
-            className="mt-2 font-semibold text-primary"
+            className="mt-2 min-h-11 font-semibold text-primary"
             onClick={() => {
               setSearchInput("");
               onGroupingChange("all");
