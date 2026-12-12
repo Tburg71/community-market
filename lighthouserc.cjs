@@ -22,7 +22,7 @@ module.exports = {
       },
       puppeteerScript: "./scripts/lighthouse-auth.cjs",
       settings: {
-        preset: "perf",
+        // Full run (perf preset skips accessibility, which we assert below).
         formFactor: "mobile",
         screenEmulation: {
           mobile: true,
