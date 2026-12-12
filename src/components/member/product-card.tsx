@@ -33,7 +33,7 @@ export function ProductCard({
         {product.thumbnailUrl ? (
           <Image
             src={product.thumbnailUrl}
-            alt=""
+            alt={product.name}
             fill
             className="object-cover"
             sizes="80px"

@@ -58,3 +58,15 @@ npm run build
 npm run lint
 npm run test
 ```
+
+### Lighthouse CI (T10.1)
+
+With Postgres migrated and seeded:
+
+```bash
+npm run seed:lighthouse   # writes lighthouse-urls.json
+npm run build && npm run start
+npm run lighthouse:ci
+```
+
+GitHub Actions runs the same audit on pull requests (see `.github/workflows/ci.yml`).

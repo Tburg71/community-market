@@ -4,6 +4,8 @@ import Image from "next/image";
 import { Copy, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
+
 import type {
   SupportModalPublicDto,
   SupportPaymentQrDto,
@@ -51,6 +53,7 @@ function PaymentQrLightbox({
   qrDisclaimer: string | null;
   onClose: () => void;
 }) {
+  const panelRef = useModalA11y({ open: true, onClose });
   const [toast, setToast] = useState<string | null>(null);
 
   const onCopyHandle = useCallback(async (handle: string) => {
@@ -73,12 +76,14 @@ function PaymentQrLightbox({
         onClick={onClose}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="support-qr-title"
         className="relative z-10 max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-lg bg-white p-6"
       >
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-base font-semibold text-neutral-900">
+          <h3 id="support-qr-title" className="text-base font-semibold text-neutral-900">
             {qr.platformLabel}
           </h3>
           <button
@@ -133,21 +138,14 @@ function PaymentQrLightbox({
 export function SupportCommunityModal({ data, open, onClose }: Props) {
   const [qrModal, setQrModal] = useState<SupportPaymentQrDto | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const panelRef = useModalA11y({
+    open: open && qrModal === null,
+    onClose,
+  });
 
   useEffect(() => {
-    if (!open) {
-      setQrModal(null);
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (qrModal) setQrModal(null);
-        else onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose, qrModal]);
+    if (!open) setQrModal(null);
+  }, [open]);
 
   const onCopyHandle = useCallback(async (qr: SupportPaymentQrDto) => {
     if (!qr.handle) return;
@@ -175,6 +173,7 @@ export function SupportCommunityModal({ data, open, onClose }: Props) {
           onClick={onClose}
         />
         <div
+          ref={panelRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="support-modal-title"

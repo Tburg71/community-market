@@ -12,6 +12,7 @@ import {
   memberStickyCtaContentPaddingStyle,
   memberStickyCtaStackHeightRem,
 } from "@/components/layout/member-sticky-cta-bar";
+import { ProductDetailLoadingSkeleton } from "@/components/ui/page-loading-skeleton";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import type {
   ProductDetailBatch,
@@ -294,11 +295,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   };
 
   if (loading) {
-    return (
-      <p className="px-4 py-6 text-sm text-neutral-700" role="status">
-        Loading…
-      </p>
-    );
+    return <ProductDetailLoadingSkeleton />;
   }
 
   if (error || !detail) {
@@ -393,8 +390,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
             ) : (
               <Image
                 src={media[carouselIndex]?.url ?? product.thumbnailUrl ?? ""}
-                alt=""
+                alt={product.name}
                 fill
+                priority={carouselIndex === 0}
+                sizes="(max-width: 512px) 100vw, 512px"
                 className="object-cover"
                 unoptimized
               />
@@ -412,11 +411,17 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 key={idx}
                 type="button"
                 aria-label={`Slide ${idx + 1}`}
+                aria-current={idx === carouselIndex ? "true" : undefined}
                 onClick={() => setCarouselIndex(idx)}
-                className={`h-2 w-2 rounded-full ${
-                  idx === carouselIndex ? "bg-primary" : "bg-neutral-300"
-                }`}
-              />
+                className="flex min-h-11 min-w-11 items-center justify-center"
+              >
+                <span
+                  className={`block h-2 w-2 rounded-full ${
+                    idx === carouselIndex ? "bg-primary" : "bg-neutral-300"
+                  }`}
+                  aria-hidden
+                />
+              </button>
             ))}
           </div>
         ) : null}

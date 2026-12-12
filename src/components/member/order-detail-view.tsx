@@ -11,6 +11,7 @@ import {
 } from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
 import type { OrderDetailDto } from "@/lib/order/order-detail-types";
 import { formatTimelineWhen } from "@/lib/order/order-member-display";
 
@@ -53,6 +54,10 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   const [qrModal, setQrModal] = useState<OrderDetailDto["paymentQrs"][0] | null>(
     null,
   );
+  const qrPanelRef = useModalA11y({
+    open: qrModal !== null,
+    onClose: () => setQrModal(null),
+  });
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -337,12 +342,17 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
             onClick={() => setQrModal(null)}
           />
           <div
+            ref={qrPanelRef}
             role="dialog"
             aria-modal="true"
+            aria-labelledby="order-qr-modal-title"
             className="relative z-10 max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-lg bg-white p-6"
           >
             <div className="flex items-start justify-between gap-2">
-              <h3 className="text-base font-semibold text-neutral-900">
+              <h3
+                id="order-qr-modal-title"
+                className="text-base font-semibold text-neutral-900"
+              >
                 {qrModal.platformLabel}
               </h3>
               <button
