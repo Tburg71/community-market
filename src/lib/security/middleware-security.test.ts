@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { shouldEnforceHttps } from "@/lib/security/middleware-security";
+import {
+  isLoopbackHostname,
+  shouldEnforceHttps,
+} from "@/lib/security/middleware-security";
 
-function mockRequest(proto: string | null) {
+function mockRequest(proto: string | null, hostname = "example.test") {
   return {
     headers: {
       get(name: string) {
@@ -10,7 +13,7 @@ function mockRequest(proto: string | null) {
         return null;
       },
     },
-    nextUrl: new URL("http://example.test/page"),
+    nextUrl: new URL(`http://${hostname}/page`),
   };
 }
 
@@ -30,5 +33,13 @@ describe("shouldEnforceHttps (T10.3)", () => {
   it("does not redirect in development", () => {
     process.env.NODE_ENV = "development";
     expect(shouldEnforceHttps(mockRequest("http") as never)).toBe(false);
+  });
+
+  it("does not redirect loopback in production (Lighthouse / next start)", () => {
+    process.env.NODE_ENV = "production";
+    expect(
+      shouldEnforceHttps(mockRequest("http", "127.0.0.1") as never),
+    ).toBe(false);
+    expect(isLoopbackHostname("127.0.0.1")).toBe(true);
   });
 });

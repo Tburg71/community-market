@@ -7,8 +7,20 @@ import {
 
 const HSTS_VALUE = "max-age=31536000; includeSubDomains; preload";
 
+export function isLoopbackHostname(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]"
+  );
+}
+
 export function shouldEnforceHttps(request: NextRequest): boolean {
   if (process.env.NODE_ENV !== "production") {
+    return false;
+  }
+  if (isLoopbackHostname(request.nextUrl.hostname)) {
+    // next start sets x-forwarded-proto=http on plain HTTP; skip redirect on loopback (Lighthouse CI).
     return false;
   }
   const proto = request.headers.get("x-forwarded-proto");
