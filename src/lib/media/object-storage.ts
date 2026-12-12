@@ -31,12 +31,30 @@ function getS3Client(): S3Client {
   return s3Client;
 }
 
+export function objectKeyToDeliveryPath(objectKey: string): string {
+  const encoded = objectKey
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+  return `/api/media/files/${encoded}`;
+}
+
+/** App-served URL for stored media (private R2 bucket; no public object URL). */
 function publicUrlForKey(objectKey: string): string {
-  const mode = getMediaStorageMode();
-  if (mode === "local") {
-    return `/api/media/files/${encodeURIComponent(objectKey)}`;
+  return objectKeyToDeliveryPath(objectKey);
+}
+
+/** Rewrites legacy public R2 URLs to the app media proxy (T10.3). */
+export function mediaDeliveryUrl(
+  storedUrl: string | null | undefined,
+): string | null {
+  if (!storedUrl) return null;
+  if (storedUrl.startsWith("/api/media/files/")) {
+    return storedUrl;
   }
-  return `${getR2PublicBaseUrl()}/${objectKey}`;
+  const key = extractObjectKeyFromPublicUrl(storedUrl);
+  if (!key) return storedUrl;
+  return objectKeyToDeliveryPath(key);
 }
 
 async function putLocal(objectKey: string, body: Buffer) {
@@ -93,6 +111,24 @@ export async function createPresignedPutUrl(
   return { uploadUrl, publicUrl };
 }
 
+export async function createPresignedGetUrl(
+  objectKey: string,
+  expiresInSeconds = 900,
+): Promise<string> {
+  const mode = getMediaStorageMode();
+  if (mode === "local") {
+    return objectKeyToDeliveryPath(objectKey);
+  }
+  const bucket = process.env.R2_BUCKET_NAME ?? "media";
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: objectKey,
+  });
+  return getSignedUrl(getS3Client(), command, {
+    expiresIn: expiresInSeconds,
+  });
+}
+
 export async function deleteObject(objectKey: string): Promise<void> {
   const mode = getMediaStorageMode();
   if (mode === "local") {
@@ -109,6 +145,15 @@ export async function deleteObject(objectKey: string): Promise<void> {
 export function extractObjectKeyFromPublicUrl(url: string): string | null {
   if (url.startsWith("/api/media/files/")) {
     return decodeURIComponent(url.replace(/^\/api\/media\/files\//, ""));
+  }
+  if (url.includes(".r2.cloudflarestorage.com/")) {
+    try {
+      const parsed = new URL(url);
+      const key = parsed.pathname.replace(/^\//, "");
+      return key.length > 0 ? key : null;
+    } catch {
+      return null;
+    }
   }
   const base = getR2PublicBaseUrl();
   if (url.startsWith(`${base}/`)) {

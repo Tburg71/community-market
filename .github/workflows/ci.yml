@@ -61,7 +61,7 @@ jobs:
       - name: Start Next.js
         run: |
           npm run start -- --hostname 127.0.0.1 --port 3000 &
-          npx wait-on http://127.0.0.1:3000 --timeout 120000
+          npx wait-on http://127.0.0.1:3000/api/health --timeout 120000
       - uses: browser-actions/setup-chrome@v1
         id: setup-chrome
       - run: npm run lighthouse:ci

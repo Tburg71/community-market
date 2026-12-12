@@ -2,22 +2,74 @@ import { NextResponse } from "next/server";
 
 import { edgeAuth } from "@/lib/auth.edge";
 import { hasAdminAccess } from "@/lib/roles";
+import {
+  buildSecurityResponseHeaders,
+  createCspNonce,
+  shouldEnforceHttps,
+  withCspRequestHeaders,
+} from "@/lib/security/middleware-security";
+
+function applySecurity(
+  request: Parameters<Parameters<typeof edgeAuth>[0]>[0],
+  response: NextResponse,
+  nonce: string,
+): NextResponse {
+  for (const [key, value] of buildSecurityResponseHeaders({
+    request,
+    nonce,
+  })) {
+    response.headers.set(key, value);
+  }
+  return response;
+}
 
 export default edgeAuth((req) => {
+  const nonce = createCspNonce();
+
+  if (shouldEnforceHttps(req)) {
+    const httpsUrl = req.nextUrl.clone();
+    httpsUrl.protocol = "https:";
+    return applySecurity(req, NextResponse.redirect(httpsUrl, 308), nonce);
+  }
+
+  const requestHeaders = withCspRequestHeaders(req, nonce);
+
+  let response: NextResponse | undefined;
   const { pathname } = req.nextUrl;
+
   if (pathname.startsWith("/admin/signin")) {
     if (hasAdminAccess(req.auth?.user?.roles)) {
-      return NextResponse.redirect(new URL("/admin", req.nextUrl));
+      response = NextResponse.redirect(new URL("/admin", req.nextUrl), {
+        headers: requestHeaders,
+      });
     }
-    return;
-  }
-  if (pathname.startsWith("/admin")) {
+  } else if (pathname.startsWith("/admin")) {
     if (!hasAdminAccess(req.auth?.user?.roles)) {
-      return new NextResponse("Forbidden", { status: 403 });
+      response = new NextResponse("Forbidden", {
+        status: 403,
+        headers: requestHeaders,
+      });
     }
   }
+
+  if (!response) {
+    response = NextResponse.next({
+      request: { headers: requestHeaders },
+    });
+  }
+
+  return applySecurity(req, response, nonce);
 });
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: [
+    {
+      source:
+        "/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js).*)",
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
 };
