@@ -9,3 +9,6 @@ export const QUEUE_UNCAPPED_MTO_MESSAGE =
 
 export const QUEUE_LEAVE_INVALID_MESSAGE =
   "This queue entry can no longer be cancelled.";
+
+export const QUEUE_EDIT_INVALID_MESSAGE =
+  "This queue entry can no longer be edited.";
