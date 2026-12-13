@@ -7,7 +7,7 @@ import {
 } from "@/lib/admin/override/queries";
 
 export default async function AdminMediaPage() {
-  const [productMedia, paymentQrs] = await Promise.all([
+  const [productMediaList, paymentQrList] = await Promise.all([
     listAdminProductMedia(),
     listAdminPaymentQrs(),
   ]);
@@ -21,7 +21,14 @@ export default async function AdminMediaPage() {
           and appear in the audit log.
         </p>
       </div>
-      <AdminMediaList productMedia={productMedia} paymentQrs={paymentQrs} />
+      <AdminMediaList
+        initialProductMedia={productMediaList.items}
+        initialProductNextCursor={productMediaList.nextCursor}
+        initialProductTotalCount={productMediaList.totalCount}
+        initialPaymentQrs={paymentQrList.items}
+        initialPaymentNextCursor={paymentQrList.nextCursor}
+        initialPaymentTotalCount={paymentQrList.totalCount}
+      />
     </div>
   );
 }
