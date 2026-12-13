@@ -4,6 +4,7 @@ import type { DisputeStatus } from "@prisma/client";
 import Link from "next/link";
 
 import { AdminDisputesList } from "@/components/admin/admin-disputes-list";
+import { AdminListLoadMore } from "@/components/admin/admin-list-load-more";
 import { listAdminDisputes } from "@/lib/admin/disputes/queries";
 
 const STATUS_FILTERS: Array<{ value: DisputeStatus | "all"; label: string }> = [
@@ -14,7 +15,7 @@ const STATUS_FILTERS: Array<{ value: DisputeStatus | "all"; label: string }> = [
   { value: "dismissed", label: "Dismissed" },
 ];
 
-type SearchParams = Promise<{ status?: string }>;
+type SearchParams = Promise<{ status?: string; cursor?: string }>;
 
 function parseStatus(raw: string | undefined): DisputeStatus | undefined {
   if (!raw) return undefined;
@@ -36,7 +37,10 @@ export default async function AdminDisputesPage({
 }) {
   const params = await searchParams;
   const status = parseStatus(params.status);
-  const disputes = await listAdminDisputes({ status });
+  const { items: disputes, nextCursor } = await listAdminDisputes({
+    status,
+    cursor: params.cursor,
+  });
 
   return (
     <div className="space-y-6">
@@ -73,6 +77,11 @@ export default async function AdminDisputesPage({
       </div>
 
       <AdminDisputesList disputes={disputes} />
+      <AdminListLoadMore
+        basePath="/admin/disputes"
+        nextCursor={nextCursor}
+        status={status}
+      />
     </div>
   );
 }

@@ -1,5 +1,12 @@
 import type { DisputeStatus } from "@prisma/client";
 
+import {
+  type AdminPaginatedResult,
+  adminListNextPageCursor,
+  adminListTakeForPage,
+  normalizeAdminListLimit,
+  parseAdminListPageCursor,
+} from "@/lib/admin/pagination";
 import { prisma } from "@/lib/db";
 import { formatOrderDisplayRef } from "@/lib/order/order-member-display";
 
@@ -26,19 +33,17 @@ export type AdminDisputeDetail = AdminDisputeListItem & {
   orderId: string | null;
 };
 
-export async function listAdminDisputes(input: {
-  status?: DisputeStatus;
-}): Promise<AdminDisputeListItem[]> {
-  const rows = await prisma.dispute.findMany({
-    where: input.status ? { status: input.status } : undefined,
-    orderBy: { createdAt: "desc" },
-    include: {
-      reporter: { select: { displayName: true } },
-      counterparty: { select: { displayName: true } },
-      order: { select: { id: true } },
-    },
-  });
-
+function mapAdminDisputeRows(
+  rows: Array<{
+    id: string;
+    status: DisputeStatus;
+    note: string;
+    createdAt: Date;
+    reporter: { displayName: string };
+    counterparty: { displayName: string };
+    order: { id: string } | null;
+  }>,
+): AdminDisputeListItem[] {
   return rows.map((row) => ({
     id: row.id,
     displayRef: formatDisputeDisplayRef(row.id),
@@ -50,6 +55,35 @@ export async function listAdminDisputes(input: {
     orderDisplayRef: row.order ? formatOrderDisplayRef(row.order.id) : null,
     createdAt: row.createdAt.toISOString(),
   }));
+}
+
+export async function listAdminDisputes(input: {
+  status?: DisputeStatus;
+  limit?: number;
+  cursor?: string;
+}): Promise<AdminPaginatedResult<AdminDisputeListItem>> {
+  const pageSize = normalizeAdminListLimit(input.limit);
+  const pageIndex = parseAdminListPageCursor(input.cursor);
+  const take = adminListTakeForPage(pageIndex, pageSize);
+
+  const rows = await prisma.dispute.findMany({
+    where: input.status ? { status: input.status } : undefined,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: take + 1,
+    include: {
+      reporter: { select: { displayName: true } },
+      counterparty: { select: { displayName: true } },
+      order: { select: { id: true } },
+    },
+  });
+
+  const hasMore = rows.length > take;
+  const pageRows = rows.slice(0, take);
+
+  return {
+    items: mapAdminDisputeRows(pageRows),
+    nextCursor: adminListNextPageCursor(pageIndex, hasMore),
+  };
 }
 
 export async function getAdminDisputeDetail(
