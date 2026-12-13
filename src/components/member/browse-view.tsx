@@ -13,6 +13,7 @@ import type {
   BrowseGroupingFilter,
   BrowseSortOption,
 } from "@/lib/member/browse-preferences";
+import { BROWSE_CATALOG_DEFAULT_LIMIT } from "@/lib/member/browse-pagination";
 import { BROWSE_GROUPING_FILTERS, BROWSE_SORT_OPTIONS } from "@/lib/member/browse-preferences";
 
 const SORT_LABELS: Record<BrowseSortOption, string> = {
@@ -29,19 +30,44 @@ const GROUPING_LABELS: Record<BrowseGroupingFilter, string> = {
   livestock: "Livestock",
 };
 
-type BrowsePayload = {
-  member: {
-    postalCode: string | null;
-    browseGroupingFilter: BrowseGroupingFilter;
-    browseSortOption: BrowseSortOption;
-  };
-  products: BrowseCatalogItem[];
+type BrowseMemberPrefs = {
+  postalCode: string | null;
+  browseGroupingFilter: BrowseGroupingFilter;
+  browseSortOption: BrowseSortOption;
 };
+
+type BrowsePageResponse = {
+  member: BrowseMemberPrefs;
+  products: BrowseCatalogItem[];
+  pagination: {
+    nextCursor: string | null;
+    hasMore: boolean;
+  };
+};
+
+function mergeBrowseProducts(
+  existing: BrowseCatalogItem[],
+  incoming: BrowseCatalogItem[],
+): BrowseCatalogItem[] {
+  if (incoming.length === 0) return existing;
+  const seen = new Set(existing.map((p) => p.id));
+  const merged = [...existing];
+  for (const product of incoming) {
+    if (seen.has(product.id)) continue;
+    seen.add(product.id);
+    merged.push(product);
+  }
+  return merged;
+}
 
 export function BrowseView() {
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [catalog, setCatalog] = useState<BrowsePayload | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [loadedProducts, setLoadedProducts] = useState<BrowseCatalogItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [grouping, setGrouping] = useState<BrowseGroupingFilter>("food");
   const [sort, setSort] = useState<BrowseSortOption>("soonest_pickup");
   const [searchInput, setSearchInput] = useState("");
@@ -70,13 +96,18 @@ export function BrowseView() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/member/browse");
+        const params = new URLSearchParams({
+          limit: String(BROWSE_CATALOG_DEFAULT_LIMIT),
+        });
+        const res = await fetch(`/api/member/browse?${params.toString()}`);
         if (!res.ok) {
           throw new Error("Could not load products");
         }
-        const data = (await res.json()) as BrowsePayload;
+        const data = (await res.json()) as BrowsePageResponse;
         if (cancelled) return;
-        setCatalog(data);
+        setLoadedProducts(data.products);
+        setNextCursor(data.pagination.nextCursor);
+        setHasMore(data.pagination.hasMore);
         setGrouping(data.member.browseGroupingFilter);
         setSort(data.member.browseSortOption);
         setLoading(false);
@@ -92,15 +123,39 @@ export function BrowseView() {
     };
   }, []);
 
+  const loadMore = useCallback(async () => {
+    if (!hasMore || loadingMore || !nextCursor) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const params = new URLSearchParams({
+        limit: String(BROWSE_CATALOG_DEFAULT_LIMIT),
+        cursor: nextCursor,
+      });
+      const res = await fetch(`/api/member/browse?${params.toString()}`);
+      if (!res.ok) {
+        throw new Error("Could not load more products");
+      }
+      const data = (await res.json()) as BrowsePageResponse;
+      setLoadedProducts((prev) => mergeBrowseProducts(prev, data.products));
+      setNextCursor(data.pagination.nextCursor);
+      setHasMore(data.pagination.hasMore);
+    } catch {
+      setLoadMoreError("Could not load more. Try again.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [hasMore, loadingMore, nextCursor]);
+
+  // Search and grouping filters apply to products loaded so far (server pages append).
   const visible = useMemo(() => {
-    if (!catalog) return [];
     const filtered = filterBrowseProducts(
-      catalog.products,
+      loadedProducts,
       grouping,
       debouncedSearch,
     );
     return sortBrowseProducts(filtered, sort);
-  }, [catalog, grouping, sort, debouncedSearch]);
+  }, [loadedProducts, grouping, sort, debouncedSearch]);
 
   const onGroupingChange = (value: BrowseGroupingFilter) => {
     setGrouping(value);
@@ -121,7 +176,7 @@ export function BrowseView() {
   }
 
   const showGrouping = grouping === "all";
-  const emptyAll = catalog?.products.length === 0;
+  const emptyAll = loadedProducts.length === 0;
   const emptyFiltered = !emptyAll && visible.length === 0;
 
   return (
@@ -203,6 +258,28 @@ export function BrowseView() {
           </li>
         ))}
       </ul>
+
+      {hasMore ? (
+        <div className="flex flex-col items-center gap-2">
+          {loadMoreError ? (
+            <p className="text-sm text-danger">{loadMoreError}</p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void loadMore()}
+            disabled={loadingMore}
+            className="min-h-11 w-full rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900 disabled:opacity-60"
+          >
+            {loadingMore ? "Loading…" : "Load more"}
+          </button>
+          {debouncedSearch ? (
+            <p className="text-center text-xs text-neutral-600">
+              Search covers products loaded so far. Load more to include additional
+              products.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,9 +1,15 @@
-import type { BatchStatus } from "@prisma/client";
+import type { BatchStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
 import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { buildBrowseCatalogItem, type BrowseCatalogItem } from "@/lib/member/browse-catalog";
+import {
+  browseCatalogContinuation,
+  type BrowseCatalogPagination,
+  type BrowseCatalogPaginationResult,
+  resolveBrowseCatalogLimit,
+} from "@/lib/member/browse-pagination";
 import {
   resolveBrowseGroupingFilter,
   resolveBrowseSortOption,
@@ -11,82 +17,115 @@ import {
 
 const LISTABLE_BATCH_STATUSES: BatchStatus[] = ["open", "scheduled"];
 
-export async function loadMemberBrowseCatalog(
-  memberId: string,
-): Promise<{
+const productBrowseInclude = {
+  channels: true,
+  media: { orderBy: { position: "asc" as const } },
+  batches: {
+    where: {
+      status: { in: LISTABLE_BATCH_STATUSES },
+      paused: false,
+      ...memberListableBatchWhere,
+    },
+    include: {
+      pickupLocation: {
+        select: { city: true, postalCode: true },
+      },
+    },
+  },
+} satisfies Prisma.ProductInclude;
+
+export type MemberBrowseCatalogPayload = {
   member: {
     postalCode: string | null;
     browseGroupingFilter: ReturnType<typeof resolveBrowseGroupingFilter>;
     browseSortOption: ReturnType<typeof resolveBrowseSortOption>;
   };
   products: BrowseCatalogItem[];
-}> {
-  const [person, products, orderCounts] = await Promise.all([
-    prisma.person.findUnique({
-      where: { id: memberId },
-      select: {
-        postalCode: true,
-        browseGroupingFilter: true,
-        browseSortOption: true,
-      },
-    }),
-    prisma.product.findMany({
-      where: { status: "active" },
-      include: {
-        channels: true,
-        media: { orderBy: { position: "asc" } },
-        batches: {
-          where: {
-            status: { in: LISTABLE_BATCH_STATUSES },
-            paused: false,
-            ...memberListableBatchWhere,
-          },
-          include: {
-            pickupLocation: {
-              select: { city: true, postalCode: true },
-            },
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.orderItem.groupBy({
-      by: ["productId"],
-      where: {
-        order: { status: { not: "cancelled" } },
-      },
-      _count: { _all: true },
-    }),
-  ]);
+  pagination: BrowseCatalogPaginationResult;
+};
+
+export async function loadMemberBrowseCatalog(
+  memberId: string,
+  pagination?: BrowseCatalogPagination,
+): Promise<MemberBrowseCatalogPayload> {
+  const limit = resolveBrowseCatalogLimit(pagination?.limit);
+  const cursor = pagination?.cursor;
+
+  const person = await prisma.person.findUnique({
+    where: { id: memberId },
+    select: {
+      postalCode: true,
+      browseGroupingFilter: true,
+      browseSortOption: true,
+    },
+  });
 
   if (!person) {
     throw new Error("Member not found");
   }
 
-  const producerIds = [...new Set(products.map((p) => p.producerId))];
-  const producers = await prisma.person.findMany({
-    where: { id: { in: producerIds } },
-    select: {
-      id: true,
-      displayName: true,
-      trustBadgeTier: true,
-      producerProfile: {
-        select: {
-          slug: true,
-          logoMediaUpload: {
-            select: { processedUrl: true, sourceUrl: true },
-          },
-        },
-      },
-      producerDeliveryConfig: true,
-    },
+  const productRows = await prisma.product.findMany({
+    where: { status: "active" },
+    include: productBrowseInclude,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    ...(cursor
+      ? {
+          cursor: { id: cursor },
+          skip: 1,
+        }
+      : {}),
+    take: limit + 1,
   });
+
+  const { nextCursor, hasMore } = browseCatalogContinuation(
+    productRows.map((p) => p.id),
+    limit,
+  );
+  const pageRows = hasMore ? productRows.slice(0, limit) : productRows;
+  const pageProductIds = pageRows.map((p) => p.id);
+
+  const [orderCounts, producers] = await Promise.all([
+    pageProductIds.length === 0
+      ? Promise.resolve([])
+      : prisma.orderItem.groupBy({
+          by: ["productId"],
+          where: {
+            productId: { in: pageProductIds },
+            order: { status: { not: "cancelled" } },
+          },
+          _count: { _all: true },
+        }),
+    (async () => {
+      const producerIds = [...new Set(pageRows.map((p) => p.producerId))];
+      if (producerIds.length === 0) {
+        return [];
+      }
+      return prisma.person.findMany({
+        where: { id: { in: producerIds } },
+        select: {
+          id: true,
+          displayName: true,
+          trustBadgeTier: true,
+          producerProfile: {
+            select: {
+              slug: true,
+              logoMediaUpload: {
+                select: { processedUrl: true, sourceUrl: true },
+              },
+            },
+          },
+          producerDeliveryConfig: true,
+        },
+      });
+    })(),
+  ]);
+
   const producerMap = new Map(producers.map((p) => [p.id, p]));
   const orderCountMap = new Map(
     orderCounts.map((row) => [row.productId, row._count._all]),
   );
 
-  const catalog: BrowseCatalogItem[] = products.map((product) => {
+  const products: BrowseCatalogItem[] = pageRows.map((product) => {
     const producer = producerMap.get(product.producerId);
     if (!producer) {
       throw new Error(`Missing producer for product ${product.id}`);
@@ -117,6 +156,7 @@ export async function loadMemberBrowseCatalog(
       ),
       browseSortOption: resolveBrowseSortOption(person.browseSortOption),
     },
-    products: catalog,
+    products,
+    pagination: { nextCursor, hasMore },
   };
 }
