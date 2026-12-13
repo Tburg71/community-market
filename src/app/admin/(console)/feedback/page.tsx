@@ -4,6 +4,7 @@ import type { FeedbackStatus } from "@prisma/client";
 import Link from "next/link";
 
 import { AdminFeedbackManagement } from "@/components/admin/admin-feedback-management";
+import { AdminListLoadMore } from "@/components/admin/admin-list-load-more";
 import { listAdminFeedback } from "@/lib/admin/feedback/queries";
 
 const STATUS_FILTERS: Array<{ value: FeedbackStatus | "all"; label: string }> = [
@@ -15,7 +16,7 @@ const STATUS_FILTERS: Array<{ value: FeedbackStatus | "all"; label: string }> = 
   { value: "declined", label: "Declined" },
 ];
 
-type SearchParams = Promise<{ status?: string }>;
+type SearchParams = Promise<{ status?: string; cursor?: string }>;
 
 function parseStatus(raw: string | undefined): FeedbackStatus | undefined {
   if (!raw) return undefined;
@@ -38,7 +39,10 @@ export default async function AdminFeedbackPage({
 }) {
   const params = await searchParams;
   const status = parseStatus(params.status);
-  const items = await listAdminFeedback({ status });
+  const { items, nextCursor } = await listAdminFeedback({
+    status,
+    cursor: params.cursor,
+  });
 
   return (
     <div className="space-y-6">
@@ -76,6 +80,11 @@ export default async function AdminFeedbackPage({
       </div>
 
       <AdminFeedbackManagement items={items} />
+      <AdminListLoadMore
+        basePath="/admin/feedback"
+        nextCursor={nextCursor}
+        status={status}
+      />
     </div>
   );
 }
