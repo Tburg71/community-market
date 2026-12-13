@@ -27,4 +27,22 @@ describe("isCronAuthorized", () => {
     const req = new Request("http://localhost/api/cron/test");
     expect(isCronAuthorized(req)).toBe(true);
   });
+
+  it("rejects requests in production when CRON_SECRET is unset", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    delete process.env.CRON_SECRET;
+    const req = new Request("http://localhost/api/cron/test", {
+      headers: { authorization: "Bearer anything" },
+    });
+    expect(isCronAuthorized(req)).toBe(false);
+  });
+
+  it("rejects wrong bearer when secret is configured", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("CRON_SECRET", "expected");
+    const req = new Request("http://localhost/api/cron/test", {
+      headers: { authorization: "Bearer wrong" },
+    });
+    expect(isCronAuthorized(req)).toBe(false);
+  });
 });
