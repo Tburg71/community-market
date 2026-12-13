@@ -39,7 +39,7 @@ You do not need a Vercel account in this repo to follow the steps; deploy uses y
 3. Set `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, and founder/demo credentials via env vars (use strong passwords; do not use `.env.example` defaults in staging).
 4. Build command: `npm run build`. After first deploy, run migrations against the staging DB: `npx prisma migrate deploy` (from CI, a one-off job, or your laptop with `DATABASE_URL` pointed at staging).
 5. Seed staging: `npm run db:seed` with the same `DATABASE_URL` / `DATABASE_URL_UNPOOLED`.
-6. Configure Vercel Cron (or external scheduler) to hit cron routes with `Authorization: Bearer $CRON_SECRET` as documented below (batch lifecycle, SMS, etc.).
+6. Set `CRON_SECRET` in Vercel **Production** (random string, no newlines). Deploy with the repo’s `vercel.json` — Vercel Cron invokes each listed path on schedule via **POST** and sends `Authorization: Bearer <CRON_SECRET>` automatically (see [Vercel cron docs](https://vercel.com/docs/cron-jobs/manage-cron-jobs#securing-cron-jobs)). Routes validate with `isCronAuthorized` (`src/lib/api/cron-auth.ts`). For manual or external schedulers, send the same header yourself.
 7. Optional SMS/media: leave Twilio and R2/Mux unset for mock mode, or add production-like keys for a fuller preview.
 8. To wipe staging data: reset the Neon branch or run `npm run db:demo-reset` against the staging URL (only when no real users exist on that database).
 
@@ -123,4 +123,4 @@ Operational docs only — **production is not configured by this repository**.
 
 Public legal stubs (counsel must replace before launch): app routes `/terms` and `/privacy`.
 
-**You configure externally when ready:** Vercel project, custom domain, Neon/Supabase Postgres, Cloudflare R2, Mux, Twilio A2P 10DLC, Sentry (or equivalent), backups, and Vercel Cron with `CRON_SECRET`.
+**You configure externally when ready:** Vercel project, custom domain, Neon/Supabase Postgres, Cloudflare R2, Mux, Twilio A2P 10DLC, Sentry (or equivalent), backups, and `CRON_SECRET` in Vercel (cron schedules ship in `vercel.json`).
