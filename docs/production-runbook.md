@@ -219,7 +219,26 @@ All require `POST` and `Authorization: Bearer $CRON_SECRET` in production.
 | `/api/cron/keyword-alert-reset` | Daily | Keyword alert daily counters |
 | `/api/cron/plan-expiry-sms` | Daily | Producer plan expiry SMS |
 
-Configure schedules in **Vercel Cron** (`vercel.json` in your deployment project) or an external scheduler hitting the production URL.
+### `vercel.json` (checked in)
+
+Production cadence is defined in the repo root `vercel.json`. After deploy, confirm jobs appear under **Vercel → Project → Settings → Cron Jobs** (or **Schedules**).
+
+| Route | Cron expression (UTC) |
+|-------|------------------------|
+| `/api/cron/batch-lifecycle` | `* * * * *` (every minute) |
+| `/api/cron/bid-winner-expiry` | `*/5 * * * *` |
+| `/api/cron/sms-deferred` | `*/15 * * * *` |
+| `/api/cron/pickup-reminders` | `0 * * * *` (hourly) |
+| `/api/cron/keyword-alert-reset` | `0 0 * * *` |
+| `/api/cron/media-orphan-cleanup` | `30 2 * * *` |
+| `/api/cron/trust-badges` | `0 3 * * *` |
+| `/api/cron/triage-signals` | `30 3 * * *` |
+| `/api/cron/queue-expiry` | `0 4 * * *` |
+| `/api/cron/plan-expiry-sms` | `0 14 * * *` |
+
+**Auth:** set `CRON_SECRET` on the Vercel project. Vercel sends `Authorization: Bearer <CRON_SECRET>` on each invocation; handlers use `isCronAuthorized` and return **401** when the header does not match (required in production). Rotating the secret: update the env var, redeploy so the new deployment’s build picks up the value, then verify the next run in the Cron Jobs log.
+
+**External scheduler:** `POST https://<production-domain><route>` with `Authorization: Bearer $CRON_SECRET` and the same cadence as above.
 
 ---
 
