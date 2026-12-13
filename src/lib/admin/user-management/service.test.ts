@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
-    person: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+    person: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      count: vi.fn(),
+      update: vi.fn(),
+    },
     role: { deleteMany: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
     adminAction: { create: vi.fn(), findMany: vi.fn() },
@@ -48,11 +53,97 @@ import {
 import { cascadeProducerRemoval } from "./producer-cascade";
 
 import {
+  buildAdminUsersListWhere,
   demoteAdminUser,
+  listAdminUsers,
   removeAdminUser,
   revokeProducerAccess,
   transferFounderRole,
 } from "./service";
+
+describe("listAdminUsers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns nextCursor when a full page is returned", async () => {
+    const rows = Array.from({ length: 25 }, (_, index) => ({
+      id: `user-${index}`,
+      displayName: `User ${index}`,
+      email: `user${index}@example.com`,
+      postalCode: null,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      roles: [{ role: "member" as const }],
+      producerProfile: null,
+      _count: { ordersAsMember: 0 },
+    }));
+
+    vi.mocked(prisma.person.count).mockResolvedValue(40);
+    vi.mocked(prisma.person.findMany).mockResolvedValue(rows as never);
+
+    const result = await listAdminUsers({ status: "active", filter: "all" });
+
+    expect(result.users).toHaveLength(25);
+    expect(result.nextCursor).toBe("user-24");
+    expect(result.totalCount).toBe(40);
+    expect(prisma.person.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 25,
+        orderBy: { createdAt: "desc" },
+      }),
+    );
+  });
+
+  it("returns null nextCursor when fewer than limit rows", async () => {
+    vi.mocked(prisma.person.count).mockResolvedValue(2);
+    vi.mocked(prisma.person.findMany).mockResolvedValue([
+      {
+        id: "u1",
+        displayName: "One",
+        email: "one@example.com",
+        postalCode: null,
+        createdAt: new Date(),
+        roles: [{ role: "member" }],
+        producerProfile: null,
+        _count: { ordersAsMember: 1 },
+      },
+    ] as never);
+
+    const result = await listAdminUsers({ status: "removed" });
+
+    expect(result.nextCursor).toBeNull();
+    expect(result.users).toHaveLength(1);
+  });
+
+  it("passes cursor pagination to findMany", async () => {
+    vi.mocked(prisma.person.count).mockResolvedValue(50);
+    vi.mocked(prisma.person.findMany).mockResolvedValue([] as never);
+
+    await listAdminUsers({
+      status: "active",
+      filter: "producers",
+      cursor: "cursor-id",
+      limit: 10,
+    });
+
+    expect(prisma.person.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 10,
+        skip: 1,
+        cursor: { id: "cursor-id" },
+      }),
+    );
+  });
+});
+
+describe("buildAdminUsersListWhere", () => {
+  it("scopes removed status to removed+ emails", () => {
+    const where = buildAdminUsersListWhere({ status: "removed" });
+    expect(where).toEqual({
+      email: { startsWith: "removed+" },
+    });
+  });
+});
 
 describe("demoteAdminUser", () => {
   beforeEach(() => {

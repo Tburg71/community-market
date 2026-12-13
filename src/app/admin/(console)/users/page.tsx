@@ -24,7 +24,7 @@ export default async function AdminUsersPage({
     filterRaw === "members" || filterRaw === "producers" ? filterRaw : "all";
   const status = statusRaw === "removed" ? "removed" : "active";
 
-  const [users, applications] = await Promise.all([
+  const [userList, applications] = await Promise.all([
     listAdminUsers({ search, filter, status }),
     listPendingProducerApplications(),
   ]);
@@ -41,7 +41,9 @@ export default async function AdminUsersPage({
       </div>
 
       <AdminUsersDirectory
-        users={users}
+        initialUsers={userList.users}
+        initialNextCursor={userList.nextCursor}
+        totalCount={userList.totalCount}
         search={search}
         filter={filter}
         status={status}

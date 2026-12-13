@@ -1,4 +1,4 @@
-import type { ProducerApplicationStatus, RoleKind } from "@prisma/client";
+import type { Prisma, ProducerApplicationStatus, RoleKind } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import {
@@ -46,62 +46,71 @@ export type UserDirectoryRow = {
 export type ListUsersFilter = "all" | "members" | "producers";
 export type ListUsersStatus = "active" | "removed";
 
-export async function listAdminUsers(input: {
+export const ADMIN_USERS_DIRECTORY_PAGE_SIZE = 25;
+
+export type ListAdminUsersInput = {
   search?: string;
   filter?: ListUsersFilter;
   status?: ListUsersStatus;
   cursor?: string;
   limit?: number;
-}): Promise<UserDirectoryRow[]> {
-  const limit = Math.min(Math.max(input.limit ?? 25, 1), 50);
+};
+
+export type ListAdminUsersResult = {
+  users: UserDirectoryRow[];
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+export function buildAdminUsersListWhere(input: {
+  search?: string;
+  filter?: ListUsersFilter;
+  status?: ListUsersStatus;
+}): Prisma.PersonWhereInput {
   const search = input.search?.trim().toLowerCase();
   const filter = input.filter ?? "all";
   const status = input.status ?? "active";
 
-  const rows = await prisma.person.findMany({
-    where: {
-      ...(search
-        ? {
-            OR: [
-              { displayName: { contains: search, mode: "insensitive" } },
-              { email: { contains: search, mode: "insensitive" } },
-              { phoneE164: { contains: search } },
-            ],
-          }
-        : {}),
-      ...(status === "removed"
-        ? {
-            email: { startsWith: "removed+" },
-          }
-        : {
-            roles: { some: { role: "member" } },
-          }),
-      ...(filter === "members"
-        ? {
-            roles: { some: { role: "member" } },
-            NOT: { roles: { some: { role: "producer" } } },
-          }
-        : {}),
-      ...(filter === "producers"
-        ? { roles: { some: { role: "producer" } } }
-        : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    take: limit,
-    ...(input.cursor
+  return {
+    ...(search
       ? {
-          skip: 1,
-          cursor: { id: input.cursor },
+          OR: [
+            { displayName: { contains: search, mode: "insensitive" } },
+            { email: { contains: search, mode: "insensitive" } },
+            { phoneE164: { contains: search } },
+          ],
         }
       : {}),
-    include: {
-      roles: { select: { role: true } },
-      producerProfile: { select: { slug: true } },
-      _count: { select: { ordersAsMember: true } },
-    },
-  });
+    ...(status === "removed"
+      ? {
+          email: { startsWith: "removed+" },
+        }
+      : {
+          roles: { some: { role: "member" } },
+        }),
+    ...(filter === "members"
+      ? {
+          roles: { some: { role: "member" } },
+          NOT: { roles: { some: { role: "producer" } } },
+        }
+      : {}),
+    ...(filter === "producers"
+      ? { roles: { some: { role: "producer" } } }
+      : {}),
+  };
+}
 
-  return rows.map((row) => ({
+function mapUserDirectoryRow(row: {
+  id: string;
+  displayName: string;
+  email: string;
+  postalCode: string | null;
+  createdAt: Date;
+  roles: Array<{ role: RoleKind }>;
+  producerProfile: { slug: string } | null;
+  _count: { ordersAsMember: number };
+}): UserDirectoryRow {
+  return {
     id: row.id,
     displayName: row.displayName,
     email: row.email,
@@ -111,7 +120,43 @@ export async function listAdminUsers(input: {
     removed: isRemovedPerson(row),
     producerSlug: row.producerProfile?.slug ?? null,
     orderCountAsMember: row._count.ordersAsMember,
-  }));
+  };
+}
+
+export async function listAdminUsers(
+  input: ListAdminUsersInput,
+): Promise<ListAdminUsersResult> {
+  const limit = Math.min(
+    Math.max(input.limit ?? ADMIN_USERS_DIRECTORY_PAGE_SIZE, 1),
+    50,
+  );
+  const where = buildAdminUsersListWhere(input);
+
+  const [totalCount, rows] = await Promise.all([
+    prisma.person.count({ where }),
+    prisma.person.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      ...(input.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        roles: { select: { role: true } },
+        producerProfile: { select: { slug: true } },
+        _count: { select: { ordersAsMember: true } },
+      },
+    }),
+  ]);
+
+  const users = rows.map(mapUserDirectoryRow);
+  const nextCursor =
+    users.length === limit ? (users[users.length - 1]?.id ?? null) : null;
+
+  return { users, nextCursor, totalCount };
 }
 
 export type AdminUserDetail = {
