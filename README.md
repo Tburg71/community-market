@@ -108,6 +108,21 @@ npm run lint
 npm run test
 ```
 
+Without `DATABASE_URL`, Vitest skips PostgreSQL integration packs (`describe.skipIf(!DATABASE_URL)` in `prisma/*.integration.test.ts`). That is expected for the default local gate above.
+
+### PostgreSQL integration tests (CI)
+
+GitHub Actions job **`verify-postgres`** (`.github/workflows/ci.yml`) starts a **Postgres 16** service container, sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to the same CI URL, runs `npx prisma migrate deploy`, then executes all `*.integration.test.ts` files (concurrency row-lock proofs UC-SC-96–101 and related). Pull requests run this job alongside **`verify`**; the **`verify`** job still runs the full suite without `DATABASE_URL` so skips remain valid there.
+
+To run the same packs locally:
+
+```bash
+export DATABASE_URL='postgresql://USER:PASS@localhost:5432/community_market'
+export DATABASE_URL_UNPOOLED="$DATABASE_URL"
+npx prisma migrate deploy
+npm run test -- prisma/concurrency.integration.test.ts prisma/stock-reservation-race.integration.test.ts
+```
+
 ### Lighthouse CI (T10.1)
 
 With Postgres migrated and seeded:
