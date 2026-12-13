@@ -45,12 +45,29 @@ const IDOR_COVERAGE: { id: string; testFile: string }[] = [
     testFile: "src/lib/order/producer-order-service.test.ts",
   },
   { id: "UC-SC-93", testFile: "src/lib/order/mark-order-picked-up.test.ts" },
-  { id: "UC-SC-94", testFile: "src/lib/bid" },
+  {
+    id: "UC-SC-94",
+    testFile: "src/lib/bid/member-bid-detail-idor.test.ts",
+  },
   {
     id: "UC-SC-95",
-    testFile: "src/lib/admin/middleware-admin-guard.test.ts",
+    testFile: "src/lib/security/t10-3-idor-matrix.test.ts",
   },
 ];
+
+/** Shallow rows reinforced with route/service matrix in t10-3-idor-matrix.test.ts */
+const IDOR_MATRIX_UC_IDS = [
+  "UC-SC-81",
+  "UC-SC-82",
+  "UC-SC-84",
+  "UC-SC-85",
+  "UC-SC-86",
+  "UC-SC-87",
+  "UC-SC-89",
+  "UC-SC-92",
+  "UC-SC-94",
+  "UC-SC-95",
+] as const;
 
 describe("T10.3 security hardening", () => {
   it("session cookies use Secure, HttpOnly, SameSite=Lax", () => {
@@ -127,6 +144,13 @@ describe("T10.3 security hardening", () => {
           row.id,
         );
       }
+    }
+
+    const matrixPath = path.join(ROOT, "src/lib/security/t10-3-idor-matrix.test.ts");
+    expect(fs.existsSync(matrixPath)).toBe(true);
+    const matrixSource = fs.readFileSync(matrixPath, "utf8");
+    for (const id of IDOR_MATRIX_UC_IDS) {
+      expect(matrixSource, `IDOR matrix includes ${id}`).toContain(id);
     }
   });
 
