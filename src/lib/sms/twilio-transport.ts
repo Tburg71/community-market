@@ -1,3 +1,5 @@
+import { reportServerError } from "@/lib/observability/report-server-error";
+
 export type TwilioSendResult =
   | { ok: true; providerSid: string }
   | { ok: false; errorMessage: string };
@@ -39,7 +41,8 @@ export async function sendViaTwilio(input: {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Twilio send failed";
-    console.error("sms twilio send failed", { error: message, to: input.to });
+    reportServerError(error, { subsystem: "sms", provider: "twilio" });
+    console.error("sms twilio send failed", { error: message });
     return { ok: false, errorMessage: message };
   }
 }

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["bcryptjs", "@prisma/client", "sharp"],
@@ -21,4 +22,15 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+const uploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN?.trim());
+
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  sourcemaps: {
+    disable: !uploadSourceMaps,
+  },
+  widenClientFileUpload: uploadSourceMaps,
+});

@@ -12,6 +12,7 @@ Operational procedures for the Community Market stack on **Vercel + managed Post
 2. **At least two admin-capable accounts** in production (one founder + one promoted admin). See [Founder recovery](#founder-recovery).
 3. **`CRON_SECRET` set in production** — cron routes reject unauthenticated calls when `NODE_ENV=production` and the secret is unset incorrectly; production **must** set `CRON_SECRET` (see `.env.example`).
 4. **Backups enabled** on Postgres (daily) and R2 versioning — see `docs/production-launch-checklist.md`.
+5. **Sentry** — create a Sentry project and set `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` (same value) plus `SENTRY_ENVIRONMENT` on Vercel. Cron failures and SMS transport errors appear in Sentry; payloads scrub phones and message bodies. After deploy, trigger a test error from a non-production environment or watch the Sentry **Issues** stream during the launch smoke test.
 
 ---
 
@@ -65,6 +66,8 @@ Rotate in the **vendor console** first, then update **Vercel → Settings → En
 | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | Cloudflare R2 API tokens | New uploads/signing fail until updated |
 | `MUX_TOKEN_ID` / `MUX_TOKEN_SECRET` | Mux dashboard | Video upload pipeline fails until updated |
 | `MUX_WEBHOOK_SIGNING_SECRET` | Mux webhook settings | Webhook verification fails until updated |
+| `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` | Sentry project settings | Error monitoring stops until updated; rotate rarely |
+| `SENTRY_AUTH_TOKEN` | Sentry auth tokens | Source map upload fails on build until updated |
 | Twilio / Mux / R2 | Prefer **dual-key** cutover: add new key, deploy env, remove old key |
 
 **Never** commit secrets to git. Use Vercel (or your secrets manager) as source of truth in production.
