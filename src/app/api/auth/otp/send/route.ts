@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import {
+  checkOtpSendByIp,
+} from "@/lib/auth/credential-rate-limits";
+import { OTP_SEND_RATE_LIMIT_MESSAGE } from "@/lib/auth/otp/constants";
 import { sendPhoneOtp } from "@/lib/auth/otp/service";
+import { getClientIpFromRequest } from "@/lib/auth/request-client-ip";
 import { toE164UsPhone } from "@/lib/phone";
 
 const bodySchema = z.object({
@@ -23,6 +28,13 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Enter a valid US phone number" },
       { status: 400 },
+    );
+  }
+
+  if (!checkOtpSendByIp(getClientIpFromRequest(request))) {
+    return NextResponse.json(
+      { error: OTP_SEND_RATE_LIMIT_MESSAGE },
+      { status: 429 },
     );
   }
 

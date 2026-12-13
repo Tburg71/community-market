@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { reportServerError } from "@/lib/observability/report-server-error";
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
 
 /** Runs a cron job body and returns JSON; uncaught errors are reported to Sentry and return 500. */
 export async function runCronRoute<T>(
@@ -11,8 +11,7 @@ export async function runCronRoute<T>(
     const result = await run();
     return NextResponse.json(result);
   } catch (error) {
-    reportServerError(error, { cronJob: jobName });
-    console.error(`[cron] ${jobName} failed`, error);
+    logApiRouteError(`[cron] ${jobName} failed`, error, { cronJob: jobName });
     return NextResponse.json(
       { error: "Cron job failed", job: jobName },
       { status: 500 },

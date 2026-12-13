@@ -27,6 +27,12 @@ export function signupLimits() {
   };
 }
 
+export function otpSendLimits() {
+  return {
+    perIpPerHour: readIntEnv("OTP_SEND_MAX_PER_HOUR_PER_IP", 20),
+  };
+}
+
 function consume(
   bucketKey: string,
   maxPerWindow: number,
@@ -60,6 +66,11 @@ export function checkCredentialLoginByIdentifier(identifier: string): boolean {
 export function checkSignupByIp(clientIp: string): boolean {
   const { perIpPerHour } = signupLimits();
   return consume(`signup:ip:${clientIp}`, perIpPerHour, MS_PER_HOUR);
+}
+
+export function checkOtpSendByIp(clientIp: string): boolean {
+  const { perIpPerHour } = otpSendLimits();
+  return consume(`otp-send:ip:${clientIp}`, perIpPerHour, MS_PER_HOUR);
 }
 
 export function credentialRateLimitExceededMessage(): string {

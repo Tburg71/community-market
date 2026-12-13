@@ -66,6 +66,17 @@ describe("T10.3 security hardening", () => {
     const source = fs.readFileSync(otpTest, "utf8");
     expect(source).toContain("UC-SC-106");
     expect(source).toContain("UC-SC-107");
+    const otpSendRoute = path.join(ROOT, "src/app/api/auth/otp/send/route.ts");
+    expect(fs.readFileSync(otpSendRoute, "utf8")).toContain("checkOtpSendByIp");
+  });
+
+  it("health probe and API error logging hardening (CMC-121)", () => {
+    expect(
+      fs.existsSync(path.join(ROOT, "src/lib/api/health-probe-auth.ts")),
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.join(ROOT, "src/lib/observability/log-api-route-error.ts")),
+    ).toBe(true);
   });
 
   it("no sensitive data written to localStorage/sessionStorage", () => {

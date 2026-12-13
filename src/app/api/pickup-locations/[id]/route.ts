@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { parsePickupLocationId } from "@/lib/pickup-location/route-params";
 import {
@@ -87,7 +89,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       ),
     });
   } catch (error) {
-    console.error("pickup-locations PATCH failed", error);
+    logApiRouteError("pickup-locations PATCH failed", error);
     return NextResponse.json(
       { error: "Could not update pickup location" },
       { status: 500 },

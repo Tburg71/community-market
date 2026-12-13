@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
 import { z } from "zod";
 
 import { requireProducerAccess } from "@/lib/api/producer-auth";
@@ -43,7 +45,7 @@ export async function POST(request: Request, context: RouteContext) {
         { status: error.status },
       );
     }
-    console.error("producer trust rating submit error", error);
+    logApiRouteError("producer trust rating submit error", error);
     return NextResponse.json({ error: "Could not submit rating" }, { status: 500 });
   }
 }

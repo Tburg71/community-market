@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { closeProducerBatchEarly } from "@/lib/batch/batch-control";
 import { BatchServiceError } from "@/lib/batch/service";
@@ -19,7 +21,7 @@ export async function POST(_request: Request, context: RouteContext) {
     if (error instanceof BatchServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("batches close-early failed", error);
+    logApiRouteError("batches close-early failed", error);
     return NextResponse.json(
       { error: "Could not close batch early" },
       { status: 500 },

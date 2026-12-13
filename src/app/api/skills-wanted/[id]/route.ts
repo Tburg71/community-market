@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { SkillWantedServiceError } from "@/lib/skill-wanted/errors";
 import {
@@ -34,7 +36,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         { status: error.status },
       );
     }
-    console.error("skills-wanted PATCH error", error);
+    logApiRouteError("skills-wanted PATCH error", error);
     return NextResponse.json({ error: "Could not update skill" }, { status: 500 });
   }
 }
@@ -55,7 +57,7 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
         { status: error.status },
       );
     }
-    console.error("skills-wanted DELETE error", error);
+    logApiRouteError("skills-wanted DELETE error", error);
     return NextResponse.json({ error: "Could not remove skill" }, { status: 500 });
   }
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { markProducerOrderPickedUp } from "@/lib/order/mark-order-picked-up";
 import { OrderServiceError } from "@/lib/order/order-errors";
@@ -25,7 +27,7 @@ export async function POST(request: Request, context: RouteContext) {
         { status: error.status },
       );
     }
-    console.error("mark picked up error", error);
+    logApiRouteError("mark picked up error", error);
     return NextResponse.json(
       { error: "Could not mark order picked up" },
       { status: 500 },

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import {
   parseProductCreateBody,
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
       if (status !== 500) {
         return NextResponse.json({ error: message }, { status });
       }
-      console.error("products POST failed", error);
+      logApiRouteError("products POST failed", error);
       return NextResponse.json(
         { error: "Could not create product" },
         { status: 500 },
@@ -87,7 +89,7 @@ export async function POST(request: Request) {
     if (status !== 500) {
       return NextResponse.json({ error: message }, { status });
     }
-    console.error("products POST failed", error);
+    logApiRouteError("products POST failed", error);
     return NextResponse.json(
       { error: "Could not create product" },
       { status: 500 },

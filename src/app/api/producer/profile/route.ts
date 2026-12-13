@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import {
   getOrCreateProducerProfileSettings,
@@ -19,7 +21,7 @@ export async function GET() {
     if (error instanceof ProducerProfileError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("producer profile GET failed", error);
+    logApiRouteError("producer profile GET failed", error);
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
@@ -47,7 +49,7 @@ export async function PATCH(request: Request) {
     if (error instanceof ProducerProfileError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("producer profile PATCH failed", error);
+    logApiRouteError("producer profile PATCH failed", error);
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

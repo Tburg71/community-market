@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { updateProducerOrderSettledAmount } from "@/lib/order/mark-order-picked-up";
 import { OrderServiceError } from "@/lib/order/order-errors";
@@ -29,7 +31,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         { status: error.status },
       );
     }
-    console.error("update settled amount error", error);
+    logApiRouteError("update settled amount error", error);
     return NextResponse.json(
       { error: "Could not update settled amount" },
       { status: 500 },

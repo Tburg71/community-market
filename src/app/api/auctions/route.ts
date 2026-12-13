@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { AuctionServiceError } from "@/lib/auction/errors";
 import { createProducerAuction } from "@/lib/auction/service";
@@ -28,7 +30,7 @@ export async function POST(request: Request) {
         { status: error.status },
       );
     }
-    console.error("auctions POST failed", error);
+    logApiRouteError("auctions POST failed", error);
     return NextResponse.json({ error: "Could not create bid" }, { status: 500 });
   }
 }
