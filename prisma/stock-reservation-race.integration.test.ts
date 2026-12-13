@@ -5,7 +5,7 @@
  * by exercising real `SELECT … FOR UPDATE` behavior on Postgres.
  *
  * CI: The default `verify` job runs `npm run test` without DATABASE_URL, so these
- * tests are skipped there. The Lighthouse job has Postgres but only runs
+ * tests are skipped there. The `verify-postgres` job runs them against Postgres 16. The Lighthouse job has Postgres but only runs
  * prisma/demo-seed.test.ts explicitly.
  *
  * Run locally (requires Postgres 16+ and applied migrations):

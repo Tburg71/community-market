@@ -5,7 +5,7 @@
  * and `SELECT … FOR UPDATE` on Postgres.
  *
  * CI: The default `verify` job runs `npm run test` without DATABASE_URL, so these
- * tests are skipped there.
+ * tests are skipped there. The `verify-postgres` job runs them against Postgres 16.
  *
  * Run locally (requires Postgres 16+ and applied migrations):
  *
