@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireProducerAccess } from "@/lib/api/producer-auth";
-import { putObject } from "@/lib/media/object-storage";
+import { MediaObjectKeyError, putObject } from "@/lib/media/object-storage";
 import { getMediaStorageMode } from "@/lib/media/storage-config";
 
 type RouteContext = { params: Promise<{ key: string[] }> };
@@ -22,6 +22,13 @@ export async function PUT(request: Request, context: RouteContext) {
 
   const body = Buffer.from(await request.arrayBuffer());
   const contentType = request.headers.get("content-type") ?? "image/webp";
-  await putObject(objectKey, body, contentType);
+  try {
+    await putObject(objectKey, body, contentType);
+  } catch (error) {
+    if (error instanceof MediaObjectKeyError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    throw error;
+  }
   return NextResponse.json({ ok: true });
 }

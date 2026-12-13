@@ -25,6 +25,8 @@ vi.mock("@/lib/media/caps", () => ({
 
 vi.mock("@/lib/media/mux-client", () => ({
   fetchMuxAssetDurationSeconds: vi.fn(),
+  fetchMuxAssetPlaybackId: vi.fn().mockResolvedValue("playback-test"),
+  resolveMuxAssetId: vi.fn(async (id: string) => id),
   deleteMuxAsset: vi.fn(),
 }));
 

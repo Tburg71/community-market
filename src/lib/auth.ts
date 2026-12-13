@@ -3,6 +3,9 @@ import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 
 import { isRemovedPerson } from "@/lib/admin/user-management/constants";
+import {
+  checkCredentialLoginByIdentifier,
+} from "@/lib/auth/credential-rate-limits";
 import { authConfig } from "@/lib/auth.config";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
@@ -24,6 +27,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) {
+          return null;
+        }
+
+        if (!checkCredentialLoginByIdentifier(parsed.data.email)) {
           return null;
         }
 

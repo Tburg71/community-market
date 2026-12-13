@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 
 import { finalizeVideoUpload } from "@/lib/media/finalize-video-upload";
+import {
+  muxSignatureHeaderName,
+  verifyMuxWebhookSignature,
+} from "@/lib/media/mux-webhook";
 import { playbackIdFromAsset } from "@/lib/media/mux-client";
 import { prisma } from "@/lib/db";
 
@@ -15,7 +19,22 @@ type MuxWebhookBody = {
 };
 
 export async function POST(request: Request) {
-  const json: unknown = await request.json().catch(() => null);
+  const rawBody = await request.text();
+  const signature = request.headers.get(muxSignatureHeaderName());
+  const verified = verifyMuxWebhookSignature(rawBody, signature);
+  if (!verified.ok) {
+    return NextResponse.json(
+      { error: verified.error },
+      { status: verified.status },
+    );
+  }
+
+  let json: unknown;
+  try {
+    json = JSON.parse(rawBody) as unknown;
+  } catch {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
   if (!json || typeof json !== "object") {
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
   }
@@ -25,7 +44,10 @@ export async function POST(request: Request) {
   }
 
   const upload = await prisma.mediaUpload.findFirst({
-    where: { sourceUrl: body.data.upload_id ?? body.data.id, kind: "video" },
+    where: {
+      sourceUrl: body.data.upload_id ?? body.data.id,
+      kind: { in: ["video", "producer_profile_video"] },
+    },
   });
   if (!upload) {
     return NextResponse.json({ ok: true, missing: true });
@@ -36,6 +58,7 @@ export async function POST(request: Request) {
     assetId: body.data.id,
     durationSeconds: body.data.duration,
     playbackId: playbackId ?? undefined,
+    trustClientMetadata: true,
   });
 
   return NextResponse.json({ ok: true });

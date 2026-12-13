@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { auth, signIn, signOut } from "@/lib/auth";
 import { hasAdminAccess } from "@/lib/roles";
+import { safeRelativeRedirectPath } from "@/lib/security/safe-redirect";
 
 import type { AuthActionState } from "./auth";
 
@@ -16,7 +17,10 @@ export async function adminSignInAction(
   _prev: AdminAuthActionState,
   formData: FormData,
 ): Promise<AdminAuthActionState> {
-  const redirectTo = String(formData.get("redirectTo") ?? "/admin");
+  const redirectTo = safeRelativeRedirectPath(
+    String(formData.get("redirectTo") ?? "/admin"),
+    "/admin",
+  );
   try {
     await signIn("credentials", {
       email: formData.get("email"),

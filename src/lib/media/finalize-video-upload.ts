@@ -3,12 +3,24 @@ import { getMediaCapsForProducer } from "@/lib/media/caps";
 import {
   deleteMuxAsset,
   fetchMuxAssetDurationSeconds,
+  fetchMuxAssetPlaybackId,
+  resolveMuxAssetId,
 } from "@/lib/media/mux-client";
+import { isMuxConfigured } from "@/lib/media/storage-config";
+import { isProductionRuntime } from "@/lib/runtime-env";
+
+export type FinalizeVideoUploadOptions = {
+  durationSeconds?: number;
+  assetId?: string;
+  playbackId?: string;
+  /** Set when metadata is from a verified Mux webhook (not the browser). */
+  trustClientMetadata?: boolean;
+};
 
 export async function finalizeVideoUpload(
   uploadId: string,
   producerId: string,
-  options?: { durationSeconds?: number; assetId?: string; playbackId?: string },
+  options?: FinalizeVideoUploadOptions,
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
   const upload = await prisma.mediaUpload.findFirst({
     where: {
@@ -25,10 +37,22 @@ export async function finalizeVideoUpload(
   }
 
   const caps = await getMediaCapsForProducer(producerId);
-  const assetId = options?.assetId ?? upload.sourceUrl;
+  const allowClientMetadata =
+    options?.trustClientMetadata === true ||
+    (!isProductionRuntime() && !isMuxConfigured());
+
+  let assetId = options?.assetId ?? upload.sourceUrl;
+  if (!allowClientMetadata || !options?.assetId) {
+    const resolved = await resolveMuxAssetId(assetId);
+    if (resolved) {
+      assetId = resolved;
+    }
+  }
+
   const duration =
-    options?.durationSeconds ??
-    ((await fetchMuxAssetDurationSeconds(assetId)) ?? null);
+    allowClientMetadata && options?.durationSeconds != null
+      ? options.durationSeconds
+      : ((await fetchMuxAssetDurationSeconds(assetId)) ?? null);
 
   if (duration == null || Number.isNaN(duration)) {
     await prisma.mediaUpload.update({
@@ -51,10 +75,33 @@ export async function finalizeVideoUpload(
     };
   }
 
+  const muxPlaybackId = await fetchMuxAssetPlaybackId(assetId);
+  const trustedPlaybackId =
+    options?.trustClientMetadata || allowClientMetadata
+      ? options?.playbackId
+      : undefined;
   const playbackId =
-    options?.playbackId ??
+    trustedPlaybackId ??
+    muxPlaybackId ??
     process.env.MUX_MOCK_PLAYBACK_ID ??
     `mock-playback-${uploadId}`;
+
+  if (
+    !trustedPlaybackId &&
+    !muxPlaybackId &&
+    isProductionRuntime() &&
+    isMuxConfigured()
+  ) {
+    await prisma.mediaUpload.update({
+      where: { id: uploadId },
+      data: { status: "failed" },
+    });
+    return {
+      ok: false,
+      error: "Could not verify video playback",
+      status: 422,
+    };
+  }
   const streamUrl = `https://stream.mux.com/${playbackId}.m3u8`;
   const posterUrl = `https://image.mux.com/${playbackId}/thumbnail.webp`;
 
