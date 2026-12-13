@@ -7,7 +7,10 @@ import { Layers } from "lucide-react";
 
 import { BatchStatusInline } from "@/components/batch/batch-status-inline";
 import { PausedBatchPill } from "@/components/batch/paused-batch-pill";
-import { isBatchPauseVisible } from "@/lib/batch/producer-status-label";
+import {
+  PRODUCER_PRODUCT_BATCH_LIST_INITIAL_VISIBLE,
+  isBatchPauseVisible,
+} from "@/lib/batch/producer-status-label";
 import { sectionProductBatchList } from "@/lib/batch/product-batch-list-sections";
 
 export type ProducerProductBatchListItem = {
@@ -28,10 +31,16 @@ export function ProducerProductBatchList({ batches }: Props) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const visibleBatches = useMemo(() => {
+    if (expanded) return batches;
+    return batches.slice(0, PRODUCER_PRODUCT_BATCH_LIST_INITIAL_VISIBLE);
+  }, [batches, expanded]);
   const sections = useMemo(
-    () => sectionProductBatchList(batches),
-    [batches],
+    () => sectionProductBatchList(visibleBatches),
+    [visibleBatches],
   );
+  const showExpand = batches.length > PRODUCER_PRODUCT_BATCH_LIST_INITIAL_VISIBLE;
 
   async function resumeBatch(batchId: string) {
     setBusyId(batchId);
@@ -118,6 +127,17 @@ export function ProducerProductBatchList({ batches }: Props) {
           );
         })}
       </ul>
+      {showExpand ? (
+        <button
+          type="button"
+          className="min-h-11 text-sm font-semibold text-primary"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? "Show fewer"
+            : `Show all ${batches.length} batches`}
+        </button>
+      ) : null}
     </div>
   );
 }

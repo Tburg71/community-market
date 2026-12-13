@@ -56,7 +56,7 @@ export default async function ProducerProductDetailPage({
     multiBatchGroups.map((group) => group.creationEventId),
   );
 
-  const batches = sortProductBatchListRows(batchesRaw, 20);
+  const batches = sortProductBatchListRows(batchesRaw);
   const batchListItems: ProducerProductBatchListItem[] = batches.map(
     (batch) => {
       const usState = batch.pickupLocation?.state ?? "IL";
