@@ -6,6 +6,7 @@ import {
   BATCH_PAUSED_MESSAGE,
 } from "./order-acceptance";
 import {
+  releaseBatchStock,
   reserveBatchStock,
   reserveBatchStockForAuctionOpen,
 } from "./stock-reservation";
@@ -203,6 +204,31 @@ describe("reserveBatchStockForAuctionOpen", () => {
     ).rejects.toMatchObject({
       message: BATCH_NOT_OPEN_FOR_ORDERS_MESSAGE,
     });
+  });
+});
+
+describe("releaseBatchStock", () => {
+  it("clamps duplicate releases to production cap (UC-SC-118 idempotency spirit)", async () => {
+    const closeFuture = new Date(Date.now() + 86_400_000);
+    const { tx, getRow } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "open",
+      available_quantity: 1,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture,
+      open_ts: new Date(Date.now() - 86_400_000),
+    });
+
+    await releaseBatchStock(tx, "batch_1", 1);
+    expect(getRow().available_quantity).toBe(2);
+
+    await releaseBatchStock(tx, "batch_1", 1);
+    expect(getRow().available_quantity).toBe(3);
+
+    await releaseBatchStock(tx, "batch_1", 1);
+    expect(getRow().available_quantity).toBe(3);
   });
 });
 
