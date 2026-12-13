@@ -5,6 +5,7 @@ import {
   scheduledAfterQuietHours,
   shouldDeferForQuietHours,
 } from "@/lib/sms/quiet-hours";
+import { reportServerMessage } from "@/lib/observability/report-server-error";
 import { sendViaTwilio } from "@/lib/sms/twilio-transport";
 
 export type DeliverOutboundSmsInput = {
@@ -100,6 +101,12 @@ export async function deliverOutboundSms(
         errorMessage: sendResult.errorMessage,
       },
     });
+    reportServerMessage("outbound_sms_send_failed", "warning", {
+      subsystem: "sms",
+      category: input.category,
+      templateKey: input.templateKey ?? "unknown",
+      messageId: row.id,
+    });
     return {
       outcome: "failed",
       messageId: row.id,
@@ -130,6 +137,12 @@ export async function deliverDeferredSmsMessage(messageId: string): Promise<void
     await prisma.smsMessage.update({
       where: { id: row.id },
       data: { status: "failed", errorMessage: sendResult.errorMessage },
+    });
+    reportServerMessage("deferred_sms_send_failed", "warning", {
+      subsystem: "sms",
+      messageId: row.id,
+      category: row.category ?? "unknown",
+      templateKey: row.templateKey ?? "unknown",
     });
     return;
   }

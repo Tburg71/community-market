@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isCronAuthorized } from "@/lib/api/cron-auth";
+import { runCronRoute } from "@/lib/api/cron-route";
 import { runProcessDeferredSmsJob } from "@/lib/sms/process-deferred";
 
 export async function POST(request: Request) {
@@ -8,8 +9,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await runProcessDeferredSmsJob();
-  return NextResponse.json(result);
+  return runCronRoute("sms-deferred", () => runProcessDeferredSmsJob());
 }
 
 export async function GET(request: Request) {

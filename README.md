@@ -88,6 +88,12 @@ Phone OTP (signup / verification): `POST /api/auth/otp/send` and `POST /api/auth
 
 **Credential login and signup:** Password sign-in is throttled per IP (middleware on the credentials callback) and per email (in `authorize`). `POST /api/auth/signup` is throttled per IP. Optional overrides: `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IP`, `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IDENTIFIER`, `SIGNUP_MAX_PER_HOUR_PER_IP` (see `.env.example`). Limits are best-effort per runtime instance.
 
+### Error monitoring (T10.5)
+
+Production uses **[@sentry/nextjs](https://docs.sentry.io/platforms/javascript/guides/nextjs/)** for server, edge (middleware), and browser. Set the same DSN in `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` on Vercel. Without a DSN, the SDK does not send events (local dev stays quiet). Performance traces sample at **10%** in production; Session Replay is off. Cron route failures and SMS/Twilio send failures are reported with **no phone numbers or message bodies** in Sentry payloads (see `src/lib/observability/sentry-privacy.ts`).
+
+Optional: set `SENTRY_ORG`, `SENTRY_PROJECT`, and `SENTRY_AUTH_TOKEN` in CI to upload source maps during `npm run build`.
+
 **Twilio inbound webhook:** `POST /api/sms/webhooks/twilio` validates `X-Twilio-Signature` when `TWILIO_AUTH_TOKEN` is set. In production, requests are **rejected** if the token is missing (fail-closed).
 
 Anti-gaming (T9.4): **feedback upvotes** capped at `SystemConfig.feedback_vote_daily_limit` (default **20/day**) via `POST /api/feedback/{id}/vote`; **buyer receipt** via `POST /api/orders/{ref}/confirm-receipt` when the order is `ready` (member order detail — sets `picked_up_source = buyer`); OTP limits above (UC-SC-106–108, UC-B-15).
@@ -123,4 +129,4 @@ Operational docs only — **production is not configured by this repository**.
 
 Public legal stubs (counsel must replace before launch): app routes `/terms` and `/privacy`.
 
-**You configure externally when ready:** Vercel project, custom domain, Neon/Supabase Postgres, Cloudflare R2, Mux, Twilio A2P 10DLC, Sentry (or equivalent), backups, and `CRON_SECRET` in Vercel (cron schedules ship in `vercel.json`).
+**You configure externally when ready:** Vercel project, custom domain, Neon/Supabase Postgres, Cloudflare R2, Mux, Twilio A2P 10DLC, **Sentry project + DSN** (app SDK wired in this repo), backups, and `CRON_SECRET` in Vercel (cron schedules ship in `vercel.json`).

@@ -1,5 +1,6 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { useEffect, useState } from "react";
 
 import { OfflineShell } from "@/components/pwa/offline-shell";
@@ -33,6 +34,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
   }, []);
 
   useEffect(() => {
+    Sentry.captureException(error);
     console.error("[app] global error", error.digest ?? error.message);
   }, [error]);
 
