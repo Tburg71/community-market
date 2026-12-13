@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import type { AdminActionKind } from "@prisma/client";
 
+import { AdminAuditList } from "@/components/admin/admin-audit-list";
 import { listAdminAuditLog } from "@/lib/admin/override/queries";
 
 type SearchParams = Promise<{ action?: string }>;
@@ -32,7 +33,7 @@ export default async function AdminAuditPage({
 }) {
   const params = await searchParams;
   const action = parseAction(params.action);
-  const rows = await listAdminAuditLog({ action });
+  const auditList = await listAdminAuditLog({ action });
 
   return (
     <div className="space-y-6">
@@ -71,31 +72,12 @@ export default async function AdminAuditPage({
         ))}
       </form>
 
-      {rows.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-neutral-200 bg-white px-4 py-6 text-sm text-neutral-700">
-          No admin actions recorded yet.
-        </p>
-      ) : (
-        <ul className="space-y-3">
-          {rows.map((row) => (
-            <li
-              key={row.id}
-              className="rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
-            >
-              <p className="text-sm font-medium text-neutral-900">
-                {row.adminName} · {row.action.replace(/_/g, " ")}
-              </p>
-              <p className="text-sm text-neutral-700">{row.reason}</p>
-              <p className="mt-1 text-xs text-neutral-500">
-                {row.targetEntityType}
-                {row.targetEntityId ? ` ${row.targetEntityId}` : ""}
-                {row.targetPersonName ? ` · ${row.targetPersonName}` : ""} ·{" "}
-                {row.createdAt.toLocaleString()}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AdminAuditList
+        initialRows={auditList.items}
+        initialNextCursor={auditList.nextCursor}
+        totalCount={auditList.totalCount}
+        actionFilter={action}
+      />
     </div>
   );
 }

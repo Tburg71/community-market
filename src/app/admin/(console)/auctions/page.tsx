@@ -1,9 +1,10 @@
 export const dynamic = "force-dynamic";
 
+import { AdminAuctionsList } from "@/components/admin/admin-auctions-list";
 import { listAdminAuctions } from "@/lib/admin/override/queries";
 
 export default async function AdminAuctionsPage() {
-  const auctions = await listAdminAuctions();
+  const auctionList = await listAdminAuctions();
 
   return (
     <div className="space-y-6">
@@ -15,34 +16,11 @@ export default async function AdminAuctionsPage() {
         </p>
       </div>
 
-      {auctions.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-neutral-200 bg-white px-4 py-6 text-sm text-neutral-700">
-          No auctions yet.
-        </p>
-      ) : (
-        <ul className="space-y-3">
-          {auctions.map((auction) => (
-            <li
-              key={auction.id}
-              className="rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
-            >
-              <p className="font-semibold text-neutral-900">
-                {auction.productName} · {auction.producerName}
-              </p>
-              <p className="text-sm text-neutral-700">
-                {auction.bidCount} bids
-                {auction.currentHighCents != null ?
-                  ` · high $${(auction.currentHighCents / 100).toFixed(2)}`
-                : ""}{" "}
-                · qty {auction.quantity}
-              </p>
-              <p className="mt-1 text-xs capitalize text-neutral-500">
-                {auction.status} · ends {auction.endsAt.toLocaleString()}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AdminAuctionsList
+        initialAuctions={auctionList.items}
+        initialNextCursor={auctionList.nextCursor}
+        totalCount={auctionList.totalCount}
+      />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { AdminOrdersList } from "@/components/admin/admin-orders-list";
 import { listAdminOrders } from "@/lib/admin/override/queries";
 
 export default async function AdminOrdersPage() {
-  const orders = await listAdminOrders();
+  const orderList = await listAdminOrders();
 
   return (
     <div className="space-y-6">
@@ -15,7 +15,11 @@ export default async function AdminOrdersPage() {
           ZIP on delivery orders are shown here and on order detail.
         </p>
       </div>
-      <AdminOrdersList orders={orders} />
+      <AdminOrdersList
+        initialOrders={orderList.items}
+        initialNextCursor={orderList.nextCursor}
+        totalCount={orderList.totalCount}
+      />
     </div>
   );
 }

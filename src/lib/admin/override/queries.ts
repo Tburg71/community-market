@@ -3,15 +3,39 @@ import type {
   AuctionStatus,
   BatchStatus,
   OrderStatus,
+  Prisma,
   QueueEntryStatus,
 } from "@prisma/client";
 
+import {
+  clampAdminListLimit,
+  nextCursorFromPage,
+  type AdminCursorListResult,
+} from "@/lib/admin/list-pagination";
 import {
   formatAdminOrderProductSummary,
   totalOrderItemQuantity,
 } from "@/lib/admin/override/admin-order-display";
 import { prisma } from "@/lib/db";
 import { formatOrderDisplayRef } from "@/lib/order/order-member-display";
+
+export const ADMIN_ORDERS_LIST_DEFAULT_LIMIT = 50;
+export const ADMIN_ORDERS_LIST_MAX_LIMIT = 100;
+
+export const ADMIN_BATCHES_LIST_DEFAULT_LIMIT = 50;
+export const ADMIN_BATCHES_LIST_MAX_LIMIT = 100;
+
+export const ADMIN_AUCTIONS_LIST_DEFAULT_LIMIT = 50;
+export const ADMIN_AUCTIONS_LIST_MAX_LIMIT = 100;
+
+export const ADMIN_QUEUE_LIST_DEFAULT_LIMIT = 50;
+export const ADMIN_QUEUE_LIST_MAX_LIMIT = 100;
+
+export const ADMIN_AUDIT_LOG_DEFAULT_LIMIT = 100;
+export const ADMIN_AUDIT_LOG_MAX_LIMIT = 200;
+
+export const ADMIN_MEDIA_LIST_DEFAULT_LIMIT = 100;
+export const ADMIN_MEDIA_LIST_MAX_LIMIT = 100;
 
 export type AdminOrderListRow = {
   ref: string;
@@ -114,20 +138,38 @@ function pickupAddressFromSnapshot(snapshot: unknown): string | null {
   return `${s.streetAddress}, ${s.city}, ${s.state} ${s.postalCode}`;
 }
 
-export async function listAdminOrders(limit = 50): Promise<AdminOrderListRow[]> {
-  const orders = await prisma.order.findMany({
-    orderBy: { requestedAt: "desc" },
-    take: Math.min(limit, 100),
-    include: {
-      member: { select: { displayName: true, postalCode: true } },
-      producer: { select: { displayName: true } },
-      items: {
-        include: { product: { select: { name: true } } },
-      },
-    },
-  });
+export async function listAdminOrders(input?: {
+  cursor?: string;
+  limit?: number;
+}): Promise<AdminCursorListResult<AdminOrderListRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_ORDERS_LIST_DEFAULT_LIMIT,
+    ADMIN_ORDERS_LIST_MAX_LIMIT,
+  );
 
-  return orders.map((order) => {
+  const [totalCount, orders] = await Promise.all([
+    prisma.order.count(),
+    prisma.order.findMany({
+      orderBy: { requestedAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        member: { select: { displayName: true, postalCode: true } },
+        producer: { select: { displayName: true } },
+        items: {
+          include: { product: { select: { name: true } } },
+        },
+      },
+    }),
+  ]);
+
+  const items = orders.map((order) => {
     const productName = order.items[0]?.product.name ?? "Order";
     const quantity = totalOrderItemQuantity(order.items);
     const pickupLine =
@@ -150,35 +192,69 @@ export async function listAdminOrders(limit = 50): Promise<AdminOrderListRow[]> 
       requestedAt: order.requestedAt,
     };
   });
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(
+      items.map((row) => ({ id: row.ref })),
+      limit,
+    ),
+    totalCount,
+  };
+}
+
+export function buildAdminBatchesListWhere(input: {
+  status?: BatchStatus | "all";
+  producerId?: string;
+}): Prisma.BatchWhereInput {
+  const statusFilter = input.status ?? "all";
+  return {
+    ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+    ...(input.producerId ? { product: { producerId: input.producerId } } : {}),
+  };
 }
 
 export async function listAdminBatches(input?: {
   status?: BatchStatus | "all";
   producerId?: string;
+  cursor?: string;
   limit?: number;
-}): Promise<AdminBatchListRow[]> {
-  const limit = Math.min(input?.limit ?? 50, 100);
-  const statusFilter = input?.status ?? "all";
-
-  const batches = await prisma.batch.findMany({
-    where: {
-      ...(statusFilter !== "all" ? { status: statusFilter } : {}),
-      ...(input?.producerId ? { product: { producerId: input.producerId } } : {}),
-    },
-    orderBy: { openAt: "desc" },
-    take: limit,
-    include: {
-      product: {
-        select: {
-          name: true,
-          producer: { select: { id: true, displayName: true } },
-        },
-      },
-      _count: { select: { orders: true } },
-    },
+}): Promise<AdminCursorListResult<AdminBatchListRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_BATCHES_LIST_DEFAULT_LIMIT,
+    ADMIN_BATCHES_LIST_MAX_LIMIT,
+  );
+  const where = buildAdminBatchesListWhere({
+    status: input?.status,
+    producerId: input?.producerId,
   });
 
-  return batches.map((batch) => ({
+  const [totalCount, batches] = await Promise.all([
+    prisma.batch.count({ where }),
+    prisma.batch.findMany({
+      where,
+      orderBy: { openAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        product: {
+          select: {
+            name: true,
+            producer: { select: { id: true, displayName: true } },
+          },
+        },
+        _count: { select: { orders: true } },
+      },
+    }),
+  ]);
+
+  const items = batches.map((batch) => ({
     id: batch.id,
     status: batch.status,
     paused: batch.paused,
@@ -191,34 +267,58 @@ export async function listAdminBatches(input?: {
     orderCount: batch._count.orders,
     canCancel: ["scheduled", "open", "closed", "ready"].includes(batch.status),
   }));
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(items, limit),
+    totalCount,
+  };
 }
 
-export async function listAdminAuctions(limit = 50): Promise<AdminAuctionListRow[]> {
-  const auctions = await prisma.auction.findMany({
-    orderBy: { endsAt: "desc" },
-    take: Math.min(limit, 100),
-    include: {
-      batch: {
-        include: {
-          product: {
-            select: {
-              name: true,
-              producer: { select: { displayName: true } },
+export async function listAdminAuctions(input?: {
+  cursor?: string;
+  limit?: number;
+}): Promise<AdminCursorListResult<AdminAuctionListRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_AUCTIONS_LIST_DEFAULT_LIMIT,
+    ADMIN_AUCTIONS_LIST_MAX_LIMIT,
+  );
+
+  const [totalCount, auctions] = await Promise.all([
+    prisma.auction.count(),
+    prisma.auction.findMany({
+      orderBy: { endsAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        batch: {
+          include: {
+            product: {
+              select: {
+                name: true,
+                producer: { select: { displayName: true } },
+              },
             },
           },
         },
+        bids: {
+          where: { status: "active" },
+          select: { amountCents: true },
+          orderBy: { amountCents: "desc" },
+          take: 1,
+        },
+        _count: { select: { bids: true } },
       },
-      bids: {
-        where: { status: "active" },
-        select: { amountCents: true },
-        orderBy: { amountCents: "desc" },
-        take: 1,
-      },
-      _count: { select: { bids: true } },
-    },
-  });
+    }),
+  ]);
 
-  return auctions.map((auction) => ({
+  const items = auctions.map((auction) => ({
     id: auction.id,
     status: auction.status,
     productName: auction.batch.product.name,
@@ -229,26 +329,48 @@ export async function listAdminAuctions(limit = 50): Promise<AdminAuctionListRow
     bidCount: auction._count.bids,
     endsAt: auction.endsAt,
   }));
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(items, limit),
+    totalCount,
+  };
 }
 
-export async function listAdminQueueEntries(
-  limit = 50,
-): Promise<AdminQueueListRow[]> {
-  const entries = await prisma.queueEntry.findMany({
-    orderBy: { joinedAt: "desc" },
-    take: Math.min(limit, 100),
-    include: {
-      member: { select: { displayName: true } },
-      product: {
-        select: {
-          name: true,
-          producer: { select: { displayName: true } },
+export async function listAdminQueueEntries(input?: {
+  cursor?: string;
+  limit?: number;
+}): Promise<AdminCursorListResult<AdminQueueListRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_QUEUE_LIST_DEFAULT_LIMIT,
+    ADMIN_QUEUE_LIST_MAX_LIMIT,
+  );
+
+  const [totalCount, entries] = await Promise.all([
+    prisma.queueEntry.count(),
+    prisma.queueEntry.findMany({
+      orderBy: { joinedAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        member: { select: { displayName: true } },
+        product: {
+          select: {
+            name: true,
+            producer: { select: { displayName: true } },
+          },
         },
       },
-    },
-  });
+    }),
+  ]);
 
-  return entries.map((entry) => ({
+  const items = entries.map((entry) => ({
     id: entry.id,
     status: entry.status,
     memberName: entry.member.displayName,
@@ -259,6 +381,12 @@ export async function listAdminQueueEntries(
     targetDate: entry.targetDate,
     joinedAt: entry.joinedAt,
   }));
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(items, limit),
+    totalCount,
+  };
 }
 
 export async function listAdminKeywordAlertGroups(): Promise<
@@ -287,22 +415,40 @@ export async function listAdminKeywordAlertGroups(): Promise<
     .sort((a, b) => b.memberCount - a.memberCount);
 }
 
-export async function listAdminProductMedia(): Promise<AdminMediaProductRow[]> {
-  const rows = await prisma.productMedia.findMany({
-    orderBy: { uploadedAt: "desc" },
-    take: 100,
-    include: {
-      product: {
-        select: {
-          id: true,
-          name: true,
-          producer: { select: { displayName: true } },
+export async function listAdminProductMedia(input?: {
+  cursor?: string;
+  limit?: number;
+}): Promise<AdminCursorListResult<AdminMediaProductRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_MEDIA_LIST_DEFAULT_LIMIT,
+    ADMIN_MEDIA_LIST_MAX_LIMIT,
+  );
+
+  const [totalCount, rows] = await Promise.all([
+    prisma.productMedia.count(),
+    prisma.productMedia.findMany({
+      orderBy: { uploadedAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        product: {
+          select: {
+            id: true,
+            name: true,
+            producer: { select: { displayName: true } },
+          },
         },
       },
-    },
-  });
+    }),
+  ]);
 
-  return rows.map((row) => ({
+  const items = rows.map((row) => ({
     id: row.id,
     kind: row.kind,
     url: row.url,
@@ -311,19 +457,44 @@ export async function listAdminProductMedia(): Promise<AdminMediaProductRow[]> {
     productName: row.product.name,
     producerName: row.product.producer.displayName,
   }));
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(items, limit),
+    totalCount,
+  };
 }
 
-export async function listAdminPaymentQrs(): Promise<AdminPaymentQrRow[]> {
-  const rows = await prisma.paymentQR.findMany({
-    where: { status: "active" },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-    include: {
-      person: { select: { id: true, displayName: true } },
-    },
-  });
+export async function listAdminPaymentQrs(input?: {
+  cursor?: string;
+  limit?: number;
+}): Promise<AdminCursorListResult<AdminPaymentQrRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_MEDIA_LIST_DEFAULT_LIMIT,
+    ADMIN_MEDIA_LIST_MAX_LIMIT,
+  );
+  const where = { status: "active" as const };
 
-  return rows.map((row) => ({
+  const [totalCount, rows] = await Promise.all([
+    prisma.paymentQR.count({ where }),
+    prisma.paymentQR.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        person: { select: { id: true, displayName: true } },
+      },
+    }),
+  ]);
+
+  const items = rows.map((row) => ({
     id: row.id,
     personId: row.person.id,
     personName: row.person.displayName,
@@ -331,6 +502,12 @@ export async function listAdminPaymentQrs(): Promise<AdminPaymentQrRow[]> {
     label: row.label,
     qrImageUrl: row.qrImageUrl,
   }));
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(items, limit),
+    totalCount,
+  };
 }
 
 export async function listActivePaymentQrsForPerson(
@@ -354,27 +531,52 @@ export async function listActivePaymentQrsForPerson(
   }));
 }
 
+export function buildAdminAuditLogWhere(input: {
+  action?: AdminActionKind;
+  adminId?: string;
+}): Prisma.AdminActionWhereInput {
+  return {
+    ...(input.action ? { action: input.action } : {}),
+    ...(input.adminId ? { adminId: input.adminId } : {}),
+  };
+}
+
 export async function listAdminAuditLog(input?: {
   action?: AdminActionKind;
   adminId?: string;
+  cursor?: string;
   limit?: number;
-}): Promise<AdminAuditLogRow[]> {
-  const limit = Math.min(input?.limit ?? 100, 200);
-
-  const rows = await prisma.adminAction.findMany({
-    where: {
-      ...(input?.action ? { action: input.action } : {}),
-      ...(input?.adminId ? { adminId: input.adminId } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    take: limit,
-    include: {
-      admin: { select: { displayName: true } },
-      targetPerson: { select: { displayName: true } },
-    },
+}): Promise<AdminCursorListResult<AdminAuditLogRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_AUDIT_LOG_DEFAULT_LIMIT,
+    ADMIN_AUDIT_LOG_MAX_LIMIT,
+  );
+  const where = buildAdminAuditLogWhere({
+    action: input?.action,
+    adminId: input?.adminId,
   });
 
-  return rows.map((row) => ({
+  const [totalCount, rows] = await Promise.all([
+    prisma.adminAction.count({ where }),
+    prisma.adminAction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        admin: { select: { displayName: true } },
+        targetPerson: { select: { displayName: true } },
+      },
+    }),
+  ]);
+
+  const items = rows.map((row) => ({
     id: row.id,
     adminName: row.admin.displayName,
     action: row.action,
@@ -384,4 +586,10 @@ export async function listAdminAuditLog(input?: {
     reason: row.reason,
     createdAt: row.createdAt,
   }));
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(items, limit),
+    totalCount,
+  };
 }

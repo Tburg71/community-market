@@ -31,7 +31,7 @@ export default async function AdminBatchesPage({
 }) {
   const params = await searchParams;
   const status = parseStatus(params.status);
-  const batches = await listAdminBatches({ status });
+  const batchList = await listAdminBatches({ status });
 
   return (
     <div className="space-y-6">
@@ -61,7 +61,12 @@ export default async function AdminBatchesPage({
         ))}
       </form>
 
-      <AdminBatchesList batches={batches} />
+      <AdminBatchesList
+        initialBatches={batchList.items}
+        initialNextCursor={batchList.nextCursor}
+        totalCount={batchList.totalCount}
+        status={status}
+      />
     </div>
   );
 }
