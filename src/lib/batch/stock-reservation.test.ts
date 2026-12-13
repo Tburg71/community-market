@@ -207,8 +207,8 @@ describe("reserveBatchStockForAuctionOpen", () => {
   });
 });
 
-describe("releaseBatchStock", () => {
-  it("clamps duplicate releases to production cap (UC-SC-118 idempotency spirit)", async () => {
+describe("UC-SC-118 — idempotent stock release (releaseBatchStock)", () => {
+  it("clamps duplicate releases to production cap without error", async () => {
     const closeFuture = new Date(Date.now() + 86_400_000);
     const { tx, getRow } = createLockingBatchStore({
       id: "batch_1",
@@ -228,6 +228,27 @@ describe("releaseBatchStock", () => {
     expect(getRow().available_quantity).toBe(3);
 
     await releaseBatchStock(tx, "batch_1", 1);
+    expect(getRow().available_quantity).toBe(3);
+  });
+
+  it("parallel duplicate releases settle at cap without throwing", async () => {
+    const closeFuture = new Date(Date.now() + 86_400_000);
+    const { tx, getRow } = createLockingBatchStore({
+      id: "batch_1",
+      mode: "batch",
+      status: "open",
+      available_quantity: 2,
+      production_quantity: 3,
+      paused: false,
+      close_ts: closeFuture,
+      open_ts: new Date(Date.now() - 86_400_000),
+    });
+
+    await Promise.all([
+      releaseBatchStock(tx, "batch_1", 1),
+      releaseBatchStock(tx, "batch_1", 1),
+    ]);
+
     expect(getRow().available_quantity).toBe(3);
   });
 });
