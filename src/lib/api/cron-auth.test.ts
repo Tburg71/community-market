@@ -45,4 +45,12 @@ describe("isCronAuthorized", () => {
     });
     expect(isCronAuthorized(req)).toBe(false);
   });
+
+  it("requires secret when VERCEL_ENV is production", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", "production");
+    delete process.env.CRON_SECRET;
+    const req = new Request("http://localhost/api/cron/test");
+    expect(isCronAuthorized(req)).toBe(false);
+  });
 });

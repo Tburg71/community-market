@@ -1,37 +1,31 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.fn();
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth", () => ({
-  auth: () => auth(),
+  auth: vi.fn(),
+}));
+
+vi.mock("@/lib/media/object-storage", () => ({
+  readObject: vi.fn(),
+  MediaObjectKeyError: class MediaObjectKeyError extends Error {},
 }));
 
 vi.mock("@/lib/media/storage-config", () => ({
-  getMediaStorageMode: () => "local",
+  getMediaStorageMode: vi.fn(() => "r2" as const),
 }));
 
-vi.mock("@/lib/media/local-path-jail", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/lib/media/local-path-jail")>();
-  return {
-    ...actual,
-    resolveMediaLocalPath: vi.fn(),
-  };
-});
-
-vi.mock("node:fs/promises", () => ({
-  default: { readFile: vi.fn() },
-}));
+import { auth } from "@/lib/auth";
+import { readObject } from "@/lib/media/object-storage";
 
 import { GET } from "./route";
 
-describe("GET /api/media/files", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe("GET /api/media/files (post-#93 auth)", () => {
+  afterEach(() => {
+    vi.mocked(auth).mockReset();
+    vi.mocked(readObject).mockReset();
   });
 
   it("denies payment-qr keys without an authenticated session", async () => {
-    auth.mockResolvedValue(null);
+    vi.mocked(auth).mockResolvedValue(null);
 
     const response = await GET(new Request("http://localhost/api/media/files/x"), {
       params: Promise.resolve({
@@ -42,5 +36,33 @@ describe("GET /api/media/files", () => {
     expect(response.status).toBe(403);
     const body = (await response.json()) as { error: string };
     expect(body.error).toBe("Forbidden");
+    expect(readObject).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 for pending uploads without a session", async () => {
+    vi.mocked(auth).mockResolvedValue(null);
+
+    const response = await GET(new Request("http://localhost/api/media/files/x"), {
+      params: Promise.resolve({
+        key: ["uploads", "member-1", "up-1", "source.webp"],
+      }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(readObject).not.toHaveBeenCalled();
+  });
+
+  it("allows unauthenticated access to product catalog images", async () => {
+    vi.mocked(auth).mockResolvedValue(null);
+    vi.mocked(readObject).mockResolvedValue(Buffer.from("img"));
+
+    const response = await GET(new Request("http://localhost/api/media/files/x"), {
+      params: Promise.resolve({
+        key: ["products", "p1", "u1", "hero.webp"],
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(readObject).toHaveBeenCalledWith("products/p1/u1/hero.webp");
   });
 });
