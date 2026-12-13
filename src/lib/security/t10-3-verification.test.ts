@@ -22,8 +22,11 @@ const ROOT = process.cwd();
  */
 const IDOR_COVERAGE: { id: string; testFile: string }[] = [
   { id: "UC-SC-79", testFile: "src/lib/order/order-cancel.test.ts" },
-  { id: "UC-SC-80", testFile: "src/lib/product" },
-  { id: "UC-SC-81", testFile: "src/lib/feedback" },
+  {
+    id: "UC-SC-80",
+    testFile: "src/lib/product/patch-product-ownership.test.ts",
+  },
+  { id: "UC-SC-81", testFile: "src/lib/feedback/service.test.ts" },
   { id: "UC-SC-82", testFile: "src/lib/api/admin-settings-auth.test.ts" },
   { id: "UC-SC-83", testFile: "src/lib/admin/middleware-admin-guard.test.ts" },
   { id: "UC-SC-84", testFile: "src/lib/admin/user-management/service.test.ts" },
@@ -33,7 +36,10 @@ const IDOR_COVERAGE: { id: string; testFile: string }[] = [
   { id: "UC-SC-88", testFile: "src/lib/skill-wanted/service.test.ts" },
   { id: "UC-SC-89", testFile: "src/lib/feedback/service.test.ts" },
   { id: "UC-SC-90", testFile: "src/lib/order/confirm-order-receipt.test.ts" },
-  { id: "UC-SC-91", testFile: "src/lib/bid" },
+  {
+    id: "UC-SC-91",
+    testFile: "src/lib/auction/confirm-win.test.ts",
+  },
   {
     id: "UC-SC-92",
     testFile: "src/lib/order/producer-order-service.test.ts",
@@ -115,6 +121,12 @@ describe("T10.3 security hardening", () => {
     for (const row of IDOR_COVERAGE) {
       const target = path.join(ROOT, row.testFile);
       expect(fs.existsSync(target), row.id).toBe(true);
+      if (row.testFile.endsWith(".test.ts")) {
+        const source = fs.readFileSync(target, "utf8");
+        expect(source, `${row.id} labeled in ${row.testFile}`).toContain(
+          row.id,
+        );
+      }
     }
   });
 

@@ -150,7 +150,7 @@ describe("demoteAdminUser", () => {
     vi.clearAllMocks();
   });
 
-  it("blocks demoting the founder", async () => {
+  it("blocks demoting the founder (UC-SC-85)", async () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (fn) =>
       fn({
         person: {
@@ -179,7 +179,7 @@ describe("demoteAdminUser", () => {
     }
   });
 
-  it("blocks demoting the last admin", async () => {
+  it("blocks demoting the last admin (UC-SC-84)", async () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
       const tx = {
         person: {
@@ -299,7 +299,7 @@ describe("removeAdminUser", () => {
     vi.clearAllMocks();
   });
 
-  it("blocks founder self-removal with specific message", async () => {
+  it("blocks founder self-removal with specific message (UC-SC-86)", async () => {
     vi.mocked(prisma.person.findUnique).mockResolvedValue({
       id: "f1",
       roles: [{ role: "founder" }],

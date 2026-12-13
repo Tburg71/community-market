@@ -71,6 +71,18 @@ describe("loadProducerOrderDetail", () => {
     expect(detail?.paymentLine).toContain("Trade");
   });
 
+  it("returns null for another producer's order (UC-SC-92)", async () => {
+    findFirst.mockResolvedValue(null);
+
+    const detail = await loadProducerOrderDetail("producer_other", orderId, now);
+    expect(detail).toBeNull();
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: orderId, producerId: "producer_other" },
+      }),
+    );
+  });
+
   it("returns null when the order has neither items nor skills", async () => {
     findFirst.mockResolvedValue({
       ...skillsOnlyOrder(),
