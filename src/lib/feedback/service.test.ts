@@ -58,7 +58,7 @@ describe("patchMemberFeedback", () => {
     vi.mocked(prisma.feedback.update).mockReset();
   });
 
-  it("rejects edit from non-owner", async () => {
+  it("rejects edit from non-owner (UC-SC-81)", async () => {
     vi.mocked(prisma.feedback.findUnique).mockResolvedValue({
       id: "f1",
       personId: "other",
@@ -130,6 +130,18 @@ describe("addMemberFeedbackVote", () => {
     } as never);
     vi.mocked(prisma.feedbackVote.count).mockResolvedValue(1);
     vi.mocked(countMemberFeedbackVotesToday).mockResolvedValue(0);
+  });
+
+  it("rejects duplicate vote on the same item (UC-SC-89)", async () => {
+    vi.mocked(prisma.feedbackVote.findUnique).mockResolvedValue({
+      id: "vote_existing",
+    } as never);
+
+    const result = await addMemberFeedbackVote("member", "f1", now);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(409);
+    }
   });
 
   it("rejects votes on declined feedback", async () => {

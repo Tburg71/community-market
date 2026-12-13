@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { hasAdminAccess } from "@/lib/roles";
 
 /** Documents UC-A-01 / middleware expectations without invoking Next middleware. */
-describe("admin route access rules", () => {
+describe("admin route access rules (UC-SC-83, UC-SC-95)", () => {
   it("grants admin routes to admin and founder roles", () => {
     expect(hasAdminAccess(["member", "admin"])).toBe(true);
     expect(hasAdminAccess(["founder"])).toBe(true);
