@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { parseProductPatchBody } from "@/lib/product/product-validation";
 import {
@@ -59,7 +61,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (status !== 500) {
       return NextResponse.json({ error: message }, { status });
     }
-    console.error("products PATCH failed", error);
+    logApiRouteError("products PATCH failed", error);
     return NextResponse.json({ error: "Could not update product" }, { status: 500 });
   }
 }

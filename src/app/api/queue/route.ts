@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireSession } from "@/lib/api/session-auth";
 import { joinProductQueue } from "@/lib/queue/join";
 import { QueueServiceError } from "@/lib/queue/errors";
@@ -28,7 +30,7 @@ export async function POST(request: Request) {
         { status: error.status },
       );
     }
-    console.error("queue POST error", error);
+    logApiRouteError("queue POST error", error);
     return NextResponse.json(
       { error: "Could not join queue" },
       { status: 500 },

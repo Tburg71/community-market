@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireSession } from "@/lib/api/session-auth";
 import { leaveQueueEntry } from "@/lib/queue/leave";
 import { QueueServiceError } from "@/lib/queue/errors";
@@ -19,7 +21,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     if (error instanceof QueueServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("queue DELETE error", error);
+    logApiRouteError("queue DELETE error", error);
     return NextResponse.json(
       { error: "Could not leave queue" },
       { status: 500 },

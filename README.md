@@ -84,9 +84,11 @@ Queue expiry (daily in production): `npm run queue:expiry` or `POST /api/cron/qu
 
 Pickup reminders (hourly in production; sends at **8am local** on pickup day): `npm run pickup:reminders` or `POST /api/cron/pickup-reminders` with the same `Authorization: Bearer $CRON_SECRET` header.
 
-Phone OTP (signup / verification): `POST /api/auth/otp/send` and `POST /api/auth/otp/verify` — rate limited at **5 sends/hour/phone** and **10 verification attempts/code** (§5.16).
+Phone OTP (signup / verification): `POST /api/auth/otp/send` and `POST /api/auth/otp/verify` — rate limited at **5 sends/hour/phone**, **20 sends/hour/IP** (configurable via `OTP_SEND_MAX_PER_HOUR_PER_IP`), and **10 verification attempts/code** (§5.16).
 
-**Credential login and signup:** Password sign-in is throttled per IP (middleware on the credentials callback) and per email (in `authorize`). `POST /api/auth/signup` is throttled per IP. Optional overrides: `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IP`, `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IDENTIFIER`, `SIGNUP_MAX_PER_HOUR_PER_IP` (see `.env.example`). Limits are best-effort per runtime instance.
+**Credential login and signup:** Password sign-in is throttled per IP (middleware on the credentials callback) and per email (in `authorize`). `POST /api/auth/signup` is throttled per IP. Optional overrides: `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IP`, `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IDENTIFIER`, `SIGNUP_MAX_PER_HOUR_PER_IP`, `OTP_SEND_MAX_PER_HOUR_PER_IP` (see `.env.example`). Limits are best-effort per runtime instance.
+
+**Health probe:** `GET /api/health` checks Postgres connectivity. In production (`NODE_ENV` or `VERCEL_ENV`), the route is **fail-closed** unless you set `HEALTH_PROBE_SECRET` and send `Authorization: Bearer $HEALTH_PROBE_SECRET`. Local dev without a production runtime remains open when the secret is unset.
 
 ### Error monitoring (T10.5)
 

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireSession } from "@/lib/api/session-auth";
 import { BidServiceError } from "@/lib/bid/errors";
 import { placeMemberBid } from "@/lib/bid/service";
@@ -28,7 +30,7 @@ export async function POST(request: Request) {
         { status: error.status },
       );
     }
-    console.error("bids POST failed", error);
+    logApiRouteError("bids POST failed", error);
     return NextResponse.json({ error: "Could not place bid" }, { status: 500 });
   }
 }

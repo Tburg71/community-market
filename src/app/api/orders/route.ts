@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireSession } from "@/lib/api/session-auth";
 import { createMemberProductOrder } from "@/lib/order/order-create";
 import { OrderServiceError } from "@/lib/order/order-errors";
@@ -37,7 +39,7 @@ export async function POST(request: Request) {
         { status: error.status },
       );
     }
-    console.error("orders POST error", error);
+    logApiRouteError("orders POST error", error);
     return NextResponse.json(
       { error: "Could not create order" },
       { status: 500 },

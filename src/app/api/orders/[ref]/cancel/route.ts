@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireSession } from "@/lib/api/session-auth";
 import { cancelMemberOrder } from "@/lib/order/order-cancel";
 import { OrderServiceError } from "@/lib/order/order-errors";
@@ -22,7 +24,7 @@ export async function POST(_request: Request, context: RouteContext) {
         { status: error.status },
       );
     }
-    console.error("orders cancel error", error);
+    logApiRouteError("orders cancel error", error);
     return NextResponse.json(
       { error: "Could not cancel order" },
       { status: 500 },

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
 import { z } from "zod";
 
 import { requireSession } from "@/lib/api/session-auth";
@@ -43,7 +45,7 @@ export async function POST(request: Request, context: RouteContext) {
         { status: error.status },
       );
     }
-    console.error("trust rating submit error", error);
+    logApiRouteError("trust rating submit error", error);
     return NextResponse.json({ error: "Could not submit rating" }, { status: 500 });
   }
 }

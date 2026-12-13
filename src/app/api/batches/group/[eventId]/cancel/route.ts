@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import {
   BatchServiceError,
@@ -26,7 +28,7 @@ export async function POST(_request: Request, context: RouteContext) {
         { status: error.status },
       );
     }
-    console.error("batch group cancel failed", error);
+    logApiRouteError("batch group cancel failed", error);
     return NextResponse.json(
       { error: "Could not cancel batch group" },
       { status: 500 },
