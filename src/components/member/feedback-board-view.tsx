@@ -4,6 +4,13 @@ import { ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import {
+  appendFeedbackBoardPage,
+  buildFeedbackBoardQuery,
+  FEEDBACK_BOARD_PAGE_SIZE,
+  feedbackBoardHasMorePage,
+} from "@/lib/feedback/board-pagination";
+
 type FeedbackStatus =
   | "open"
   | "planned"
@@ -246,29 +253,61 @@ export function FeedbackBoardView() {
   const [statusFilter, setStatusFilter] = useState<"all" | FeedbackStatus>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [votingId, setVotingId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const fetchPage = useCallback(
+    async (offset: number): Promise<FeedbackItem[] | null> => {
+      const query = buildFeedbackBoardQuery({
+        status: statusFilter === "all" ? undefined : statusFilter,
+        limit: FEEDBACK_BOARD_PAGE_SIZE,
+        offset,
+      });
+      const res = await fetch(`/api/feedback?${query}`);
+      if (!res.ok) return null;
+      const data = (await res.json()) as { items: FeedbackItem[] };
+      return data.items;
+    },
+    [statusFilter],
+  );
+
+  const loadInitial = useCallback(async () => {
     setError(null);
-    const params = new URLSearchParams();
-    if (statusFilter !== "all") params.set("status", statusFilter);
-    const res = await fetch(`/api/feedback?${params.toString()}`);
-    if (!res.ok) {
+    const page = await fetchPage(0);
+    if (page === null) {
       setError("Could not load feedback.");
+      setItems([]);
+      setHasMore(false);
       setLoading(false);
       return;
     }
-    const data = (await res.json()) as { items: FeedbackItem[] };
-    setItems(data.items);
+    setItems(page);
+    setHasMore(feedbackBoardHasMorePage(page.length));
     setLoading(false);
-  }, [statusFilter]);
+  }, [fetchPage]);
 
   useEffect(() => {
     setLoading(true);
-    void load();
-  }, [load]);
+    setHasMore(false);
+    void loadInitial();
+  }, [loadInitial]);
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setError(null);
+    const page = await fetchPage(items.length);
+    setLoadingMore(false);
+    if (page === null) {
+      setToast("Could not load more suggestions.");
+      return;
+    }
+    setItems((prev) => appendFeedbackBoardPage(prev, page));
+    setHasMore(feedbackBoardHasMorePage(page.length));
+  }
 
   const sortedItems = useMemo(() => {
     return [...items].sort((a, b) => {
@@ -411,23 +450,37 @@ export function FeedbackBoardView() {
           </Link>
         </div>
       ) : (
-        <ul className="space-y-3 px-4 py-4">
-          {sortedItems.map((item) => (
-            <li key={item.id}>
-              <FeedbackCard
-                item={item}
-                expanded={expandedId === item.id}
-                onToggleExpand={() =>
-                  setExpandedId((current) => (current === item.id ? null : item.id))
-                }
-                onVoteToggle={(row) => void toggleVote(row)}
-                onDelete={(id) => void deleteItem(id)}
-                onSaveEdit={applyLocalEdit}
-                voting={votingId === item.id}
-              />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-3 px-4 py-4">
+            {sortedItems.map((item) => (
+              <li key={item.id}>
+                <FeedbackCard
+                  item={item}
+                  expanded={expandedId === item.id}
+                  onToggleExpand={() =>
+                    setExpandedId((current) => (current === item.id ? null : item.id))
+                  }
+                  onVoteToggle={(row) => void toggleVote(row)}
+                  onDelete={(id) => void deleteItem(id)}
+                  onSaveEdit={applyLocalEdit}
+                  voting={votingId === item.id}
+                />
+              </li>
+            ))}
+          </ul>
+          {hasMore ? (
+            <div className="px-4 pb-4">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+                className="flex min-h-11 w-full items-center justify-center rounded-md border border-neutral-300 bg-white text-sm font-semibold text-neutral-900 disabled:opacity-60"
+              >
+                {loadingMore ? "Loading…" : "Load more"}
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   );
