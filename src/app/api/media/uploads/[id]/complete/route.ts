@@ -5,7 +5,9 @@ import { requireSession } from "@/lib/api/session-auth";
 import { processReadyImageUpload } from "@/lib/media/process-image-upload";
 import { processReadyQrUpload } from "@/lib/media/process-qr-upload";
 import { finalizeVideoUpload } from "@/lib/media/finalize-video-upload";
+import { isMuxConfigured } from "@/lib/media/storage-config";
 import { prisma } from "@/lib/db";
+import { isProductionRuntime } from "@/lib/runtime-env";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -55,7 +57,14 @@ export async function POST(request: Request, context: RouteContext) {
     if (producerAuth.userId !== sessionAuth.userId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    const result = await finalizeVideoUpload(id, sessionAuth.userId, body);
+    const allowClientVideoMetadata =
+      !isProductionRuntime() || !isMuxConfigured();
+    const videoOptions = allowClientVideoMetadata ? body : undefined;
+    const result = await finalizeVideoUpload(
+      id,
+      sessionAuth.userId,
+      videoOptions,
+    );
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }

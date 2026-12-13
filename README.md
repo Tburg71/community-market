@@ -60,6 +60,12 @@ Use **pooled** `DATABASE_URL` for the Next.js app; **`DATABASE_URL_UNPOOLED`** f
 
 Without R2/Mux credentials, the app uses **local media storage** (`.data/media`) and a **Mux mock** upload URL. Set `R2_*` and `MUX_*` in `.env` for real pipelines (see `.env.example`).
 
+**Delivery auth:** `GET /api/media/files/*` serves objects from R2 or local storage. Paths under `products/` are **public** (catalog images). `payment-qr/` and pending `uploads/{personId}/` require the owning member/producer session or an admin role. Object keys are jail-checked on read/write so `..` segments cannot escape the media root.
+
+**Mux webhooks:** Configure Mux to `POST /api/media/webhooks/mux` for `video.asset.ready`. Set `MUX_WEBHOOK_SIGNING_SECRET` to the signing secret from the Mux dashboard; the route verifies the `Mux-Signature` header and is the trusted source for duration/playback metadata in production. Producer `POST …/uploads/{id}/complete` does not accept client `durationSeconds` / `playbackId` / `assetId` when Mux is configured in production — finalize uses the Mux API or the webhook.
+
+**Cron auth:** All `POST /api/cron/*` routes use `isCronAuthorized` (`src/lib/api/cron-auth.ts`). In production (`NODE_ENV` or `VERCEL_ENV`), `CRON_SECRET` is **required**; send `Authorization: Bearer $CRON_SECRET` (Vercel Cron does this automatically when configured).
+
 Orphan cleanup: `npm run media:orphan-cleanup` or `POST /api/cron/media-orphan-cleanup` with `Authorization: Bearer $CRON_SECRET` in production.
 
 Batch lifecycle (batch open/close, bid close at `ends_ts`, order auto-confirm — every minute in production): `npm run batch:lifecycle` or `POST /api/cron/batch-lifecycle` with the same `Authorization: Bearer $CRON_SECRET` header. Producer **mark ready** is `POST /api/batches/{id}/mark-ready` (authenticated producer session).
@@ -79,6 +85,10 @@ Queue expiry (daily in production): `npm run queue:expiry` or `POST /api/cron/qu
 Pickup reminders (hourly in production; sends at **8am local** on pickup day): `npm run pickup:reminders` or `POST /api/cron/pickup-reminders` with the same `Authorization: Bearer $CRON_SECRET` header.
 
 Phone OTP (signup / verification): `POST /api/auth/otp/send` and `POST /api/auth/otp/verify` — rate limited at **5 sends/hour/phone** and **10 verification attempts/code** (§5.16).
+
+**Credential login and signup:** Password sign-in is throttled per IP (middleware on the credentials callback) and per email (in `authorize`). `POST /api/auth/signup` is throttled per IP. Optional overrides: `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IP`, `CREDENTIAL_LOGIN_MAX_PER_HOUR_PER_IDENTIFIER`, `SIGNUP_MAX_PER_HOUR_PER_IP` (see `.env.example`). Limits are best-effort per runtime instance.
+
+**Twilio inbound webhook:** `POST /api/sms/webhooks/twilio` validates `X-Twilio-Signature` when `TWILIO_AUTH_TOKEN` is set. In production, requests are **rejected** if the token is missing (fail-closed).
 
 Anti-gaming (T9.4): **feedback upvotes** capped at `SystemConfig.feedback_vote_daily_limit` (default **20/day**) via `POST /api/feedback/{id}/vote`; **buyer receipt** via `POST /api/orders/{ref}/confirm-receipt` when the order is `ready` (member order detail — sets `picked_up_source = buyer`); OTP limits above (UC-SC-106–108, UC-B-15).
 

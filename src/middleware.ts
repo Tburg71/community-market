@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 
+import {
+  checkCredentialLoginByIp,
+  credentialRateLimitExceededMessage,
+} from "@/lib/auth/credential-rate-limits";
+import { getClientIpFromHeaders } from "@/lib/auth/request-client-ip";
 import { edgeAuth } from "@/lib/auth.edge";
 import { hasAdminAccess } from "@/lib/roles";
 import {
@@ -37,7 +42,23 @@ export default edgeAuth((req) => {
   let response: NextResponse | undefined;
   const { pathname } = req.nextUrl;
 
-  if (pathname.startsWith("/admin/signin")) {
+  if (
+    req.method === "POST" &&
+    pathname === "/api/auth/callback/credentials" &&
+    !checkCredentialLoginByIp(getClientIpFromHeaders(req.headers))
+  ) {
+    response = NextResponse.json(
+      { error: credentialRateLimitExceededMessage() },
+      { status: 429, headers: requestHeaders },
+    );
+  } else if (pathname.startsWith("/api/admin")) {
+    if (!hasAdminAccess(req.auth?.user?.roles)) {
+      response = NextResponse.json(
+        { error: "Forbidden" },
+        { status: 403, headers: requestHeaders },
+      );
+    }
+  } else if (pathname.startsWith("/admin/signin")) {
     if (hasAdminAccess(req.auth?.user?.roles)) {
       response = NextResponse.redirect(new URL("/admin", req.nextUrl), {
         headers: requestHeaders,

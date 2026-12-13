@@ -10,10 +10,16 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import {
-  getLocalMediaRoot,
+  assertSafeMediaObjectKey,
+  MediaObjectKeyError,
+  resolveMediaLocalPath,
+} from "@/lib/media/local-path-jail";
+import {
   getMediaStorageMode,
   getR2PublicBaseUrl,
 } from "@/lib/media/storage-config";
+
+export { MediaObjectKeyError };
 
 let s3Client: S3Client | null = null;
 
@@ -58,8 +64,7 @@ export function mediaDeliveryUrl(
 }
 
 async function putLocal(objectKey: string, body: Buffer) {
-  const root = getLocalMediaRoot();
-  const target = path.join(root, objectKey);
+  const target = resolveMediaLocalPath(objectKey);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, body);
   return publicUrlForKey(objectKey);
@@ -70,6 +75,7 @@ export async function putObject(
   body: Buffer,
   contentType: string,
 ): Promise<string> {
+  assertSafeMediaObjectKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
     return putLocal(objectKey, body);
@@ -91,6 +97,7 @@ export async function createPresignedPutUrl(
   contentType: string,
   expiresInSeconds = 900,
 ): Promise<{ uploadUrl: string; publicUrl: string }> {
+  assertSafeMediaObjectKey(objectKey);
   const publicUrl = publicUrlForKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
@@ -115,6 +122,7 @@ export async function createPresignedGetUrl(
   objectKey: string,
   expiresInSeconds = 900,
 ): Promise<string> {
+  assertSafeMediaObjectKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
     return objectKeyToDeliveryPath(objectKey);
@@ -130,9 +138,10 @@ export async function createPresignedGetUrl(
 }
 
 export async function deleteObject(objectKey: string): Promise<void> {
+  assertSafeMediaObjectKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
-    const target = path.join(getLocalMediaRoot(), objectKey);
+    const target = resolveMediaLocalPath(objectKey);
     await fs.rm(target, { force: true });
     return;
   }
@@ -163,11 +172,12 @@ export function extractObjectKeyFromPublicUrl(url: string): string | null {
 }
 
 export async function readLocalObject(objectKey: string): Promise<Buffer> {
-  const target = path.join(getLocalMediaRoot(), objectKey);
+  const target = resolveMediaLocalPath(objectKey);
   return fs.readFile(target);
 }
 
 export async function readObject(objectKey: string): Promise<Buffer> {
+  assertSafeMediaObjectKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
     return readLocalObject(objectKey);

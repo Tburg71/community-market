@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db";
+import { isProductionRuntime } from "@/lib/runtime-env";
 import { handleInboundComplianceSms } from "@/lib/sms/compliance";
 
 type TwilioInboundForm = {
@@ -27,7 +28,9 @@ async function validateTwilioRequest(
   params: Record<string, string>,
 ): Promise<boolean> {
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
-  if (!authToken) return true;
+  if (!authToken) {
+    return !isProductionRuntime();
+  }
 
   const signature = request.headers.get("x-twilio-signature");
   if (!signature) return false;
