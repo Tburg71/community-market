@@ -71,6 +71,42 @@ export function renderOrderCreatedBody(input: {
   );
 }
 
+export function renderOrderCancelledMemberBody(input: {
+  productName: string;
+  producerName: string;
+  cancelReason?: string;
+  orderId: string;
+}): string {
+  const reason = input.cancelReason?.trim();
+  const reasonSuffix = reason
+    ? ` Reason: ${truncateNote(reason, 120)}.`
+    : "";
+  return renderSmsTemplate(
+    "Your order for {{product}} from {{producer}} was cancelled.{{reasonSuffix}} {{link}}",
+    {
+      product: input.productName,
+      producer: memberFirstName(input.producerName),
+      reasonSuffix,
+      link: `${resolveAppBaseUrl()}/order/${input.orderId}`,
+    },
+  );
+}
+
+export function renderOrderCancelledProducerBody(input: {
+  memberFirstName: string;
+  productName: string;
+  orderId: string;
+}): string {
+  return renderSmsTemplate(
+    "{{member}} cancelled their order for {{product}}. {{link}}",
+    {
+      member: input.memberFirstName,
+      product: input.productName,
+      link: `${resolveAppBaseUrl()}/producer/orders/${input.orderId}`,
+    },
+  );
+}
+
 export function renderTradeOfferBody(input: {
   memberName: string;
   skillsList: string;

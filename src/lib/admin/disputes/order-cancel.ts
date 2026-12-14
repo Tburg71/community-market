@@ -48,7 +48,7 @@ export async function adminCancelLinkedOrder(input: {
     }
   });
 
-  dispatchOrderCancelledNotification({
+  void dispatchOrderCancelledNotification({
     orderId: order.id,
     producerId: order.producerId,
     memberId: order.memberId,

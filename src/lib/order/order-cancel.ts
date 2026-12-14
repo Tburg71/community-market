@@ -50,11 +50,12 @@ export async function cancelMemberOrder(
     }
   });
 
-  dispatchOrderCancelledNotification({
+  void dispatchOrderCancelledNotification({
     orderId: order.id,
     producerId: order.producerId,
     memberId,
     batchId,
+    cancelledBy: "member",
   });
 
   return { ref: order.id, status: "cancelled" };
