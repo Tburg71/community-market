@@ -285,9 +285,9 @@ export async function patchProduct(
     if (channelTouched) {
       const current = {
         priceCents:
-          body.priceCents ??
-          readExistingPrice(existing.channels) ??
-          null,
+          body.priceCents !== undefined
+            ? body.priceCents
+            : (readExistingPrice(existing.channels) ?? null),
         acceptTrade:
           body.acceptTrade ??
           (existing.channels.find((c) => c.channel === "trade")?.enabled ??

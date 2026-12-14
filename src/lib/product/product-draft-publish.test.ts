@@ -174,6 +174,34 @@ describe("product draft publish keyword alerts", () => {
     expect(mocks.productUpdate).toHaveBeenCalled();
   });
 
+  it("patch with priceCents null clears buy_now price on draft save", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: "prod_1",
+      status: "draft",
+      sizeUnit: "gallon",
+      sizeUnitNote: null,
+      channels: [
+        {
+          channel: "buy_now",
+          enabled: true,
+          config: { price_cents: 1500 },
+        },
+      ],
+    });
+    mocks.productFindUniqueOrThrow.mockResolvedValue({
+      ...mockCreatedProduct("draft"),
+      channels: [],
+    });
+
+    await patchProduct("producer_1", "prod_1", { priceCents: null });
+
+    expect(mocks.replaceProductChannels).toHaveBeenCalledWith(
+      expect.anything(),
+      "prod_1",
+      expect.objectContaining({ priceCents: null }),
+    );
+  });
+
   it("does not re-fire keyword dispatch when saving an active product", async () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
