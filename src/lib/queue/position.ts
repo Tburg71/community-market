@@ -7,6 +7,9 @@ export async function assignNextQueuePosition(
   tx: Prisma.TransactionClient,
   productId: string,
 ): Promise<number> {
+  // Serialize concurrent joins when the queue is empty (FOR UPDATE on zero rows is a no-op).
+  await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId} FOR UPDATE`;
+
   const rows = await tx.$queryRaw<Array<{ position: number }>>`
     SELECT position
     FROM queue_entry
