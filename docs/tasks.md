@@ -142,6 +142,26 @@ Work tasks **in order** for net-new scope. Do not start a task until the previou
 
 ---
 
+### T2.3a — Duplicate product
+
+**Use case:** UC-P-27
+**Goal:** Producers can duplicate an owned product into a new draft listing with copied scalar fields and channels but **fresh** media.
+
+**Acceptance criteria:**
+- [ ] `POST /api/products/{id}/duplicate` — producer auth; returns `{ productId }` (and product payload); 404 when product is not owned.
+- [ ] New product is always `draft`; name suffixed `" (copy)"` within 120-character limit; grouping, description, size, channels, delivery overrides, and default batch quantity copy from source.
+- [ ] No `ProductMedia` rows, no `mediaUploadIds`, and no R2/Mux upload id reuse; source gallery unchanged.
+- [ ] No keyword alerts on duplicate; publish on the copy follows existing draft→active rules (alerts still only on batch open).
+- [ ] P7 **Duplicate product** action navigates to P6 edit for the new id with `?duplicated=1` toast.
+- [ ] P6 after duplicate shows empty media until new uploads.
+- [ ] Service/API tests: copied scalars, empty media, source unchanged, draft status; IDOR matrix covers duplicate route.
+- [ ] `npm run build`, `npm run lint`, `npm run test` pass.
+
+**Spec sections:** §6.4 (duplicate bullet), `docs/ui.md` P6, P7, UC-P-27
+**Verification:** Duplicate an active product with photos → new draft on P6 with no media; source product still has photos; duplicate a draft with no channels → draft copy allowed; another producer’s id → 404.
+
+---
+
 ### T2.4 — Delivery defaults (producer-level)
 
 **Use case:** UC-P-12

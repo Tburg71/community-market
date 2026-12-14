@@ -541,6 +541,13 @@ Products are created in two layers, presented as a single form with an expandabl
 - **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them.
 - **Delete:** not available from edit. Delete is available from product detail (P7) with strong confirmation. Deleting a product with active batches is blocked; must cancel batches first.
 
+**Duplicate a product:**
+- From product detail (P7), **Duplicate product** creates a **new** product in **`draft`** status. The producer is sent to the new product’s edit form (P6).
+- **Copied fields:** grouping; name with a disambiguating suffix (`" (copy)"`, truncated to the 120-character name limit if needed); description; size value, unit, and unit note; buy-now / trade / auction channel settings (same enabled flags and buy-now price); delivery availability and per-product delivery overrides; default batch quantity.
+- **Not copied:** product id; status (always `draft`); batches and orders; product subscriptions; keyword-alert linkage; trust data; pause state; timestamps; **all media** — no `ProductMedia` rows, no `mediaUploadIds`, and no reuse of source R2 or Mux upload ids. The source product’s gallery is unchanged.
+- **Keyword alerts:** none on duplicate (alerts fire when a **batch opens** for a product, not on product create/duplicate). Publishing the duplicate follows normal draft→active rules; alerts still fire only on batch open.
+- **Validation:** allowed for any product the producer owns (`draft`, `active`, or `paused`). A source with no enabled channels still produces a valid draft (draft channel rules apply until publish).
+
 ### 6.5 Manage batches
 
 **Creating a single batch (P9):**

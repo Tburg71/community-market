@@ -2462,6 +2462,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 - **Draft products:** **Publish** and **Save draft** CTAs (same as create). **Publish** is **disabled** until publish validation passes (same rules as P4). **Save draft** is always available when the draft form is valid. Pause is not available until published.
 - **Active/paused products:** **Save** only; pause/unpause from P7 actions.
 - Delete is not available from edit; delete is available from P7 (product detail) with strong confirmation.
+- **Opened after duplicate (`?duplicated=1`):** primary-tint status banner — draft created from duplicate; add photos before publish; media is not copied. Media picker shows empty gallery until the producer uploads new files.
 
 ---
 
@@ -2511,7 +2512,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **Actions**
 - Tap batch → P11 (batch management).
-- Menu (⋯) → edit, pause, delete.
+- Header: **Edit** → P6; **Duplicate product** (secondary outline) → `POST /api/products/{id}/duplicate` → navigates to P6 for the new product with `?duplicated=1` and status toast: draft created; add photos before publish (media is not copied).
+- Menu (⋯) → edit, pause, delete (where implemented; duplicate is also on the header).
 - "Create batch" → P9.
 - "Create batches for the week" → P10.
 - "Manage skills" → P20.
@@ -2520,6 +2522,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 - **No batches:** empty state with CTAs.
 - **Draft product:** banner "Publish before members can see this product or you can create batches." When stored channels fail publish validation, **Publish product** (actions section) is **disabled** with helper text (e.g. missing price/trade/auction) pointing the producer to **Edit**.
 - **Paused product:** badge + banner "This product is paused. Buyers can't see it."
+- **After duplicate:** producer lands on P6 for the new draft with an empty media section (no photos or video from the source). Toast reminds them to upload fresh media before publish.
 
 **Producer product batch list notes**
 - Lists only non-archived batches (`archived_at` null).
