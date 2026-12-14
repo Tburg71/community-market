@@ -167,25 +167,6 @@ export const productPatchBodySchema = z
         path: ["sizeUnitNote"],
       });
     }
-    const channelTouched =
-      data.priceCents !== undefined ||
-      data.acceptTrade !== undefined ||
-      data.auctionEnabled !== undefined;
-    if (channelTouched) {
-      const hasBuyNow =
-        data.priceCents !== undefined &&
-        data.priceCents != null &&
-        data.priceCents > 0;
-      const trade = data.acceptTrade ?? false;
-      const auction = data.auctionEnabled ?? false;
-      if (!hasBuyNow && !trade && !auction) {
-        ctx.addIssue({
-          code: "custom",
-          message: "At least one channel must stay enabled",
-          path: ["priceCents"],
-        });
-      }
-    }
   });
 
 export type ProductPatchBody = z.infer<typeof productPatchBodySchema>;

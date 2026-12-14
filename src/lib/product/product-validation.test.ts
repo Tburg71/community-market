@@ -102,6 +102,24 @@ describe("product validation", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("allows draft patch with editor-shaped body and no sales channels", () => {
+    const result = parseProductPatchBody({
+      name: "Milk",
+      description: null,
+      grouping: "food",
+      sizeValue: 1,
+      sizeUnit: "lb",
+      sizeUnitNote: null,
+      priceCents: null,
+      acceptTrade: false,
+      auctionEnabled: false,
+      deliveryAvailable: false,
+      defaultBatchQuantity: null,
+      mediaUploadIds: [],
+    });
+    expect(result.ok).toBe(true);
+  });
+
   it("validateProductPublishable mirrors publish rules", () => {
     expect(
       validateProductPublishable({
