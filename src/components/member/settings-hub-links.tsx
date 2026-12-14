@@ -1,10 +1,28 @@
-import { Bell, CreditCard, MapPin, MessageCircle, Store, User } from "lucide-react";
+import {
+  Bell,
+  CreditCard,
+  LayoutDashboard,
+  MapPin,
+  MessageCircle,
+  Package,
+  Settings,
+  Store,
+  User,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 
 import { prisma } from "@/lib/db";
+import { memberProducerHubLinksForRoles } from "@/lib/member/settings-hub-producer-links";
 import { hasProducerAccess } from "@/lib/roles";
 import { getMemberProducerApplicationStatus } from "@/lib/producer-application/service";
 import { auth } from "@/lib/auth";
+
+const producerHubIcons: Record<string, LucideIcon> = {
+  "/producer": LayoutDashboard,
+  "/producer/products": Package,
+  "/producer/settings": Settings,
+};
 
 export async function SettingsHubLinks({ memberId }: { memberId: string }) {
   const [keywordCount, paymentQrCount] = await Promise.all([
@@ -54,9 +72,39 @@ export async function SettingsHubLinks({ memberId }: { memberId: string }) {
     session?.user?.roles,
   );
   const showBecomeProducer = !hasProducerAccess(session?.user?.roles);
+  const producerHubLinks = memberProducerHubLinksForRoles(session?.user?.roles);
 
   return (
     <ul className="flex flex-col gap-2 px-4 py-4">
+      {producerHubLinks.length > 0 ? (
+        <>
+          <li className="px-1 pt-1">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-600">
+              Producer settings
+            </h2>
+          </li>
+          {producerHubLinks.map(({ href, label }) => {
+            const Icon = producerHubIcons[href] ?? LayoutDashboard;
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-3"
+                >
+                  <span className="flex items-center gap-3 text-sm font-semibold text-neutral-900">
+                    <Icon size={20} className="text-neutral-700" aria-hidden />
+                    {label}
+                  </span>
+                  <span className="text-neutral-400" aria-hidden>
+                    →
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+          <li aria-hidden className="h-1" />
+        </>
+      ) : null}
       {rows.map(({ href, label, icon: Icon, badge }) => (
         <li key={href}>
           <Link
