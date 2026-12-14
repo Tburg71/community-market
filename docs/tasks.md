@@ -15,7 +15,7 @@ Work tasks **in order** for net-new scope. Do not start a task until the previou
 
 **Ambiguous / not fully verified (left unchecked):** T10.1 WCAG spot-checks (touch targets, focus, contrast, SR labels, modals, CLS); T10.3 full UC-SC-79–95 route matrix + ZAP audit; T10.5 production infra, legal sign-off, prod smoke (stubs at `/terms` and `/privacy` only).
 
-**Admin nav placeholders (out of task list):** `/admin/products`, `/admin/skills`, `/admin/moderation` are stubs; triage-linked consoles for orders/batches/media/disputes are implemented.
+**Admin nav placeholders (out of task list):** `/admin/skills`, `/admin/moderation` are stubs; **A5** `/admin/products` (list + detail) shipped; triage-linked consoles for orders/batches/media/disputes are implemented.
 
 **Build estimate:** 9–12 weeks part-time with AI assistance.
 

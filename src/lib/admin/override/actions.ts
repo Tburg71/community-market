@@ -4,6 +4,7 @@ import { BatchServiceError } from "@/lib/batch/service";
 import { prisma } from "@/lib/db";
 import { logAdminAction } from "@/lib/admin/log-admin-action";
 import { validateAdminReason } from "@/lib/admin/user-management/validate";
+import { deleteProduct, patchProduct } from "@/lib/product/service";
 import { recomputeTrustBadgeTiers } from "@/lib/trust/recompute-trust-badges";
 
 export type ServiceError = { ok: false; status: number; error: string };
@@ -42,6 +43,123 @@ export async function adminCancelBatch(input: {
     }
     throw error;
   }
+}
+
+export async function adminSetProductStatus(input: {
+  adminId: string;
+  productId: string;
+  status: "active" | "paused";
+  reason: string;
+}): Promise<ServiceOk<{ productId: string; status: "active" | "paused" }> | ServiceError> {
+  const reasonError = validateAdminReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  const existing = await prisma.product.findUnique({
+    where: { id: input.productId },
+    select: { id: true, producerId: true, status: true },
+  });
+  if (!existing) {
+    return { ok: false, status: 404, error: "Product not found" };
+  }
+
+  if (input.status === "paused" && existing.status === "draft") {
+    return {
+      ok: false,
+      status: 422,
+      error: "Draft products cannot be paused; they are not visible to buyers",
+    };
+  }
+
+  if (existing.status !== "active" && existing.status !== "paused") {
+    return {
+      ok: false,
+      status: 422,
+      error: "Only active or paused products can change status from admin",
+    };
+  }
+
+  try {
+    const updated = await patchProduct(existing.producerId, input.productId, {
+      status: input.status,
+    });
+    if (!updated) {
+      return { ok: false, status: 404, error: "Product not found" };
+    }
+
+    if (updated.status === existing.status) {
+      return {
+        ok: true,
+        data: { productId: input.productId, status: input.status },
+      };
+    }
+
+    await logAdminAction({
+      adminId: input.adminId,
+      action: "other",
+      targetPersonId: existing.producerId,
+      targetEntityType: "product",
+      targetEntityId: input.productId,
+      reason: input.reason,
+    });
+
+    return {
+      ok: true,
+      data: { productId: input.productId, status: input.status },
+    };
+  } catch (error) {
+    const status =
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      typeof (error as { status: unknown }).status === "number"
+        ? (error as { status: number }).status
+        : 500;
+    const message =
+      error instanceof Error ? error.message : "Could not update product";
+    if (status !== 500) {
+      return { ok: false, status, error: message };
+    }
+    throw error;
+  }
+}
+
+export async function adminDeleteProduct(input: {
+  adminId: string;
+  productId: string;
+  reason: string;
+}): Promise<ServiceOk<{ productId: string }> | ServiceError> {
+  const reasonError = validateAdminReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  const product = await prisma.product.findUnique({
+    where: { id: input.productId },
+    select: { id: true, producerId: true },
+  });
+  if (!product) {
+    return { ok: false, status: 404, error: "Product not found" };
+  }
+
+  const result = await deleteProduct(product.producerId, input.productId);
+  if (!result.ok) {
+    const message =
+      result.status === 409 ? result.error : "Could not delete product";
+    return { ok: false, status: result.status, error: message };
+  }
+
+  await logAdminAction({
+    adminId: input.adminId,
+    action: "entity_removal",
+    targetPersonId: product.producerId,
+    targetEntityType: "product",
+    targetEntityId: input.productId,
+    reason: input.reason,
+  });
+
+  return { ok: true, data: { productId: input.productId } };
 }
 
 export async function adminRemoveProductMedia(input: {
