@@ -16,6 +16,7 @@ import {
 
 type ProductPayload = {
   id?: string;
+  status?: "draft" | "active" | "paused";
   name: string;
   description: string | null;
   grouping: ProductGrouping;
@@ -57,6 +58,9 @@ export function ProductEditor({ mode, initial, caps }: Props) {
   const [tab, setTab] = useState<"core" | "more">("core");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState<"draft" | "publish" | null>(null);
+  const isDraft =
+    mode === "create" || initial?.status === "draft" || initial?.status == null;
 
   const [core, setCore] = useState<ProductCoreValues>(() => ({
     name: initial?.name ?? "",
@@ -93,9 +97,10 @@ export function ProductEditor({ mode, initial, caps }: Props) {
     [stagedMedia],
   );
 
-  async function handleSubmit() {
+  async function handleSubmit(intent: "draft" | "publish") {
     setFormError(null);
     setFieldErrors({});
+    setSubmitting(intent);
     const body = {
       name: core.name.trim(),
       description: core.description.trim() || null,
@@ -112,6 +117,7 @@ export function ProductEditor({ mode, initial, caps }: Props) {
         ? Number.parseInt(more.defaultBatchQuantity, 10)
         : null,
       mediaUploadIds,
+      ...(intent === "publish" ? { publish: true } : {}),
     };
 
     const url =
@@ -138,9 +144,11 @@ export function ProductEditor({ mode, initial, caps }: Props) {
         setFieldErrors(next);
       }
       setFormError(json.error ?? "Could not save product");
+      setSubmitting(null);
       return;
     }
 
+    setSubmitting(null);
     const id = json.product?.id ?? initial?.id;
     if (id) {
       router.push(`/producer/products/${id}?saved=1`);
@@ -153,7 +161,6 @@ export function ProductEditor({ mode, initial, caps }: Props) {
       className="flex flex-col gap-4 pb-24"
       onSubmit={(e) => {
         e.preventDefault();
-        void handleSubmit();
       }}
     >
       <div className="flex gap-2">
@@ -235,12 +242,35 @@ export function ProductEditor({ mode, initial, caps }: Props) {
             More options →
           </button>
         ) : null}
-        <button
-          type="submit"
-          className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white"
-        >
-          {mode === "create" ? "Create product" : "Save"}
-        </button>
+        {isDraft ? (
+          <>
+            <button
+              type="button"
+              disabled={submitting != null}
+              className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white disabled:opacity-60"
+              onClick={() => void handleSubmit("publish")}
+            >
+              {submitting === "publish" ? "Publishing…" : "Publish"}
+            </button>
+            <button
+              type="button"
+              disabled={submitting != null}
+              className="flex h-12 w-full items-center justify-center rounded-md border border-neutral-200 bg-white text-base font-semibold text-neutral-900 disabled:opacity-60"
+              onClick={() => void handleSubmit("draft")}
+            >
+              {submitting === "draft" ? "Saving…" : "Save draft"}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={submitting != null}
+            className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white disabled:opacity-60"
+            onClick={() => void handleSubmit("draft")}
+          >
+            {submitting === "draft" ? "Saving…" : "Save"}
+          </button>
+        )}
         {mode === "edit" ? (
           <Link
             href={`/producer/products/${initial?.id}`}

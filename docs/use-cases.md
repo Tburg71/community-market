@@ -1368,7 +1368,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Traces to:** §14, §5.16
 
 ### UC-S-08 — Match and send keyword alerts
-- **Trigger:** Product creation (synchronous), batch opening (via UC-S-01), skills-wanted creation (synchronous).
+- **Trigger:** Product **publish** (first transition to `active`, synchronous), batch opening (via UC-S-01), skills-wanted creation (synchronous). Draft create/edit does not trigger keyword alerts.
 - **Main flow:**
   1. For each active KeywordAlert, check if keyword is a case-insensitive substring of product name or skill.
   2. Only for active records.

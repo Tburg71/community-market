@@ -69,6 +69,7 @@ export async function POST(request: Request) {
     );
     const product = await createProduct(authResult.userId, {
       ...parsedWizard.value,
+      publish: true,
       mediaUploadIds: [],
       defaultBatchQuantity: null,
       deliveryAvailable: deliveryDefaults.deliveryAvailable,

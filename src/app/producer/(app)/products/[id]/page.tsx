@@ -102,7 +102,29 @@ export default async function ProducerProductDetailPage({
           className="rounded-md bg-primary-tint px-3 py-2 text-sm text-primary"
           role="status"
         >
-          Product saved. Create a batch to make it available.
+          {product.status === "draft"
+            ? "Draft saved. Publish when you're ready, then create a batch."
+            : "Product saved. Create a batch to make it available."}
+        </p>
+      ) : null}
+
+      {product.status === "draft" ? (
+        <p
+          className="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-800"
+          role="status"
+        >
+          This product is a draft. Members cannot see it until you publish. Create
+          batches after publishing.
+        </p>
+      ) : null}
+
+      {product.status === "paused" ? (
+        <p
+          className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+          role="status"
+        >
+          This product is paused. Buyers cannot place new orders until you unpause
+          it.
         </p>
       ) : null}
 
@@ -150,18 +172,26 @@ export default async function ProducerProductDetailPage({
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
         <ProducerProductBatchList batches={batchListItems} />
-        <Link
-          href={`/producer/batches/new?productId=${id}`}
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
-        >
-          Create batch
-        </Link>
-        <Link
-          href={`/producer/batches/new-week?productId=${id}`}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
-        >
-          Create batches for the week
-        </Link>
+        {product.status === "active" ? (
+          <>
+            <Link
+              href={`/producer/batches/new?productId=${id}`}
+              className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
+            >
+              Create batch
+            </Link>
+            <Link
+              href={`/producer/batches/new-week?productId=${id}`}
+              className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
+            >
+              Create batches for the week
+            </Link>
+          </>
+        ) : (
+          <p className="text-sm text-neutral-600">
+            Publish this product to create batches.
+          </p>
+        )}
       </section>
 
       <ProductDetailActions

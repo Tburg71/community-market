@@ -49,7 +49,19 @@ export default async function ProducerProductsPage() {
                   </div>
                 )}
                 <div className="flex-1">
-                  <p className="font-semibold text-neutral-900">{product.name}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-semibold text-neutral-900">
+                    {product.name}
+                    {product.status === "draft" ? (
+                      <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-700">
+                        Draft
+                      </span>
+                    ) : null}
+                    {product.status === "paused" ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                        Paused
+                      </span>
+                    ) : null}
+                  </p>
                   <p className="text-sm text-neutral-600">
                     {product.grouping === "food" ? "Food" : "Livestock"} ·{" "}
                     {product.sizeValue} {product.sizeUnit}

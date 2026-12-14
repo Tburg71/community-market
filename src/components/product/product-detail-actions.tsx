@@ -5,7 +5,7 @@ import { useState } from "react";
 
 type Props = {
   productId: string;
-  status: "active" | "paused";
+  status: "draft" | "active" | "paused";
   canDelete: boolean;
 };
 
@@ -18,6 +18,23 @@ export function ProductDetailActions({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  async function publishDraft() {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/products/${productId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ publish: true }),
+    });
+    if (!res.ok) {
+      const json = (await res.json()) as { error?: string };
+      setError(json.error ?? "Could not publish product");
+    } else {
+      router.refresh();
+    }
+    setBusy(false);
+  }
 
   async function togglePause() {
     setBusy(true);
@@ -53,14 +70,30 @@ export function ProductDetailActions({
 
   return (
     <div className="flex flex-col gap-2 border-t border-neutral-200 pt-4">
-      <button
-        type="button"
-        disabled={busy}
-        className="min-h-11 rounded-md border border-neutral-200 bg-white text-sm font-semibold text-neutral-900"
-        onClick={() => void togglePause()}
-      >
-        {status === "active" ? "Pause product" : "Unpause product"}
-      </button>
+      {status === "draft" ? (
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            className="min-h-11 rounded-md bg-primary text-sm font-semibold text-white"
+            onClick={() => void publishDraft()}
+          >
+            Publish product
+          </button>
+          <p className="text-sm text-neutral-600">
+            Or open Edit to change details before publishing.
+          </p>
+        </>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          className="min-h-11 rounded-md border border-neutral-200 bg-white text-sm font-semibold text-neutral-900"
+          onClick={() => void togglePause()}
+        >
+          {status === "active" ? "Pause product" : "Unpause product"}
+        </button>
+      )}
       {canDelete ? (
         confirmDelete ? (
           <div className="flex flex-col gap-2 rounded-md border border-danger/30 bg-white p-3">

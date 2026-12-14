@@ -131,7 +131,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **PickupLocation** | id, producer_id, label (nullable), street_address, city, state (2-letter US), postal_code, notes (nullable), pickup_hours (JSON array of `{day_of_week, start_time, end_time}` in producer timezone), status (`active \| removed`), created_ts |
 | **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), notes (nullable), updated_ts |
 | **ProducerDeliveryConfig** | producer_id (unique), delivery_available_default (boolean), delivery_radius_zips (JSON array, nullable), delivery_fee_cents (nullable) |
-| **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`active \| paused`), created_ts |
+| **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`draft \| active \| paused`), created_ts |
 | **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
 | **ProductChannel** | product_id, channel (`buy_now \| auction \| trade`), enabled, config (JSON) |
 | **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), open_ts, close_ts, ready_ts, effective_pickup_window (JSON, snapshot at creation), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
@@ -172,7 +172,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - An **Order** from skills-wanted trade: `sale_channel = trade`, one or more `OrderSkillWanted` rows (same producer), `batch_id` nullable (the actual goods are negotiated offline).
 - An **Order** has no `delivered` status. Terminal handoff is always `picked_up` (pickup or delivery). Every completed order — `buy_now`, `auction`, `queue`, or `trade` — must pass `ready` then `picked_up` before trust ratings apply (§5.19).
 - A **QueueEntry** references one product; `batch_id` set only if the member specified a target date (and that date matches an open batch). Position is FIFO per product. Entries roll over between batches when not promoted. Specific-date entries expire after 30 days if no matching batch is created.
-- A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on product creation, batch opening, and skills-wanted creation. Grouping-agnostic; SMS includes grouping label.
+- A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on product publish (first `active`), batch opening, and skills-wanted creation. Grouping-agnostic; SMS includes grouping label.
 - A **ProductSubscription** fires on every new batch of that product.
 - A **PaymentQR** is user-uploaded; not generated or verified by the platform. Handle is optional (up to 100 chars).
 - A **ProducerPlan** `tier` is the plan the producer is on; effective tier is `paid if (tier == paid AND paid_through_ts > now) else free`.
@@ -249,7 +249,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 **KeywordAlert lifecycle:**
 1. Member creates a keyword (e.g., "milk").
 2. Fires on:
-   - Product creation (new active product with keyword in name).
+   - Product **publish** (first transition to `active` with keyword in name; drafts and draft edits do not fire).
    - Batch opening (any new open batch for a product with keyword in name).
    - Skills-wanted creation (new active entry with keyword in skill).
 3. One SMS per product per event per member. Rate limit: 5/day sub-limit; 10/day global marketing limit; digest beyond.
@@ -520,13 +520,21 @@ Products are created in two layers, presented as a single form with an expandabl
 - Unit in enum; `other` requires note.
 - Livestock grouping: unit recommended `each`; delivery allowed but pickup defaulted.
 
+**Draft vs publish:**
+- New products save as **`draft`** by default (not visible to members; no keyword alerts).
+- **Publish** sets `status = active` using the same validation as today's create (channels, size, etc.) and fires keyword alerts **once** on that first publish.
+- Getting-started wizard step 2 **publishes** the first product so step 3 can create a batch.
+
 **Actions after save:**
-- If no batches exist for the product, prompt: "Product created. Create your first batch to make it available." → P9.
-- Else, navigate to product detail (producer view, P7).
+- **Draft:** navigate to product detail (P7) with guidance to publish, then create a batch.
+- **Published** with no batches: prompt: "Product published. Create your first batch to make it available." → P9.
+- **Published** with batches: navigate to product detail (P7).
 
 ### 6.4 Edit a product
 
 - Same form as creation, pre-populated.
+- **Draft products:** **Save draft** updates without publishing; **Publish** activates and may fire keyword alerts if this is the first publish.
+- **Active products:** **Save** updates listing; does not re-fire keyword alerts.
 - **Price locked** if any batch has an open bid (auction). Changing price affects new orders only.
 - **Mode locked** — batch mode is immutable after open; product mode is not a field.
 - **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them.

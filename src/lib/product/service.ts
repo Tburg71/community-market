@@ -1,10 +1,11 @@
-import { Prisma, type MediaUploadKind } from "@prisma/client";
+import { Prisma, type MediaUploadKind, type ProductStatus } from "@prisma/client";
 
 import { getDeliveryDefaultsForNewProduct } from "@/lib/delivery-config/service";
 import { prisma } from "@/lib/db";
 import { syncProductMediaFromUploads } from "@/lib/media/attach-product-media";
 import { replaceProductChannels } from "@/lib/product/channels";
 import type { ProductCreateBody, ProductPatchBody } from "@/lib/product/product-validation";
+import { validateProductPublishable } from "@/lib/product/product-validation";
 import { decimalFromSize, serializeProduct } from "@/lib/product/serialize";
 import { isProductDeleteBlockingStatus } from "@/lib/product/active-batches";
 
@@ -39,6 +40,27 @@ async function getBatchCounts(productIds: string[]) {
     map.set(row.productId, entry);
   }
   return map;
+}
+
+function scheduleProductPublishedKeywordAlerts(
+  priorStatus: ProductStatus,
+  product: { id: string; name: string; grouping: "food" | "livestock"; status: ProductStatus },
+  producerId: string,
+) {
+  if (priorStatus !== "draft" || product.status !== "active") {
+    return;
+  }
+  void import("@/lib/product/keyword-create-notifications").then(
+    ({ dispatchProductCreatedKeywordAlerts }) =>
+      dispatchProductCreatedKeywordAlerts({
+        productId: product.id,
+        productName: product.name,
+        grouping: product.grouping,
+        producerId,
+      }).catch((error) => {
+        console.error("product keyword notification failed", error);
+      }),
+  );
 }
 
 export async function listProducerProducts(producerId: string) {
@@ -82,6 +104,8 @@ export async function createProduct(
       ? deliveryDefaults.deliveryFeeCentsOverride
       : body.deliveryFeeCentsOverride;
 
+  const status: ProductStatus = body.publish ? "active" : "draft";
+
   return prisma.$transaction(async (tx) => {
     const created = await tx.product.create({
       data: {
@@ -97,7 +121,7 @@ export async function createProduct(
         deliveryRadiusZipsOverride:
           zipsOverride === null ? Prisma.DbNull : zipsOverride,
         deliveryFeeCentsOverride: feeOverride,
-        status: "active",
+        status,
       },
     });
 
@@ -128,17 +152,7 @@ export async function createProduct(
     });
     return serializeProduct(full, { batchCount: 0, activeBatchCount: 0 });
   }).then((product) => {
-    void import("@/lib/product/keyword-create-notifications").then(
-      ({ dispatchProductCreatedKeywordAlerts }) =>
-        dispatchProductCreatedKeywordAlerts({
-          productId: product.id,
-          productName: product.name,
-          grouping: product.grouping,
-          producerId,
-        }).catch((error) => {
-          console.error("product keyword notification failed", error);
-        }),
-    );
+    scheduleProductPublishedKeywordAlerts("draft", product, producerId);
     return product;
   });
 }
@@ -154,6 +168,45 @@ export async function patchProduct(
       include: { channels: true },
     });
     if (!existing) return null;
+
+    const priorStatus = existing.status;
+    const publishing = body.publish === true;
+
+    if (publishing) {
+      if (priorStatus !== "draft") {
+        throw Object.assign(
+          new Error("Only draft products can be published from this action"),
+          { status: 409 },
+        );
+      }
+      const mergedPrice =
+        body.priceCents !== undefined
+          ? body.priceCents
+          : readExistingPrice(existing.channels);
+      const mergedTrade =
+        body.acceptTrade ??
+        (existing.channels.find((c) => c.channel === "trade")?.enabled ??
+          false);
+      const mergedAuction =
+        body.auctionEnabled ??
+        (existing.channels.find((c) => c.channel === "auction")?.enabled ??
+          false);
+      const mergedSizeUnit = body.sizeUnit ?? existing.sizeUnit;
+      const mergedSizeNote =
+        body.sizeUnitNote !== undefined
+          ? body.sizeUnitNote
+          : existing.sizeUnitNote;
+      const publishCheck = validateProductPublishable({
+        priceCents: mergedPrice,
+        acceptTrade: mergedTrade,
+        auctionEnabled: mergedAuction,
+        sizeUnit: mergedSizeUnit,
+        sizeUnitNote: mergedSizeNote,
+      });
+      if (!publishCheck.ok) {
+        throw Object.assign(new Error(publishCheck.error), { status: 422 });
+      }
+    }
 
     const data: Prisma.ProductUpdateInput = {};
     if (body.name !== undefined) data.name = body.name;
@@ -181,7 +234,15 @@ export async function patchProduct(
     if (body.deliveryFeeCentsOverride !== undefined) {
       data.deliveryFeeCentsOverride = body.deliveryFeeCentsOverride;
     }
-    if (body.status !== undefined) {
+    if (publishing) {
+      data.status = "active";
+    } else if (body.status !== undefined) {
+      if (body.status === "paused" && priorStatus === "draft") {
+        throw Object.assign(
+          new Error("Publish the product before pausing"),
+          { status: 422 },
+        );
+      }
       data.status = body.status;
       if (body.status === "paused") {
         await tx.batch.updateMany({
@@ -245,10 +306,12 @@ export async function patchProduct(
       include: productInclude,
     });
     const counts = await getBatchCounts([productId]);
-    return serializeProduct(
+    const dto = serializeProduct(
       full,
       counts.get(productId) ?? { batchCount: 0, activeBatchCount: 0 },
     );
+    scheduleProductPublishedKeywordAlerts(priorStatus, dto, producerId);
+    return dto;
   });
 }
 

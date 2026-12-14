@@ -42,7 +42,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   RoleKind: ["member", "producer", "admin", "founder"],
   TrustBadgeTier: ["new", "established", "trusted"],
   PickupLocationStatus: ["active", "removed"],
-  ProductStatus: ["active", "paused"],
+  ProductStatus: ["draft", "active", "paused"],
   ProductGrouping: ["food", "livestock"],
   SizeUnit: [
     "g",
