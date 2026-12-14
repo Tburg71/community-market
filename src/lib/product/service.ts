@@ -106,6 +106,19 @@ export async function createProduct(
 
   const status: ProductStatus = body.publish ? "active" : "draft";
 
+  if (body.publish) {
+    const publishCheck = validateProductPublishable({
+      priceCents: body.priceCents ?? null,
+      acceptTrade: body.acceptTrade,
+      auctionEnabled: body.auctionEnabled,
+      sizeUnit: body.sizeUnit,
+      sizeUnitNote: body.sizeUnitNote ?? null,
+    });
+    if (!publishCheck.ok) {
+      throw Object.assign(new Error(publishCheck.error), { status: 422 });
+    }
+  }
+
   return prisma.$transaction(async (tx) => {
     const created = await tx.product.create({
       data: {

@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { logApiRouteError } from "@/lib/observability/log-api-route-error";
 
 import { requireProducerAccess } from "@/lib/api/producer-auth";
+import { mapProductPersistenceError } from "@/lib/product/map-product-db-error";
 import {
+  isProductPublishIntent,
   parseProductCreateBody,
   parseWizardProductBody,
 } from "@/lib/product/product-validation";
@@ -35,6 +37,11 @@ export async function POST(request: Request) {
       );
       return NextResponse.json({ product }, { status: 201 });
     } catch (error) {
+      const mapped = mapProductPersistenceError(error);
+      if (mapped) {
+        logApiRouteError("products POST failed", error);
+        return NextResponse.json({ error: mapped.message }, { status: mapped.status });
+      }
       const status =
         typeof error === "object" &&
         error !== null &&
@@ -53,6 +60,13 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
+  }
+
+  if (!isProductPublishIntent(json)) {
+    return NextResponse.json(
+      { error: "Validation failed", details: parsedFull.error },
+      { status: 422 },
+    );
   }
 
   const parsedWizard = parseWizardProductBody(json);
@@ -78,6 +92,11 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ product }, { status: 201 });
   } catch (error) {
+    const mapped = mapProductPersistenceError(error);
+    if (mapped) {
+      logApiRouteError("products POST failed", error);
+      return NextResponse.json({ error: mapped.message }, { status: mapped.status });
+    }
     const status =
       typeof error === "object" &&
       error !== null &&
