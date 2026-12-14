@@ -14,6 +14,7 @@ const loadMemberOrderDetail = vi.fn();
 const loadProducerOrderDetail = vi.fn();
 const updateFounderSystemConfig = vi.fn();
 const patchProduct = vi.fn();
+const duplicateProduct = vi.fn();
 const updateSkillWanted = vi.fn();
 const confirmBuyerOrderReceipt = vi.fn();
 const confirmAuctionWinWithNotify = vi.fn();
@@ -56,6 +57,7 @@ vi.mock("@/lib/order/order-detail-service", () => ({
 
 vi.mock("@/lib/product/service", () => ({
   patchProduct: (...args: unknown[]) => patchProduct(...args),
+  duplicateProduct: (...args: unknown[]) => duplicateProduct(...args),
   getProducerProduct: vi.fn(),
   deleteProduct: vi.fn(),
 }));
@@ -109,6 +111,7 @@ import { POST as postConfirmReceipt } from "@/app/api/orders/[ref]/confirm-recei
 import { POST as postMarkPickedUp } from "@/app/api/orders/[ref]/mark-picked-up/route";
 import { GET as getMemberOrder } from "@/app/api/orders/[ref]/route";
 import { PATCH as patchProducerProduct } from "@/app/api/products/[id]/route";
+import { POST as postDuplicateProduct } from "@/app/api/products/[id]/duplicate/route";
 import { GET as getProducerOrder } from "@/app/api/producer/orders/[ref]/route";
 import { PATCH as patchSkillWanted } from "@/app/api/skills-wanted/[id]/route";
 import { AuctionServiceError } from "@/lib/auction/errors";
@@ -163,6 +166,20 @@ const idorMatrix: IdorMatrixCase[] = [
         new Request("https://example.test/api/products/prod_other", {
           method: "PATCH",
           body: JSON.stringify({ name: "Nope" }),
+        }),
+        { params: Promise.resolve({ id: "prod_other" }) },
+      );
+    },
+  },
+  {
+    id: "UC-P-27",
+    label: "POST /api/products/{id}/duplicate hides another producer's product",
+    expectedStatus: 404,
+    run: async () => {
+      duplicateProduct.mockResolvedValueOnce(null);
+      return postDuplicateProduct(
+        new Request("https://example.test/api/products/prod_other/duplicate", {
+          method: "POST",
         }),
         { params: Promise.resolve({ id: "prod_other" }) },
       );

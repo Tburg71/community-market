@@ -6,6 +6,7 @@ import {
   type ProducerProductBatchListItem,
 } from "@/components/batch/producer-product-batch-list";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { ProductDuplicateButton } from "@/components/product/product-duplicate-button";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { producerVisibleBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
@@ -89,12 +90,15 @@ export default async function ProducerProductDetailPage({
         >
           ← Products
         </Link>
-        <Link
-          href={`/producer/products/${id}/edit`}
-          className="text-sm font-semibold text-primary"
-        >
-          Edit
-        </Link>
+        <div className="flex items-center gap-2">
+          <ProductDuplicateButton productId={id} />
+          <Link
+            href={`/producer/products/${id}/edit`}
+            className="min-h-11 inline-flex items-center text-sm font-semibold text-primary"
+          >
+            Edit
+          </Link>
+        </div>
       </div>
 
       {query.saved === "1" ? (

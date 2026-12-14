@@ -60,6 +60,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
 | UC-P-04 | Producer | Media | Manage product photos and video | §5.8 | Approved |
+| UC-P-27 | Producer | Products | Duplicate a product | §6.4 | Approved |
 | UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3 | Approved |
 | UC-P-06 | Producer | Batches | Create multiple batches (week or two) | §6.5, §5.3 | Approved |
 | UC-P-07 | Producer | Batches | Duplicate a batch | §6.5 | Approved |
@@ -738,6 +739,25 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A4: Processing failure → retry.
 - **Postconditions:** Media updated.
 - **Traces to:** §5.8
+
+### UC-P-27 — Duplicate a product
+- **Actor:** Producer
+- **Preconditions:** Source product exists and belongs to the producer (`draft`, `active`, or `paused`).
+- **Main flow:**
+  1. Opens product detail (P7) → **Duplicate product**.
+  2. `POST /api/products/{id}/duplicate` runs → new product id returned.
+  3. Navigates to edit (P6) for the new product with status toast: draft created; add photos before publish.
+  4. Producer uploads fresh media on P6 (gallery empty; no images or video copied from source).
+- **Expected behavior:**
+  - New product is always **`draft`** with name suffixed `" (copy)"` (truncated within 120 characters if needed).
+  - Scalar fields and channel settings copy per §6.4; batches, orders, subscriptions, and pause state do not copy.
+  - **No keyword alerts** on duplicate; alerts remain tied to batch open, not product save or duplicate.
+  - Source product media and upload attachments are untouched.
+- **Alternates:**
+  - A1: Source has no enabled sales channels → duplicate draft still allowed (publish validation applies later).
+  - A2: Another producer’s product id → 404 (not found).
+- **Postconditions:** New draft product exists; source unchanged.
+- **Traces to:** §6.4
 
 ### UC-P-05 — Create a single batch
 - **Actor:** Producer
@@ -2500,4 +2520,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.16: Part 1 (**102** actor use cases) + Part 2 (**128** constraint use cases, incl. UC-SC-121–128 transaction trust) = **230 total use cases**.
+`docs/use-cases.md` v1.16: Part 1 (**103** actor use cases) + Part 2 (**128** constraint use cases, incl. UC-SC-121–128 transaction trust) = **231 total use cases**.

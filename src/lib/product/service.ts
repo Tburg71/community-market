@@ -327,6 +327,65 @@ function readExistingPrice(
   return typeof config.price_cents === "number" ? config.price_cents : null;
 }
 
+const COPY_SUFFIX = " (copy)";
+const PRODUCT_NAME_MAX = 120;
+
+export function duplicateProductName(sourceName: string): string {
+  const base = sourceName.trimEnd();
+  const withSuffix = `${base}${COPY_SUFFIX}`;
+  if (withSuffix.length <= PRODUCT_NAME_MAX) return withSuffix;
+  const allowedBase = PRODUCT_NAME_MAX - COPY_SUFFIX.length;
+  return `${base.slice(0, Math.max(1, allowedBase)).trimEnd()}${COPY_SUFFIX}`;
+}
+
+export async function duplicateProduct(producerId: string, sourceProductId: string) {
+  return prisma.$transaction(async (tx) => {
+    const source = await tx.product.findFirst({
+      where: { id: sourceProductId, producerId },
+      include: { channels: true },
+    });
+    if (!source) return null;
+
+    const priceCents = readExistingPrice(source.channels);
+    const acceptTrade =
+      source.channels.find((c) => c.channel === "trade")?.enabled ?? false;
+    const auctionEnabled =
+      source.channels.find((c) => c.channel === "auction")?.enabled ?? false;
+
+    const created = await tx.product.create({
+      data: {
+        producerId,
+        name: duplicateProductName(source.name),
+        description: source.description,
+        grouping: source.grouping,
+        sizeValue: source.sizeValue,
+        sizeUnit: source.sizeUnit,
+        sizeUnitNote: source.sizeUnitNote,
+        defaultBatchQuantity: source.defaultBatchQuantity,
+        deliveryAvailable: source.deliveryAvailable,
+        deliveryRadiusZipsOverride:
+          source.deliveryRadiusZipsOverride === null
+            ? Prisma.DbNull
+            : source.deliveryRadiusZipsOverride,
+        deliveryFeeCentsOverride: source.deliveryFeeCentsOverride,
+        status: "draft",
+      },
+    });
+
+    await replaceProductChannels(tx, created.id, {
+      priceCents,
+      acceptTrade,
+      auctionEnabled,
+    });
+
+    const full = await tx.product.findUniqueOrThrow({
+      where: { id: created.id },
+      include: productInclude,
+    });
+    return serializeProduct(full, { batchCount: 0, activeBatchCount: 0 });
+  });
+}
+
 export async function deleteProduct(producerId: string, productId: string) {
   const product = await prisma.product.findFirst({
     where: { id: productId, producerId },
