@@ -703,7 +703,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   1. Opens "New product."
   2. Fills Layer 1: grouping, name, description, size, price or trade, one photo.
   3. Optionally expands Layer 2: extra photos, video, delivery overrides, default batch quantity.
-  4. Saves → product `active`; keyword alerts fire if batch created.
+  4. Saves → product `active`; keyword alerts fire when a batch for that product opens (not on publish alone).
 - **Alternates:**
   - A1: No pickup location → prompt to create first.
   - A2: No channel (no price and no trade) → blocked.
@@ -1368,7 +1368,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Traces to:** §14, §5.16
 
 ### UC-S-08 — Match and send keyword alerts
-- **Trigger:** Product **publish** (first transition to `active`, synchronous), batch opening (via UC-S-01), skills-wanted creation (synchronous). Draft create/edit does not trigger keyword alerts.
+- **Trigger:** Batch opening (via UC-S-01) and skills-wanted creation (synchronous). Product publish and draft create/edit do not trigger keyword alerts.
 - **Main flow:**
   1. For each active KeywordAlert, check if keyword is a case-insensitive substring of product name or skill.
   2. Only for active records.

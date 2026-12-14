@@ -42,27 +42,6 @@ async function getBatchCounts(productIds: string[]) {
   return map;
 }
 
-function scheduleProductPublishedKeywordAlerts(
-  priorStatus: ProductStatus,
-  product: { id: string; name: string; grouping: "food" | "livestock"; status: ProductStatus },
-  producerId: string,
-) {
-  if (priorStatus !== "draft" || product.status !== "active") {
-    return;
-  }
-  void import("@/lib/product/keyword-create-notifications").then(
-    ({ dispatchProductCreatedKeywordAlerts }) =>
-      dispatchProductCreatedKeywordAlerts({
-        productId: product.id,
-        productName: product.name,
-        grouping: product.grouping,
-        producerId,
-      }).catch((error) => {
-        console.error("product keyword notification failed", error);
-      }),
-  );
-}
-
 export async function listProducerProducts(producerId: string) {
   const products = await prisma.product.findMany({
     where: { producerId },
@@ -164,9 +143,6 @@ export async function createProduct(
       include: productInclude,
     });
     return serializeProduct(full, { batchCount: 0, activeBatchCount: 0 });
-  }).then((product) => {
-    scheduleProductPublishedKeywordAlerts("draft", product, producerId);
-    return product;
   });
 }
 
@@ -323,7 +299,6 @@ export async function patchProduct(
       full,
       counts.get(productId) ?? { batchCount: 0, activeBatchCount: 0 },
     );
-    scheduleProductPublishedKeywordAlerts(priorStatus, dto, producerId);
     return dto;
   });
 }

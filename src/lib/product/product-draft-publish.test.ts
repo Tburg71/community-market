@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  dispatchProductCreatedKeywordAlerts: vi.fn().mockResolvedValue(1),
   productCreate: vi.fn(),
   productFindUniqueOrThrow: vi.fn(),
   findFirst: vi.fn(),
@@ -9,10 +8,6 @@ const mocks = vi.hoisted(() => ({
   replaceProductChannels: vi.fn(),
   syncProductMediaFromUploads: vi.fn(),
   groupBy: vi.fn(),
-}));
-
-vi.mock("@/lib/product/keyword-create-notifications", () => ({
-  dispatchProductCreatedKeywordAlerts: mocks.dispatchProductCreatedKeywordAlerts,
 }));
 
 vi.mock("@/lib/product/channels", () => ({
@@ -96,7 +91,7 @@ function mockCreatedProduct(status: "draft" | "active") {
   };
 }
 
-describe("product draft publish keyword alerts", () => {
+describe("product draft and publish", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.replaceProductChannels.mockResolvedValue(undefined);
@@ -123,15 +118,12 @@ describe("product draft publish keyword alerts", () => {
     );
   });
 
-  it("skips keyword dispatch on draft create", async () => {
+  it("creates draft without publish flag", async () => {
     mocks.productCreate.mockResolvedValue({ id: "prod_1" });
     mocks.productFindUniqueOrThrow.mockResolvedValue(mockCreatedProduct("draft"));
 
     await createProduct("producer_1", { ...baseBody, publish: false });
 
-    await vi.waitFor(() => {
-      expect(mocks.dispatchProductCreatedKeywordAlerts).not.toHaveBeenCalled();
-    });
     expect(mocks.productCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: "draft" }),
@@ -139,18 +131,20 @@ describe("product draft publish keyword alerts", () => {
     );
   });
 
-  it("fires keyword dispatch once on publish create", async () => {
+  it("creates active product when publish on create", async () => {
     mocks.productCreate.mockResolvedValue({ id: "prod_1" });
     mocks.productFindUniqueOrThrow.mockResolvedValue(mockCreatedProduct("active"));
 
     await createProduct("producer_1", { ...baseBody, publish: true });
 
-    await vi.waitFor(() => {
-      expect(mocks.dispatchProductCreatedKeywordAlerts).toHaveBeenCalledTimes(1);
-    });
+    expect(mocks.productCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "active" }),
+      }),
+    );
   });
 
-  it("fires keyword dispatch on draft to active patch publish", async () => {
+  it("transitions draft to active on patch publish", async () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
       status: "draft",
@@ -168,13 +162,10 @@ describe("product draft publish keyword alerts", () => {
 
     await patchProduct("producer_1", "prod_1", { publish: true });
 
-    await vi.waitFor(() => {
-      expect(mocks.dispatchProductCreatedKeywordAlerts).toHaveBeenCalledTimes(1);
-    });
     expect(mocks.productUpdate).toHaveBeenCalled();
   });
 
-  it("does not re-fire keyword dispatch when saving an active product", async () => {
+  it("updates an active product without changing status", async () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
       status: "active",
@@ -192,8 +183,6 @@ describe("product draft publish keyword alerts", () => {
 
     await patchProduct("producer_1", "prod_1", { name: "Updated milk" });
 
-    await vi.waitFor(() => {
-      expect(mocks.dispatchProductCreatedKeywordAlerts).not.toHaveBeenCalled();
-    });
+    expect(mocks.productUpdate).toHaveBeenCalled();
   });
 });
