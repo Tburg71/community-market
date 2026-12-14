@@ -1,5 +1,6 @@
 import {
   Bell,
+  BellRing,
   CreditCard,
   LayoutDashboard,
   MapPin,
@@ -25,12 +26,19 @@ const producerHubIcons: Record<string, LucideIcon> = {
 };
 
 export async function SettingsHubLinks({ memberId }: { memberId: string }) {
-  const [keywordCount, paymentQrCount] = await Promise.all([
+  const [keywordCount, paymentQrCount, subscriptionCount] = await Promise.all([
     prisma.keywordAlert.count({
       where: { memberId, status: "active" },
     }),
     prisma.paymentQR.count({
       where: { personId: memberId, status: "active" },
+    }),
+    prisma.productSubscription.count({
+      where: {
+        memberId,
+        status: "active",
+        product: { status: "active" },
+      },
     }),
   ]);
 
@@ -52,6 +60,12 @@ export async function SettingsHubLinks({ memberId }: { memberId: string }) {
       label: "Keyword alerts",
       icon: Bell,
       badge: keywordCount > 0 ? String(keywordCount) : null,
+    },
+    {
+      href: "/settings/subscriptions",
+      label: "Notify me",
+      icon: BellRing,
+      badge: subscriptionCount > 0 ? String(subscriptionCount) : null,
     },
     {
       href: "/settings/qr",
