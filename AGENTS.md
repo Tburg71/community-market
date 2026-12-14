@@ -137,7 +137,7 @@ Hybrid model:
 ### 11. Keyword alerts and product subscriptions
 
 Two distinct notification mechanisms:
-- **`KeywordAlert`** — member sets a keyword; matches fire when a **product is created** OR a **batch opens** OR a **skills-wanted entry is created**. Grouping-agnostic; SMS includes grouping label ("New in Livestock: ...").
+- **`KeywordAlert`** — member sets a keyword; matches fire when a **batch opens** OR a **skills-wanted entry is created** (not on product publish — browse may show listings before any open batch). Grouping-agnostic; SMS includes grouping label ("New in Livestock: ...").
 - **`ProductSubscription`** — member taps "Notify me" on a specific product; fires on every new batch of that product.
 
 Marketing SMS (both mechanisms + bid-related non-transactional messages) counts toward the **10/day per-member cap**, with keyword alerts keeping their 5/day sub-limit. Digest beyond.

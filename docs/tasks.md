@@ -569,7 +569,7 @@ Part 2 (Phases 6–10) follows in the next message.
 
 **Acceptance criteria:**
 - [x] All templates from §8.2 implemented with correct variable substitution.
-- [x] Triggers wired: order created, trade offer, queue join, queue promoted, batch ready (pickup), batch ready (delivery), pickup reminder, new high bid, bid closed (winner/next bidder/no winner), bid cancelled, buy-now closed bid, new product/batch/skills keyword matches, new batch of subscribed product, keyword digest, plan expiring, plan expired, batch cancelled, producer approved, producer denied.
+- [x] Triggers wired: order created, trade offer, queue join, queue promoted, batch ready (pickup), batch ready (delivery), pickup reminder, new high bid, bid closed (winner/next bidder/no winner), bid cancelled, buy-now closed bid, batch/skills keyword matches, new batch of subscribed product, keyword digest, plan expiring, plan expired, batch cancelled, producer approved, producer denied.
 - [x] SMS copy uses "Bid" (user-facing) not "Auction."
 - [x] Links resolve to correct deep link targets.
 - [x] SMS in All mode includes grouping label ("New in Livestock: ...").
@@ -582,12 +582,12 @@ Part 2 (Phases 6–10) follows in the next message.
 ### T7.3 — Keyword alerts and product subscriptions
 
 **Use case:** UC-B-19, UC-B-20, UC-B-21, UC-B-22, UC-B-23, UC-S-08, UC-S-09, UC-S-17, UC-SC-11, UC-SC-69, UC-SC-102, UC-SC-103
-**Goal:** Members can create keyword alerts and subscribe to products. Notifications fire on product creation, batch open, and skills-wanted creation.
+**Goal:** Members can create keyword alerts and subscribe to products. Keyword notifications fire on batch open and skills-wanted creation (not on product publish).
 
 **Acceptance criteria:**
 - [x] `KeywordAlert` CRUD: `POST /api/settings/keywords`, `PATCH /{id}` (pause), `DELETE /{id}`. Max 20.
 - [x] `ProductSubscription` CRUD: `POST /api/settings/subscriptions`, `DELETE /{id}`.
-- [x] Keyword alerts fire on: product **publish** (first transition to `active` with keyword in name; draft create/save does not fire), batch open (any new open batch for a product with keyword in name), skills-wanted creation (producer-created only, keyword in skill).
+- [x] Keyword alerts fire on: batch open (any new open batch for a product with keyword in name), skills-wanted creation (producer-created only, keyword in skill). Product publish does not fire keyword alerts.
 - [x] Grouping-agnostic; SMS includes grouping label.
 - [x] Rate limits: 5/day keyword sub-limit; 10/day marketing cap; digest beyond.
 - [x] Product subscriptions fire on every new batch of that product (counts toward 10/day).
@@ -596,7 +596,7 @@ Part 2 (Phases 6–10) follows in the next message.
 - [x] All constraint use cases above pass.
 
 **Spec sections:** §5.6, §7.15, §8.2, §14, `docs/ui.md` M19, M20
-**Verification:** Add keyword "milk"; producer saves milk product as draft → no alert; producer **publishes** → keyword alert fires once; re-save active product → no alert; producer opens new milk batch → keyword alert fires; subscribe to product → fires on new batch; exceed 10 marketing SMS → digest.
+**Verification:** Add keyword "milk"; producer saves milk product as draft → no alert; producer **publishes** → no keyword alert; re-save active product → no alert; producer opens new milk batch → keyword alert fires; subscribe to product → fires on new batch; exceed 10 marketing SMS → digest.
 
 ---
 

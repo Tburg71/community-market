@@ -1835,7 +1835,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ┌─────────────────────────────────────────┐
 │ ← Keyword alerts             [ + New ]  │
 ├─────────────────────────────────────────┤
-│  We'll text you when a new product or   │
+│  We'll text you when a new batch or    │
 │  skill matches one of these keywords.   │
 │  Up to 5 alerts per day.                │
 ├─────────────────────────────────────────┤

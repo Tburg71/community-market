@@ -26,7 +26,7 @@
 - **Settled amount:** `Order.settled_amount_cents` recorded by producer at pickup for accurate revenue records.
 - **Payment handles:** `PaymentQR.handle` shown on order detail and Support modal.
 - **Anti-gaming mitigations:** feedback vote rate limit, queue-cancel flags in Triage, buyer confirmation of receipt with auto-confirm, OTP rate limits.
-- **Keyword alerts** fire on batch opening (in addition to product creation and skills-wanted creation).
+- **Keyword alerts** fire on batch opening and skills-wanted creation (not on product publish).
 - **`ProductSubscription`** ("notify me" on a specific product) distinct from `KeywordAlert`.
 - **Withdrawal** of in-app notification screen (SMS-only).
 - **Product reviews** do not exist; **transaction trust badges** (§5.19) replace public star reviews.
@@ -172,7 +172,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - An **Order** from skills-wanted trade: `sale_channel = trade`, one or more `OrderSkillWanted` rows (same producer), `batch_id` nullable (the actual goods are negotiated offline).
 - An **Order** has no `delivered` status. Terminal handoff is always `picked_up` (pickup or delivery). Every completed order — `buy_now`, `auction`, `queue`, or `trade` — must pass `ready` then `picked_up` before trust ratings apply (§5.19).
 - A **QueueEntry** references one product; `batch_id` set only if the member specified a target date (and that date matches an open batch). Position is FIFO per product. Entries roll over between batches when not promoted. Specific-date entries expire after 30 days if no matching batch is created.
-- A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on product publish (first `active`), batch opening, and skills-wanted creation. Grouping-agnostic; SMS includes grouping label.
+- A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on batch opening and skills-wanted creation (not on product publish). Grouping-agnostic; SMS includes grouping label.
 - A **ProductSubscription** fires on every new batch of that product.
 - A **PaymentQR** is user-uploaded; not generated or verified by the platform. Handle is optional (up to 100 chars).
 - A **ProducerPlan** `tier` is the plan the producer is on; effective tier is `paid if (tier == paid AND paid_through_ts > now) else free`.
@@ -249,9 +249,9 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 **KeywordAlert lifecycle:**
 1. Member creates a keyword (e.g., "milk").
 2. Fires on:
-   - Product **publish** (first transition to `active` with keyword in name; drafts and draft edits do not fire).
    - Batch opening (any new open batch for a product with keyword in name).
    - Skills-wanted creation (new active entry with keyword in skill).
+   - Product publish does **not** fire keyword alerts (members are notified when a matching batch opens).
 3. One SMS per product per event per member. Rate limit: 5/day sub-limit; 10/day global marketing limit; digest beyond.
 
 **ProductSubscription lifecycle:**
@@ -522,7 +522,7 @@ Products are created in two layers, presented as a single form with an expandabl
 
 **Draft vs publish:**
 - New products save as **`draft`** by default (not visible to members; no keyword alerts).
-- **Publish** sets `status = active` using the same validation as today's create (channels, size, etc.) and fires keyword alerts **once** on that first publish.
+- **Publish** sets `status = active` using the same validation as today's create (channels, size, etc.); does not fire keyword alerts (alerts fire when a batch opens).
 - Getting-started wizard step 2 **publishes** the first product so step 3 can create a batch.
 
 **Actions after save:**
@@ -533,8 +533,8 @@ Products are created in two layers, presented as a single form with an expandabl
 ### 6.4 Edit a product
 
 - Same form as creation, pre-populated.
-- **Draft products:** **Save draft** updates without publishing; **Publish** activates and may fire keyword alerts if this is the first publish.
-- **Active products:** **Save** updates listing; does not re-fire keyword alerts.
+- **Draft products:** **Save draft** updates without publishing; **Publish** activates the listing for browse (keyword alerts fire when a batch opens, not on publish).
+- **Active products:** **Save** updates listing; keyword alerts are not tied to product saves.
 - **Price locked** if any batch has an open bid (auction). Changing price affects new orders only.
 - **Mode locked** — batch mode is immutable after open; product mode is not a field.
 - **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them.
@@ -932,13 +932,12 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 - Admin action affecting user (removal, suspension) → user.
 
 **Marketing** (10/day cap per member; digest beyond):
-- New product matches keyword → member.
 - New batch opens matching keyword → member.
 - New skills-wanted matches keyword → member.
 - New batch of subscribed product → member.
 - Batch opening from favorites (v1.16).
 
-**Keyword sub-limit:** keyword alerts (product + batch + skills) are capped at 5/day per member within the 10/day marketing cap.
+**Keyword sub-limit:** keyword alerts (batch + skills) are capped at 5/day per member within the 10/day marketing cap.
 
 ### 8.2 Template list
 
@@ -957,7 +956,6 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 | Bid closed — no winner | Producer | "Your bid for [product] ended with no winner. [link]" |
 | Buy-now or trade closed an open bid | Producer | "Your bid for [product] was closed by a [Buy Now / Trade] purchase. [link]" |
 | Bid cancelled | Active bidders | "The bid for [product] was cancelled. [link]" |
-| New product matches keyword | Member | "New in [grouping]: [Product name] from [producer] ([city, ZIP]). [link]" |
 | New batch matches keyword | Member | "New batch in [grouping]: [Product name] from [producer]. Ready [date]. [link]" |
 | New skills-wanted matches keyword | Member | "New skill wanted: [skill] from [producer]. [link]" |
 | New batch of subscribed product | Member | "New batch of [Product name] from [producer]. Ready [date]. [link]" |

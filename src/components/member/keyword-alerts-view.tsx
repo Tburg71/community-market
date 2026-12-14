@@ -90,7 +90,7 @@ export function KeywordAlertsView() {
   return (
     <div className="flex flex-col gap-4 px-4 py-4 pb-24">
       <p className="text-sm text-neutral-700">
-        We&apos;ll text you when a new product or skill matches one of these
+        We&apos;ll text you when a new batch or skill matches one of these
         keywords. Up to 5 alerts per day.
       </p>
 
