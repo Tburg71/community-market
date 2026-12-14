@@ -18,6 +18,7 @@ import {
   ADMIN_ORDERS_LIST_DEFAULT_LIMIT,
   buildAdminAuditLogWhere,
   buildAdminBatchesListWhere,
+  buildAdminProductsListWhere,
   listAdminOrders,
 } from "./queries";
 
@@ -25,6 +26,22 @@ describe("buildAdminBatchesListWhere", () => {
   it("scopes status when not all", () => {
     expect(buildAdminBatchesListWhere({ status: "open" })).toEqual({
       status: "open",
+    });
+  });
+});
+
+describe("buildAdminProductsListWhere", () => {
+  it("combines producer, grouping, and status filters", () => {
+    expect(
+      buildAdminProductsListWhere({
+        producerId: "person_1",
+        grouping: "food",
+        status: "active",
+      }),
+    ).toEqual({
+      producerId: "person_1",
+      grouping: "food",
+      status: "active",
     });
   });
 });

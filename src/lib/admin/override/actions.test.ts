@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({
   prisma: {
     batch: { findUnique: vi.fn() },
+    product: { findUnique: vi.fn() },
     productMedia: { findUnique: vi.fn() },
     paymentQR: { findUnique: vi.fn() },
     order: { findUnique: vi.fn() },
@@ -30,8 +31,31 @@ import { recomputeTrustBadgeTiers } from "@/lib/trust/recompute-trust-badges";
 
 import {
   adminCancelBatch,
+  adminSetProductStatus,
   adminVoidOrderTrustRatings,
 } from "./actions";
+
+vi.mock("@/lib/product/service", () => ({
+  patchProduct: vi.fn(),
+  deleteProduct: vi.fn(),
+}));
+
+describe("adminSetProductStatus", () => {
+  beforeEach(() => {
+    vi.mocked(prisma.product.findUnique).mockReset();
+  });
+
+  it("rejects empty reason", async () => {
+    const result = await adminSetProductStatus({
+      adminId: "admin",
+      productId: "prod_1",
+      status: "paused",
+      reason: "  ",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(422);
+  });
+});
 
 describe("adminCancelBatch", () => {
   beforeEach(() => {

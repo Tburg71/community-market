@@ -10,6 +10,7 @@ type Props = {
   variant?: "danger" | "secondary";
   disabled?: boolean;
   disabledReason?: string;
+  redirectOnSuccess?: string;
 };
 
 export function AdminReasonAction({
@@ -19,6 +20,7 @@ export function AdminReasonAction({
   variant = "danger",
   disabled,
   disabledReason,
+  redirectOnSuccess,
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -42,7 +44,11 @@ export function AdminReasonAction({
       }
       setOpen(false);
       setReason("");
-      router.refresh();
+      if (redirectOnSuccess) {
+        router.push(redirectOnSuccess);
+      } else {
+        router.refresh();
+      }
     } finally {
       setSubmitting(false);
     }

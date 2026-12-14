@@ -10,6 +10,10 @@ import type {
   AdminPaymentQrRow,
 } from "@/lib/admin/override/queries";
 
+import {
+  AdminPaymentQrThumbnail,
+  AdminProductMediaThumbnail,
+} from "./admin-media-thumbnail";
 import { AdminReasonAction } from "./admin-reason-action";
 
 export function AdminMediaList({
@@ -81,9 +85,16 @@ export function AdminMediaList({
               {productList.items.map((item) => (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
+                  className="flex flex-wrap items-start gap-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
                 >
-                  <div>
+                  <AdminProductMediaThumbnail
+                    kind={item.kind}
+                    url={item.url}
+                    posterUrl={item.posterUrl}
+                    alt={`${item.productName} ${item.kind}`}
+                    className="h-20 w-20 rounded-md object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium text-neutral-900">
                       {item.productName} · {item.producerName}
                     </p>
@@ -121,9 +132,14 @@ export function AdminMediaList({
               {paymentList.items.map((qr) => (
                 <li
                   key={qr.id}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
+                  className="flex flex-wrap items-start gap-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
                 >
-                  <div>
+                  <AdminPaymentQrThumbnail
+                    qrImageUrl={qr.qrImageUrl}
+                    alt={`${qr.personName} ${qr.platform} payment QR`}
+                    className="h-20 w-20 rounded-md border border-neutral-200 object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium text-neutral-900">{qr.personName}</p>
                     <p className="text-sm capitalize text-neutral-600">
                       {qr.platform}

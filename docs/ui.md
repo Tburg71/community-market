@@ -3373,6 +3373,7 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 - Similar to P3 but scoped to all producers.
 - Filter by producer, grouping (Food / Livestock), status.
 - Tap product → view with admin actions (remove media, pause product, remove product).
+- List rows show product thumbnail when available (first image or video poster).
 
 ---
 
@@ -3539,6 +3540,7 @@ Not in v1.15 scope. Wireframe for v1.16.
 
 **Notes**
 - Filterable by producer, product, media type.
+- Each row shows a preview thumbnail (product image, video poster, or payment QR image) before remove actions.
 - Actions: remove (with reason).
 - Removing product media updates the product; removing QR code soft-deletes the `PaymentQR`.
 

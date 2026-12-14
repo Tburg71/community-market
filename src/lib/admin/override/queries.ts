@@ -4,6 +4,8 @@ import type {
   BatchStatus,
   OrderStatus,
   Prisma,
+  ProductGrouping,
+  ProductStatus,
   QueueEntryStatus,
 } from "@prisma/client";
 
@@ -36,6 +38,9 @@ export const ADMIN_AUDIT_LOG_MAX_LIMIT = 200;
 
 export const ADMIN_MEDIA_LIST_DEFAULT_LIMIT = 100;
 export const ADMIN_MEDIA_LIST_MAX_LIMIT = 100;
+
+export const ADMIN_PRODUCTS_LIST_DEFAULT_LIMIT = 50;
+export const ADMIN_PRODUCTS_LIST_MAX_LIMIT = 100;
 
 export type AdminOrderListRow = {
   ref: string;
@@ -94,6 +99,23 @@ export type AdminKeywordAlertGroup = {
   memberCount: number;
   activeCount: number;
   pausedCount: number;
+};
+
+export type AdminProductListRow = {
+  id: string;
+  name: string;
+  status: ProductStatus;
+  grouping: ProductGrouping;
+  producerId: string;
+  producerName: string;
+  thumbnailUrl: string | null;
+  priceCents: number | null;
+  activeBatchCount: number;
+};
+
+export type AdminProductProducerOption = {
+  id: string;
+  displayName: string;
 };
 
 export type AdminMediaProductRow = {
@@ -413,6 +435,115 @@ export async function listAdminKeywordAlertGroups(): Promise<
       pausedCount: counts.paused,
     }))
     .sort((a, b) => b.memberCount - a.memberCount);
+}
+
+function readBuyNowPriceCents(
+  channels: Array<{ channel: string; enabled: boolean; config: unknown }>,
+): number | null {
+  const buyNow = channels.find((c) => c.channel === "buy_now");
+  if (!buyNow?.enabled) return null;
+  const config = buyNow.config as { price_cents?: number };
+  return typeof config.price_cents === "number" ? config.price_cents : null;
+}
+
+function productListThumbnail(
+  media: Array<{ kind: "image" | "video"; url: string; posterUrl: string | null; position: number }>,
+): string | null {
+  if (media.length === 0) return null;
+  const sorted = [...media].sort((a, b) => a.position - b.position);
+  const first = sorted[0];
+  if (!first) return null;
+  if (first.kind === "image") return first.url;
+  return first.posterUrl ?? first.url;
+}
+
+export function buildAdminProductsListWhere(input: {
+  producerId?: string;
+  grouping?: ProductGrouping | "all";
+  status?: ProductStatus | "all";
+}): Prisma.ProductWhereInput {
+  const groupingFilter = input.grouping ?? "all";
+  const statusFilter = input.status ?? "all";
+  return {
+    ...(input.producerId ? { producerId: input.producerId } : {}),
+    ...(groupingFilter !== "all" ? { grouping: groupingFilter } : {}),
+    ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+  };
+}
+
+export async function listAdminProductProducerOptions(): Promise<
+  AdminProductProducerOption[]
+> {
+  const producers = await prisma.person.findMany({
+    where: { products: { some: {} } },
+    select: { id: true, displayName: true },
+    orderBy: { displayName: "asc" },
+  });
+  return producers;
+}
+
+export async function listAdminProducts(input?: {
+  producerId?: string;
+  grouping?: ProductGrouping | "all";
+  status?: ProductStatus | "all";
+  cursor?: string;
+  limit?: number;
+}): Promise<AdminCursorListResult<AdminProductListRow>> {
+  const limit = clampAdminListLimit(
+    input?.limit,
+    ADMIN_PRODUCTS_LIST_DEFAULT_LIMIT,
+    ADMIN_PRODUCTS_LIST_MAX_LIMIT,
+  );
+  const where = buildAdminProductsListWhere({
+    producerId: input?.producerId,
+    grouping: input?.grouping,
+    status: input?.status,
+  });
+
+  const [totalCount, products] = await Promise.all([
+    prisma.product.count({ where }),
+    prisma.product.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      ...(input?.cursor
+        ? {
+            skip: 1,
+            cursor: { id: input.cursor },
+          }
+        : {}),
+      include: {
+        channels: true,
+        media: { orderBy: { position: "asc" } },
+        producer: { select: { id: true, displayName: true } },
+        batches: {
+          where: {
+            archivedAt: null,
+            status: { in: ["scheduled", "open", "closed", "ready"] },
+          },
+          select: { id: true },
+        },
+      },
+    }),
+  ]);
+
+  const items = products.map((product) => ({
+    id: product.id,
+    name: product.name,
+    status: product.status,
+    grouping: product.grouping,
+    producerId: product.producer.id,
+    producerName: product.producer.displayName,
+    thumbnailUrl: productListThumbnail(product.media),
+    priceCents: readBuyNowPriceCents(product.channels),
+    activeBatchCount: product.batches.length,
+  }));
+
+  return {
+    items,
+    nextCursor: nextCursorFromPage(items, limit),
+    totalCount,
+  };
 }
 
 export async function listAdminProductMedia(input?: {
