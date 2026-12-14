@@ -144,6 +144,25 @@ describe("product draft and publish", () => {
     );
   });
 
+  it("rejects patch publish when draft has no channels", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: "prod_1",
+      status: "draft",
+      sizeUnit: "gallon",
+      sizeUnitNote: null,
+      channels: [],
+    });
+
+    await expect(
+      patchProduct("producer_1", "prod_1", { publish: true }),
+    ).rejects.toMatchObject({
+      message: "Enable a price, trade, and/or auction",
+      status: 422,
+    });
+
+    expect(mocks.productUpdate).not.toHaveBeenCalled();
+  });
+
   it("transitions draft to active on patch publish", async () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
