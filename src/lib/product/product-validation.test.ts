@@ -1,14 +1,51 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isProductPublishIntent,
   parseProductCreateBody,
   parseProductPatchBody,
   parseWizardProductBody,
+  validateProductPublishable,
 } from "@/lib/product/product-validation";
 
 describe("product validation", () => {
-  it("requires at least one channel on create", () => {
+  it("treats omitted publish as draft intent", () => {
+    expect(isProductPublishIntent({ name: "Milk", publish: false })).toBe(
+      false,
+    );
+    expect(isProductPublishIntent({ name: "Milk" })).toBe(false);
+    expect(isProductPublishIntent({ name: "Milk", publish: true })).toBe(true);
+  });
+
+  it("allows draft create with name only (defaults size and grouping)", () => {
     const result = parseProductCreateBody({
+      name: "Milk",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.publish).toBe(false);
+      expect(result.value.grouping).toBe("food");
+      expect(result.value.sizeValue).toBe(1);
+      expect(result.value.sizeUnit).toBe("lb");
+    }
+  });
+
+  it("allows draft create without sales channels", () => {
+    const result = parseProductCreateBody({
+      name: "Milk",
+      grouping: "food",
+      sizeValue: 1,
+      sizeUnit: "gal",
+      priceCents: null,
+      acceptTrade: false,
+      auctionEnabled: false,
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("requires at least one channel on publish create", () => {
+    const result = parseProductCreateBody({
+      publish: true,
       name: "Milk",
       grouping: "food",
       sizeValue: 1,
@@ -20,8 +57,9 @@ describe("product validation", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("accepts buy now price", () => {
+  it("accepts buy now price on publish create", () => {
     const result = parseProductCreateBody({
+      publish: true,
       name: "Milk",
       grouping: "food",
       sizeValue: 1,
@@ -33,7 +71,18 @@ describe("product validation", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("requires unit note for other", () => {
+  it("rejects invalid draft size with a field error", () => {
+    const result = parseProductCreateBody({
+      name: "Milk",
+      sizeValue: Number.NaN,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.fieldErrors.sizeValue).toBeDefined();
+    }
+  });
+
+  it("requires unit note for other on wizard publish", () => {
     const result = parseWizardProductBody({
       name: "Hay",
       grouping: "livestock",
@@ -44,12 +93,33 @@ describe("product validation", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("accepts auction-only channel", () => {
+  it("accepts auction-only channel on patch", () => {
     const result = parseProductPatchBody({
       auctionEnabled: true,
       acceptTrade: false,
       priceCents: null,
     });
     expect(result.ok).toBe(true);
+  });
+
+  it("validateProductPublishable mirrors publish rules", () => {
+    expect(
+      validateProductPublishable({
+        priceCents: null,
+        acceptTrade: false,
+        auctionEnabled: false,
+        sizeUnit: "lb",
+        sizeUnitNote: null,
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateProductPublishable({
+        priceCents: 500,
+        acceptTrade: false,
+        auctionEnabled: false,
+        sizeUnit: "lb",
+        sizeUnitNote: null,
+      }).ok,
+    ).toBe(true);
   });
 });

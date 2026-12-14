@@ -104,6 +104,25 @@ describe("product draft publish keyword alerts", () => {
     mocks.groupBy.mockResolvedValue([]);
   });
 
+  it("allows draft create without sales channels in service layer", async () => {
+    mocks.productCreate.mockResolvedValue({ id: "prod_1" });
+    mocks.productFindUniqueOrThrow.mockResolvedValue(mockCreatedProduct("draft"));
+
+    await createProduct("producer_1", {
+      ...baseBody,
+      priceCents: null,
+      acceptTrade: false,
+      auctionEnabled: false,
+      publish: false,
+    });
+
+    expect(mocks.productCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "draft" }),
+      }),
+    );
+  });
+
   it("skips keyword dispatch on draft create", async () => {
     mocks.productCreate.mockResolvedValue({ id: "prod_1" });
     mocks.productFindUniqueOrThrow.mockResolvedValue(mockCreatedProduct("draft"));

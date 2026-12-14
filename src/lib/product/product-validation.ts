@@ -4,11 +4,30 @@ import { z } from "zod";
 const SIZE_UNITS = Object.values(SizeUnit) as [SizeUnit, ...SizeUnit[]];
 const US_ZIP = /^\d{5}$/;
 
+const sizeValueSchema = z
+  .number({ error: "Size is required" })
+  .refine((value) => !Number.isNaN(value), { message: "Size is required" })
+  .positive("Size must be greater than zero");
+
+const draftSizeValueSchema = z.preprocess((value) => {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+  if (typeof value === "number") {
+    return value;
+  }
+  return Number.parseFloat(String(value));
+}, sizeValueSchema.optional());
+
 const sizeFields = {
-  sizeValue: z
-    .number({ error: "Size is required" })
-    .positive("Size must be greater than zero"),
+  sizeValue: sizeValueSchema,
   sizeUnit: z.enum(SIZE_UNITS),
+  sizeUnitNote: z.string().trim().max(120).optional().nullable(),
+};
+
+const draftSizeFields = {
+  sizeValue: draftSizeValueSchema,
+  sizeUnit: z.enum(SIZE_UNITS).optional().default("lb"),
   sizeUnitNote: z.string().trim().max(120).optional().nullable(),
 };
 
@@ -59,8 +78,7 @@ export const wizardProductBodySchema = z
 
 export type WizardProductBody = z.infer<typeof wizardProductBodySchema>;
 
-export const productCreateBodySchema = wizardProductBodySchema.extend({
-  /** When true, product is listed as active and keyword alerts may fire. Default draft. */
+const productCreateExtras = {
   publish: z.boolean().optional().default(false),
   defaultBatchQuantity: z
     .number()
@@ -76,9 +94,38 @@ export const productCreateBodySchema = wizardProductBodySchema.extend({
     .nullable(),
   deliveryFeeCentsOverride: z.number().int().nonnegative().optional().nullable(),
   mediaUploadIds: z.array(z.string().min(1)).max(20).optional(),
-});
+};
 
-export type ProductCreateBody = z.infer<typeof productCreateBodySchema>;
+export const productPublishCreateBodySchema = wizardProductBodySchema.extend(
+  productCreateExtras,
+);
+
+const productDraftCreateBodySchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(120),
+    description: z.string().trim().max(2000).optional().nullable(),
+    grouping: z.nativeEnum(ProductGrouping).optional().default("food"),
+    ...draftSizeFields,
+    ...channelFields.shape,
+    ...productCreateExtras,
+  })
+  .superRefine((data, ctx) => {
+    if (data.sizeUnit === "other" && data.sizeUnitNote?.trim() === "") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Describe the unit when using Other",
+        path: ["sizeUnitNote"],
+      });
+    }
+  });
+
+export const productCreateBodySchema = productPublishCreateBodySchema;
+
+export type ProductCreateBody = z.infer<typeof productPublishCreateBodySchema> & {
+  publish: boolean;
+  sizeValue: number;
+  sizeUnit: SizeUnit;
+};
 
 export const productPatchBodySchema = z
   .object({
@@ -153,6 +200,14 @@ function normalizeNullableStrings<T extends { description?: string | null; sizeU
   };
 }
 
+export function isProductPublishIntent(data: unknown): boolean {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { publish?: boolean }).publish === true
+  );
+}
+
 export function parseWizardProductBody(data: unknown) {
   const parsed = wizardProductBodySchema.safeParse(data);
   if (!parsed.success) {
@@ -168,20 +223,43 @@ export function parseWizardProductBody(data: unknown) {
   };
 }
 
+function normalizeProductCreateValue(
+  data: z.infer<typeof productPublishCreateBodySchema> | z.infer<typeof productDraftCreateBodySchema>,
+  publish: boolean,
+): ProductCreateBody {
+  const sizeValue =
+    "sizeValue" in data && data.sizeValue !== undefined ? data.sizeValue : 1;
+  const sizeUnit = data.sizeUnit ?? "lb";
+  return {
+    ...normalizeNullableStrings(data),
+    name: data.name,
+    grouping: data.grouping ?? "food",
+    sizeValue,
+    sizeUnit,
+    priceCents: data.priceCents,
+    acceptTrade: data.acceptTrade ?? false,
+    auctionEnabled: data.auctionEnabled ?? false,
+    mediaUploadIds: data.mediaUploadIds ?? [],
+    publish,
+    defaultBatchQuantity: data.defaultBatchQuantity ?? null,
+    deliveryAvailable: data.deliveryAvailable,
+    deliveryRadiusZipsOverride: data.deliveryRadiusZipsOverride,
+    deliveryFeeCentsOverride: data.deliveryFeeCentsOverride,
+  };
+}
+
 export function parseProductCreateBody(data: unknown) {
-  const parsed = productCreateBodySchema.safeParse(data);
+  const publish = isProductPublishIntent(data);
+  const schema = publish
+    ? productPublishCreateBodySchema
+    : productDraftCreateBodySchema;
+  const parsed = schema.safeParse(data);
   if (!parsed.success) {
     return { ok: false as const, error: parsed.error.flatten() };
   }
   return {
     ok: true as const,
-    value: {
-      ...normalizeNullableStrings(parsed.data),
-      acceptTrade: parsed.data.acceptTrade ?? false,
-      auctionEnabled: parsed.data.auctionEnabled ?? false,
-      mediaUploadIds: parsed.data.mediaUploadIds ?? [],
-      publish: parsed.data.publish ?? false,
-    },
+    value: normalizeProductCreateValue(parsed.data, publish),
   };
 }
 
