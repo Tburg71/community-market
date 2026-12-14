@@ -212,6 +212,34 @@ describe("product draft and publish", () => {
     );
   });
 
+  it("rejects active product patch that clears all channels", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: "prod_1",
+      status: "active",
+      sizeUnit: "gallon",
+      sizeUnitNote: null,
+      channels: [
+        {
+          channel: "buy_now",
+          enabled: true,
+          config: { price_cents: 800 },
+        },
+      ],
+    });
+
+    await expect(
+      patchProduct("producer_1", "prod_1", {
+        priceCents: null,
+        acceptTrade: false,
+        auctionEnabled: false,
+      }),
+    ).rejects.toMatchObject({
+      message: "Enable a price, trade, and/or auction",
+      status: 422,
+    });
+    expect(mocks.replaceProductChannels).not.toHaveBeenCalled();
+  });
+
   it("updates an active product without changing status", async () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",

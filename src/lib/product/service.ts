@@ -273,6 +273,21 @@ export async function patchProduct(
           (existing.channels.find((c) => c.channel === "auction")?.enabled ??
             false),
       };
+      if (priorStatus !== "draft" && !publishing) {
+        const channelCheck = validateProductPublishable({
+          priceCents: current.priceCents,
+          acceptTrade: current.acceptTrade,
+          auctionEnabled: current.auctionEnabled,
+          sizeUnit: body.sizeUnit ?? existing.sizeUnit,
+          sizeUnitNote:
+            body.sizeUnitNote !== undefined
+              ? body.sizeUnitNote
+              : existing.sizeUnitNote,
+        });
+        if (!channelCheck.ok) {
+          throw Object.assign(new Error(channelCheck.error), { status: 422 });
+        }
+      }
       await replaceProductChannels(tx, productId, current);
     }
 
