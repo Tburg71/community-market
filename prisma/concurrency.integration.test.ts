@@ -14,7 +14,7 @@
  *   npx prisma migrate deploy
  *   npm run test -- prisma/concurrency.integration.test.ts
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import {
   AuctionStatus,
@@ -41,6 +41,21 @@ import { promoteQueueEntriesForBatch } from "../src/lib/queue/promotion";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
+/** Deterministic unique E.164 from a fixture key (avoids phone_e164 collisions across scenarios). */
+function integrationTestPhone(uniqueKey: string): string {
+  const hex = createHash("sha256").update(uniqueKey).digest("hex");
+  let digits = "";
+  for (let i = 0; i < hex.length && digits.length < 10; i++) {
+    const ch = hex[i]!;
+    digits +=
+      ch >= "0" && ch <= "9" ? ch : String(parseInt(ch, 16) % 10);
+  }
+  while (digits.length < 10) {
+    digits += "0";
+  }
+  return `+1${digits}`;
+}
+
 function batchSchedule(now = Date.now()) {
   const openAt = new Date(now - 60 * 60 * 1000);
   const closeAt = new Date(now + 7 * 24 * 60 * 60 * 1000);
@@ -56,7 +71,7 @@ function batchSchedule(now = Date.now()) {
   return { openAt, closeAt, readyAt, effectivePickupWindow };
 }
 
-describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
+describe.sequential.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
   const prisma = new PrismaClient();
   const suiteSuffix = randomBytes(4).toString("hex");
 
@@ -81,7 +96,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-97-producer-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Promo race producer",
-          phoneE164: `+1555970${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-97-producer-${suffix}`),
           roles: {
             create: [{ role: RoleKind.producer }, { role: RoleKind.member }],
           },
@@ -95,7 +110,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-97-a-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Queue A",
-          phoneE164: `+1555971${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-97-a-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
@@ -106,7 +121,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-97-b-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Queue B",
-          phoneE164: `+1555972${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-97-b-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
@@ -236,7 +251,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-99-producer-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Bid race producer",
-          phoneE164: `+1555990${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-99-producer-${suffix}`),
           roles: {
             create: [{ role: RoleKind.producer }, { role: RoleKind.member }],
           },
@@ -250,7 +265,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-99-1-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Bidder one",
-          phoneE164: `+1555991${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-99-1-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
@@ -261,7 +276,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-99-2-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Bidder two",
-          phoneE164: `+1555992${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-99-2-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
@@ -272,7 +287,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-99-seed-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Seed bidder",
-          phoneE164: `+1555993${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-99-seed-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
@@ -399,7 +414,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-100-producer-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Queue join producer",
-          phoneE164: `+1555100${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-100-producer-${suffix}`),
           roles: {
             create: [{ role: RoleKind.producer }, { role: RoleKind.member }],
           },
@@ -413,7 +428,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-100-1-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Joiner one",
-          phoneE164: `+1555101${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-100-1-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
@@ -424,7 +439,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-100-2-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Joiner two",
-          phoneE164: `+1555102${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-100-2-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
@@ -518,7 +533,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-101-producer-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Confirm race producer",
-          phoneE164: `+1555101${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-101-producer-${suffix}`),
           roles: {
             create: [{ role: RoleKind.producer }, { role: RoleKind.member }],
           },
@@ -532,7 +547,7 @@ describe.skipIf(!hasDatabase)("PostgreSQL concurrency integration", () => {
           email: `conc-101-winner-${suffix}@integration.test`,
           passwordHash: "integration-test-not-a-real-hash",
           displayName: "Provisional winner",
-          phoneE164: `+1555102${suffix.slice(0, 4)}`,
+          phoneE164: integrationTestPhone(`conc-101-winner-${suffix}`),
           roles: { create: [{ role: RoleKind.member }] },
         },
       });
