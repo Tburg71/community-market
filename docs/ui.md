@@ -2377,8 +2377,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **Actions**
 - "More options →" → Layer 2 (P5) with Layer 1 fields preserved.
-- **Publish** → validates (same as today’s create), sets product `active`, navigates to P7 with toast "Product published. Now create a batch to make it available."
-- **Save draft** → saves as `draft`, navigates to P7 with toast "Draft saved. Publish when ready."
+- **Publish** → validates (same as today's create), sets product `active`, navigates to P7 with toast "Product published. Now create a batch to make it available." **Disabled** while the form fails publish validation (no price > 0, trade, or auction; or size unit `other` without a note). Helper text shows the same message as the server (e.g. "Enable a price, trade, and/or auction").
+- **Save draft** → saves as `draft`, navigates to P7 with toast "Draft saved. Publish when ready." Draft rules unchanged (price may be blank).
 - After publish, if no batches exist, prompt to create the first batch.
 
 **Copy notes**
@@ -2459,7 +2459,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 **Notes**
 - If the product has active batches, editing price affects **new orders only** — existing orders keep their snapshot.
 - If the product's auction is open, price is locked (per §5.3).
-- **Draft products:** **Publish** and **Save draft** CTAs (same as create). Pause is not available until published.
+- **Draft products:** **Publish** and **Save draft** CTAs (same as create). **Publish** is **disabled** until publish validation passes (same rules as P4). **Save draft** is always available when the draft form is valid. Pause is not available until published.
 - **Active/paused products:** **Save** only; pause/unpause from P7 actions.
 - Delete is not available from edit; delete is available from P7 (product detail) with strong confirmation.
 
@@ -2518,7 +2518,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **States**
 - **No batches:** empty state with CTAs.
-- **Draft product:** banner "Publish before members can see this product or you can create batches."
+- **Draft product:** banner "Publish before members can see this product or you can create batches." When stored channels fail publish validation, **Publish product** (actions section) is **disabled** with helper text (e.g. missing price/trade/auction) pointing the producer to **Edit**.
 - **Paused product:** badge + banner "This product is paused. Buyers can't see it."
 
 **Producer product batch list notes**

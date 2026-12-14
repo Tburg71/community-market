@@ -1,23 +1,36 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+
+import {
+  validateProductPublishable,
+  type ProductChannelPublishInput,
+} from "@/lib/product/product-validation";
 
 type Props = {
   productId: string;
   status: "draft" | "active" | "paused";
   canDelete: boolean;
+  publishSnapshot: ProductChannelPublishInput;
 };
 
 export function ProductDetailActions({
   productId,
   status,
   canDelete,
+  publishSnapshot,
 }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const publishValidation = useMemo(
+    () => validateProductPublishable(publishSnapshot),
+    [publishSnapshot],
+  );
+  const canPublish = publishValidation.ok;
 
   async function publishDraft() {
     setBusy(true);
@@ -74,15 +87,22 @@ export function ProductDetailActions({
         <>
           <button
             type="button"
-            disabled={busy}
-            className="min-h-11 rounded-md bg-primary text-sm font-semibold text-white"
+            disabled={busy || !canPublish}
+            className="min-h-11 rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-60"
             onClick={() => void publishDraft()}
           >
             Publish product
           </button>
-          <p className="text-sm text-neutral-600">
-            Or open Edit to change details before publishing.
-          </p>
+          {!canPublish ? (
+            <p className="text-sm text-neutral-600">
+              {publishValidation.error}. Open Edit to add a price, trade, or bid
+              before publishing.
+            </p>
+          ) : (
+            <p className="text-sm text-neutral-600">
+              Or open Edit to change details before publishing.
+            </p>
+          )}
         </>
       ) : (
         <button

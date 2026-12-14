@@ -13,6 +13,7 @@ import {
   ProductMediaUploader,
   type StagedMedia,
 } from "@/components/product/product-media-uploader";
+import { validateProductPublishable } from "@/lib/product/product-validation";
 
 type ProductPayload = {
   id?: string;
@@ -96,6 +97,19 @@ export function ProductEditor({ mode, initial, caps }: Props) {
     () => stagedMedia.map((s) => s.uploadId),
     [stagedMedia],
   );
+
+  const publishValidation = useMemo(() => {
+    return validateProductPublishable({
+      priceCents: centsFromDollars(core.priceDollars),
+      acceptTrade: core.acceptTrade,
+      auctionEnabled: core.auctionEnabled,
+      sizeUnit: core.sizeUnit,
+      sizeUnitNote:
+        core.sizeUnit === "other" ? core.sizeUnitNote.trim() || null : null,
+    });
+  }, [core]);
+
+  const canPublish = publishValidation.ok;
 
   async function handleSubmit(intent: "draft" | "publish") {
     setFormError(null);
@@ -246,12 +260,15 @@ export function ProductEditor({ mode, initial, caps }: Props) {
           <>
             <button
               type="button"
-              disabled={submitting != null}
+              disabled={submitting != null || !canPublish}
               className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white disabled:opacity-60"
               onClick={() => void handleSubmit("publish")}
             >
               {submitting === "publish" ? "Publishing…" : "Publish"}
             </button>
+            {!canPublish ? (
+              <p className="text-sm text-neutral-600">{publishValidation.error}</p>
+            ) : null}
             <button
               type="button"
               disabled={submitting != null}

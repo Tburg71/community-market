@@ -198,6 +198,13 @@ export default async function ProducerProductDetailPage({
         productId={product.id}
         status={product.status}
         canDelete={product.activeBatchCount === 0}
+        publishSnapshot={{
+          priceCents: product.channels.buyNow.priceCents,
+          acceptTrade: product.channels.trade.enabled,
+          auctionEnabled: product.channels.auction.enabled,
+          sizeUnit: product.sizeUnit,
+          sizeUnitNote: product.sizeUnitNote,
+        }}
       />
     </main>
   );

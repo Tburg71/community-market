@@ -523,6 +523,7 @@ Products are created in two layers, presented as a single form with an expandabl
 **Draft vs publish:**
 - New products save as **`draft`** by default (not visible to members; no keyword alerts).
 - **Publish** sets `status = active` using the same validation as today's create (channels, size, etc.); does not fire keyword alerts (alerts fire when a batch opens).
+- Producer UI (P4/P6/P7) disables **Publish** until that validation passes (`validateProductPublishable`); the API still returns 422 on invalid publish. **Save draft** does not apply publish rules.
 - Getting-started wizard step 2 **publishes** the first product so step 3 can create a batch.
 
 **Actions after save:**
