@@ -20,7 +20,11 @@ describe("public/sw.js alignment", () => {
     }
     expect(swSource).toContain("isDocumentRequest");
     expect(swSource).toContain("networkNavigateWithOfflineFallback");
+    expect(swSource).toContain("shouldUseOfflineShellForDocumentNavigate");
     expect(swSource).toContain("self.navigator.onLine");
     expect(swSource).not.toMatch(/cache\.put\([^)]*navigate/);
+    expect(swSource).toMatch(
+      /fetch\(request\);\s*\n\s*return response;/,
+    );
   });
 });

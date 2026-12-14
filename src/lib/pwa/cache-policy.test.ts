@@ -5,6 +5,7 @@ import {
   isStaticBuildAsset,
   PRECACHE_PATHS,
   shouldNeverCache,
+  shouldUseOfflineShellForDocumentNavigate,
 } from "./cache-policy";
 
 describe("PWA cache policy", () => {
@@ -26,5 +27,11 @@ describe("PWA cache policy", () => {
       expect(isPrecachePath(path)).toBe(true);
     }
     expect(isPrecachePath("/")).toBe(false);
+  });
+
+  it("uses offline shell only when offline or fetch failed (not for HTTP 4xx/5xx)", () => {
+    expect(shouldUseOfflineShellForDocumentNavigate(false, false)).toBe(true);
+    expect(shouldUseOfflineShellForDocumentNavigate(true, true)).toBe(true);
+    expect(shouldUseOfflineShellForDocumentNavigate(true, false)).toBe(false);
   });
 });

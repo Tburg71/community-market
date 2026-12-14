@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/credential-rate-limits";
 import { getClientIpFromHeaders } from "@/lib/auth/request-client-ip";
 import { edgeAuth } from "@/lib/auth.edge";
+import { adminConsoleGuard } from "@/lib/admin/admin-console-access";
 import { hasAdminAccess } from "@/lib/roles";
 import {
   buildSecurityResponseHeaders,
@@ -65,7 +66,18 @@ export default edgeAuth((req) => {
       });
     }
   } else if (pathname.startsWith("/admin")) {
-    if (!hasAdminAccess(req.auth?.user?.roles)) {
+    const adminAccess = adminConsoleGuard(
+      Boolean(req.auth),
+      req.auth?.user?.roles,
+    );
+    if (adminAccess === "redirect_signin") {
+      const signInUrl = new URL("/admin/signin", req.nextUrl);
+      const returnPath = `${pathname}${req.nextUrl.search}`;
+      signInUrl.searchParams.set("callbackUrl", returnPath);
+      response = NextResponse.redirect(signInUrl, {
+        headers: requestHeaders,
+      });
+    } else if (adminAccess === "forbidden") {
       response = new NextResponse("Forbidden", {
         status: 403,
         headers: requestHeaders,

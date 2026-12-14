@@ -103,19 +103,31 @@ async function offlineShellResponse() {
  * Wi‑Fi off still reaches localhost in dev, so fetch can succeed while SSR fails
  * against the remote DB. When the browser is offline, serve the shell without hitting the app server.
  */
+/** Mirrors src/lib/pwa/cache-policy.ts — update both together. */
+function shouldUseOfflineShellForDocumentNavigate(
+  browserOnline,
+  networkFetchFailed,
+) {
+  if (!browserOnline) {
+    return true;
+  }
+  return networkFetchFailed;
+}
+
 async function networkNavigateWithOfflineFallback(request) {
-  if (!self.navigator.onLine) {
+  const browserOnline = self.navigator.onLine;
+  if (shouldUseOfflineShellForDocumentNavigate(browserOnline, false)) {
     return offlineShellResponse();
   }
   try {
     const response = await fetch(request);
-    if (response.ok || response.type === "opaqueredirect") {
-      return response;
-    }
+    return response;
   } catch {
-    // network error — fall through to offline shell
+    if (shouldUseOfflineShellForDocumentNavigate(browserOnline, true)) {
+      return offlineShellResponse();
+    }
+    return Response.error();
   }
-  return offlineShellResponse();
 }
 
 /**
