@@ -29,6 +29,7 @@ enum PickupLocationStatus {
 }
 
 enum ProductStatus {
+  draft
   active
   paused
 }
@@ -459,7 +460,7 @@ model Product {
   deliveryAvailable          Boolean         @default(false) @map("delivery_available")
   deliveryRadiusZipsOverride Json?           @map("delivery_radius_zips_override")
   deliveryFeeCentsOverride   Int?            @map("delivery_fee_cents_override")
-  status                     ProductStatus   @default(active)
+  status                     ProductStatus   @default(draft)
   createdAt                  DateTime        @default(now()) @map("created_ts")
 
   producer            Person               @relation(fields: [producerId], references: [id], onDelete: Cascade)

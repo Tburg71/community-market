@@ -587,7 +587,7 @@ Part 2 (Phases 6–10) follows in the next message.
 **Acceptance criteria:**
 - [x] `KeywordAlert` CRUD: `POST /api/settings/keywords`, `PATCH /{id}` (pause), `DELETE /{id}`. Max 20.
 - [x] `ProductSubscription` CRUD: `POST /api/settings/subscriptions`, `DELETE /{id}`.
-- [x] Keyword alerts fire on: product creation (new active product with keyword in name), batch open (any new open batch for a product with keyword in name), skills-wanted creation (producer-created only, keyword in skill).
+- [x] Keyword alerts fire on: product **publish** (first transition to `active` with keyword in name; draft create/save does not fire), batch open (any new open batch for a product with keyword in name), skills-wanted creation (producer-created only, keyword in skill).
 - [x] Grouping-agnostic; SMS includes grouping label.
 - [x] Rate limits: 5/day keyword sub-limit; 10/day marketing cap; digest beyond.
 - [x] Product subscriptions fire on every new batch of that product (counts toward 10/day).
@@ -596,7 +596,7 @@ Part 2 (Phases 6–10) follows in the next message.
 - [x] All constraint use cases above pass.
 
 **Spec sections:** §5.6, §7.15, §8.2, §14, `docs/ui.md` M19, M20
-**Verification:** Add keyword "milk"; producer creates milk product → keyword alert fires; producer opens new milk batch → keyword alert fires; subscribe to product → fires on new batch; exceed 10 marketing SMS → digest.
+**Verification:** Add keyword "milk"; producer saves milk product as draft → no alert; producer **publishes** → keyword alert fires once; re-save active product → no alert; producer opens new milk batch → keyword alert fires; subscribe to product → fires on new batch; exceed 10 marketing SMS → digest.
 
 ---
 

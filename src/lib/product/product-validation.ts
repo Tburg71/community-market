@@ -60,6 +60,8 @@ export const wizardProductBodySchema = z
 export type WizardProductBody = z.infer<typeof wizardProductBodySchema>;
 
 export const productCreateBodySchema = wizardProductBodySchema.extend({
+  /** When true, product is listed as active and keyword alerts may fire. Default draft. */
+  publish: z.boolean().optional().default(false),
   defaultBatchQuantity: z
     .number()
     .int()
@@ -89,6 +91,7 @@ export const productPatchBodySchema = z
     priceCents: z.number().int().nonnegative().optional().nullable(),
     acceptTrade: z.boolean().optional(),
     auctionEnabled: z.boolean().optional(),
+    publish: z.boolean().optional(),
     status: z.enum(["active", "paused"]).optional(),
     defaultBatchQuantity: z
       .number()
@@ -177,8 +180,34 @@ export function parseProductCreateBody(data: unknown) {
       acceptTrade: parsed.data.acceptTrade ?? false,
       auctionEnabled: parsed.data.auctionEnabled ?? false,
       mediaUploadIds: parsed.data.mediaUploadIds ?? [],
+      publish: parsed.data.publish ?? false,
     },
   };
+}
+
+export type ProductChannelPublishInput = {
+  priceCents: number | null;
+  acceptTrade: boolean;
+  auctionEnabled: boolean;
+  sizeUnit: SizeUnit;
+  sizeUnitNote: string | null;
+};
+
+/** Same channel/size rules as create; used when publishing a draft. */
+export function validateProductPublishable(
+  data: ProductChannelPublishInput,
+): { ok: true } | { ok: false; error: string } {
+  const hasBuyNow = data.priceCents != null && data.priceCents > 0;
+  if (!hasBuyNow && !data.acceptTrade && !data.auctionEnabled) {
+    return { ok: false, error: "Enable a price, trade, and/or auction" };
+  }
+  if (data.sizeUnit === "other" && !data.sizeUnitNote?.trim()) {
+    return {
+      ok: false,
+      error: "Describe the unit when using Other",
+    };
+  }
+  return { ok: true };
 }
 
 export function parseProductPatchBody(data: unknown) {

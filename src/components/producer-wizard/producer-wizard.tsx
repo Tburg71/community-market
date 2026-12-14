@@ -200,6 +200,7 @@ export function ProducerWizard({
         sizeUnitNote: product.sizeUnitNote.trim() || null,
         priceCents,
         acceptTrade: product.acceptTrade,
+        publish: true,
       }),
     });
     setContinuing(false);

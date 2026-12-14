@@ -2305,7 +2305,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 - Filter tabs.
 
 **Notes**
-- Each row shows: image, name, size, price, grouping badge, open batch count, orders this week, and pause state if paused.
+- Each row shows: image, name, size, price, grouping badge, open batch count, orders this week, **Draft** badge when `draft`, and pause state if paused.
 - Grouping badge uses neutral style with the grouping name.
 
 ---
@@ -2357,7 +2357,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 │                                         │
 ├─────────────────────────────────────────┤
 │  [ More options → ]                     │  Link to Layer 2
-│  [ Create product ]                     │  Primary CTA
+│  [ Publish ]                            │  Primary CTA (lists product)
+│  [ Save draft ]                         │  Secondary
 └─────────────────────────────────────────┘
 ```
 
@@ -2376,8 +2377,9 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **Actions**
 - "More options →" → Layer 2 (P5) with Layer 1 fields preserved.
-- "Create product" → validates, saves, navigates to P7 (product detail producer view) with toast "Product created. Now create a batch to make it available."
-- After Layer 1 save, if no batches exist, prompt to create the first batch.
+- **Publish** → validates (same as today’s create), sets product `active`, navigates to P7 with toast "Product published. Now create a batch to make it available."
+- **Save draft** → saves as `draft`, navigates to P7 with toast "Draft saved. Publish when ready."
+- After publish, if no batches exist, prompt to create the first batch.
 
 **Copy notes**
 - "Leave blank if this is trade-only." — explains the price field behavior.
@@ -2435,7 +2437,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 │  a batch. Leave blank to skip.          │
 │                                         │
 ├─────────────────────────────────────────┤
-│  [ Save ]                               │  Primary CTA
+│  [ Publish ]  [ Save draft ]            │  Same CTAs as P4 when product is draft
 └─────────────────────────────────────────┘
 ```
 
@@ -2457,7 +2459,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 **Notes**
 - If the product has active batches, editing price affects **new orders only** — existing orders keep their snapshot.
 - If the product's auction is open, price is locked (per §5.3).
-- Pause/unpause toggle is visible at the top.
+- **Draft products:** **Publish** and **Save draft** CTAs (same as create). Pause is not available until published.
+- **Active/paused products:** **Save** only; pause/unpause from P7 actions.
 - Delete is not available from edit; delete is available from P7 (product detail) with strong confirmation.
 
 ---
@@ -2515,6 +2518,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **States**
 - **No batches:** empty state with CTAs.
+- **Draft product:** banner "Publish before members can see this product or you can create batches."
 - **Paused product:** badge + banner "This product is paused. Buyers can't see it."
 
 **Producer product batch list notes**
