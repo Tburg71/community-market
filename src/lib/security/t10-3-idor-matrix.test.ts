@@ -10,8 +10,15 @@ const addMemberFeedbackVote = vi.fn();
 const demoteAdminUser = vi.fn();
 const removeAdminUser = vi.fn();
 const loadMemberBidDetail = vi.fn();
+const loadMemberOrderDetail = vi.fn();
 const loadProducerOrderDetail = vi.fn();
 const updateFounderSystemConfig = vi.fn();
+const patchProduct = vi.fn();
+const updateSkillWanted = vi.fn();
+const confirmBuyerOrderReceipt = vi.fn();
+const confirmAuctionWinWithNotify = vi.fn();
+const markProducerOrderPickedUp = vi.fn();
+const listAdminUsers = vi.fn();
 
 vi.mock("@/lib/api/session-auth", () => ({
   requireSession: (...args: unknown[]) => requireSession(...args),
@@ -35,18 +42,49 @@ vi.mock("@/lib/feedback/service", () => ({
   createMemberFeedback: vi.fn(),
 }));
 
-vi.mock("@/lib/admin/user-management/service", () => ({
-  demoteAdminUser: (...args: unknown[]) => demoteAdminUser(...args),
-  removeAdminUser: (...args: unknown[]) => removeAdminUser(...args),
-  transferFounderRole: vi.fn(),
-}));
-
 vi.mock("@/lib/bid/service", () => ({
   loadMemberBidDetail: (...args: unknown[]) => loadMemberBidDetail(...args),
 }));
 
 vi.mock("@/lib/order/producer-order-service", () => ({
   loadProducerOrderDetail: (...args: unknown[]) => loadProducerOrderDetail(...args),
+}));
+
+vi.mock("@/lib/order/order-detail-service", () => ({
+  loadMemberOrderDetail: (...args: unknown[]) => loadMemberOrderDetail(...args),
+}));
+
+vi.mock("@/lib/product/service", () => ({
+  patchProduct: (...args: unknown[]) => patchProduct(...args),
+  getProducerProduct: vi.fn(),
+  deleteProduct: vi.fn(),
+}));
+
+vi.mock("@/lib/skill-wanted/service", () => ({
+  updateSkillWanted: (...args: unknown[]) => updateSkillWanted(...args),
+  softDeleteSkillWanted: vi.fn(),
+}));
+
+vi.mock("@/lib/order/confirm-order-receipt", () => ({
+  confirmBuyerOrderReceipt: (...args: unknown[]) =>
+    confirmBuyerOrderReceipt(...args),
+}));
+
+vi.mock("@/lib/auction/confirm-win", () => ({
+  confirmAuctionWinWithNotify: (...args: unknown[]) =>
+    confirmAuctionWinWithNotify(...args),
+}));
+
+vi.mock("@/lib/order/mark-order-picked-up", () => ({
+  markProducerOrderPickedUp: (...args: unknown[]) =>
+    markProducerOrderPickedUp(...args),
+}));
+
+vi.mock("@/lib/admin/user-management/service", () => ({
+  demoteAdminUser: (...args: unknown[]) => demoteAdminUser(...args),
+  removeAdminUser: (...args: unknown[]) => removeAdminUser(...args),
+  transferFounderRole: vi.fn(),
+  listAdminUsers: (...args: unknown[]) => listAdminUsers(...args),
 }));
 
 vi.mock("@/lib/system-config/service", () => ({
@@ -60,12 +98,24 @@ vi.mock("@/lib/system-config/service", () => ({
 
 import { POST as postFounderTransfer } from "@/app/api/admin/founder-transfer/route";
 import { PATCH as patchAdminSettings } from "@/app/api/admin/settings/route";
+import { GET as getAdminUsers } from "@/app/api/admin/users/route";
 import { POST as postDemoteAdmin } from "@/app/api/admin/users/[id]/demote/route";
 import { POST as postRemoveAdmin } from "@/app/api/admin/users/[id]/remove/route";
+import { POST as postAuctionConfirm } from "@/app/api/auctions/[id]/confirm/route";
 import { GET as getBidDetail } from "@/app/api/bids/[ref]/route";
 import { PATCH as patchFeedback } from "@/app/api/feedback/[id]/route";
 import { POST as postFeedbackVote } from "@/app/api/feedback/[id]/vote/route";
+import { POST as postConfirmReceipt } from "@/app/api/orders/[ref]/confirm-receipt/route";
+import { POST as postMarkPickedUp } from "@/app/api/orders/[ref]/mark-picked-up/route";
+import { GET as getMemberOrder } from "@/app/api/orders/[ref]/route";
+import { PATCH as patchProducerProduct } from "@/app/api/products/[id]/route";
 import { GET as getProducerOrder } from "@/app/api/producer/orders/[ref]/route";
+import { PATCH as patchSkillWanted } from "@/app/api/skills-wanted/[id]/route";
+import { AuctionServiceError } from "@/lib/auction/errors";
+import { OrderServiceError } from "@/lib/order/order-errors";
+import { ORDER_NOT_OWNED_MESSAGE } from "@/lib/order/order-transitions";
+import { SkillWantedServiceError } from "@/lib/skill-wanted/errors";
+import { BID_CONFIRM_NOT_WINNER_MESSAGE } from "@/lib/auction/types";
 
 type IdorMatrixCase = {
   id: string;
@@ -91,6 +141,33 @@ async function runIdorMatrixCase(row: IdorMatrixCase): Promise<void> {
 }
 
 const idorMatrix: IdorMatrixCase[] = [
+  {
+    id: "UC-SC-79",
+    label: "GET /api/orders/{ref} hides another member's order",
+    expectedStatus: 404,
+    run: async () => {
+      loadMemberOrderDetail.mockResolvedValueOnce(null);
+      return getMemberOrder(
+        new Request("https://example.test/api/orders/ord_other"),
+        { params: Promise.resolve({ ref: "ord_other" }) },
+      );
+    },
+  },
+  {
+    id: "UC-SC-80",
+    label: "PATCH /api/products/{id} hides another producer's product",
+    expectedStatus: 404,
+    run: async () => {
+      patchProduct.mockResolvedValueOnce(null);
+      return patchProducerProduct(
+        new Request("https://example.test/api/products/prod_other", {
+          method: "PATCH",
+          body: JSON.stringify({ name: "Nope" }),
+        }),
+        { params: Promise.resolve({ id: "prod_other" }) },
+      );
+    },
+  },
   {
     id: "UC-SC-81",
     label: "PATCH /api/feedback/{id} rejects non-owner",
@@ -121,6 +198,13 @@ const idorMatrix: IdorMatrixCase[] = [
           body: JSON.stringify({ feedbackVoteDailyLimit: 25 }),
         }),
       ),
+  },
+  {
+    id: "UC-SC-83",
+    label: "GET /api/admin/users rejects non-admin session",
+    expectedStatus: 403,
+    run: async () =>
+      getAdminUsers(new Request("https://example.test/api/admin/users")),
   },
   {
     id: "UC-SC-84",
@@ -194,6 +278,23 @@ const idorMatrix: IdorMatrixCase[] = [
       ),
   },
   {
+    id: "UC-SC-88",
+    label: "PATCH /api/skills-wanted/{id} rejects another producer's entry",
+    expectedStatus: 403,
+    run: async () => {
+      updateSkillWanted.mockRejectedValueOnce(
+        new SkillWantedServiceError("Forbidden", 403),
+      );
+      return patchSkillWanted(
+        new Request("https://example.test/api/skills-wanted/sw_other", {
+          method: "PATCH",
+          body: JSON.stringify({ skill: "Nope" }),
+        }),
+        { params: Promise.resolve({ id: "sw_other" }) },
+      );
+    },
+  },
+  {
     id: "UC-SC-89",
     label: "POST /api/feedback/{id}/vote rejects duplicate vote",
     expectedStatus: 409,
@@ -212,6 +313,39 @@ const idorMatrix: IdorMatrixCase[] = [
     },
   },
   {
+    id: "UC-SC-90",
+    label: "POST /api/orders/{ref}/confirm-receipt rejects non-owner",
+    expectedStatus: 403,
+    run: async () => {
+      confirmBuyerOrderReceipt.mockRejectedValueOnce(
+        new OrderServiceError(ORDER_NOT_OWNED_MESSAGE, 403),
+      );
+      return postConfirmReceipt(
+        new Request("https://example.test/api/orders/ord_other/confirm-receipt", {
+          method: "POST",
+        }),
+        { params: Promise.resolve({ ref: "ord_other" }) },
+      );
+    },
+  },
+  {
+    id: "UC-SC-91",
+    label: "POST /api/auctions/{id}/confirm rejects non-winner",
+    expectedStatus: 403,
+    run: async () => {
+      confirmAuctionWinWithNotify.mockRejectedValueOnce(
+        new AuctionServiceError(BID_CONFIRM_NOT_WINNER_MESSAGE, 403),
+      );
+      return postAuctionConfirm(
+        new Request("https://example.test/api/auctions/a1/confirm", {
+          method: "POST",
+          body: JSON.stringify({ fulfillmentMethod: "pickup" }),
+        }),
+        { params: Promise.resolve({ id: "a1" }) },
+      );
+    },
+  },
+  {
     id: "UC-SC-92",
     label: "GET /api/producer/orders/{ref} hides another producer's order",
     expectedStatus: 404,
@@ -219,6 +353,23 @@ const idorMatrix: IdorMatrixCase[] = [
       loadProducerOrderDetail.mockResolvedValueOnce(null);
       return getProducerOrder(
         new Request("https://example.test/api/producer/orders/ord_other"),
+        { params: Promise.resolve({ ref: "ord_other" }) },
+      );
+    },
+  },
+  {
+    id: "UC-SC-93",
+    label: "POST /api/orders/{ref}/mark-picked-up hides another producer's order",
+    expectedStatus: 404,
+    run: async () => {
+      markProducerOrderPickedUp.mockRejectedValueOnce(
+        new OrderServiceError("Not found", 404),
+      );
+      return postMarkPickedUp(
+        new Request("https://example.test/api/orders/ord_other/mark-picked-up", {
+          method: "POST",
+          body: JSON.stringify({ mode: "as_confirmed" }),
+        }),
         { params: Promise.resolve({ ref: "ord_other" }) },
       );
     },
@@ -272,7 +423,7 @@ describe("T10.3 IDOR authorization matrix", () => {
   });
 
   it.each(idorMatrix)("$id: $label", async (row) => {
-    if (row.id === "UC-SC-87") {
+    if (row.id === "UC-SC-83" || row.id === "UC-SC-87") {
       requireAdmin.mockResolvedValueOnce(forbiddenAdminAuth);
     }
 
