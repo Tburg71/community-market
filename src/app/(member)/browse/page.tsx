@@ -12,19 +12,7 @@ export default async function BrowsePage() {
 
   return (
     <>
-      <AppHeader
-        title="Browse"
-        backHref="/"
-        action={
-          <a
-            href="/settings"
-            className="flex h-11 w-11 items-center justify-center text-xs font-semibold text-primary"
-            aria-label="Delivery ZIP settings"
-          >
-            ZIP
-          </a>
-        }
-      />
+      <AppHeader title="Browse" backHref="/" />
       <main>
         <BrowseView />
       </main>
