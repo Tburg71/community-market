@@ -1,3 +1,5 @@
+import { Settings } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BrowseView } from "@/components/member/browse-view";
@@ -16,13 +18,13 @@ export default async function BrowsePage() {
         title="Browse"
         backHref="/"
         action={
-          <a
+          <Link
             href="/settings"
-            className="flex h-11 w-11 items-center justify-center text-xs font-semibold text-primary"
-            aria-label="Delivery ZIP settings"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-neutral-900"
+            aria-label="Settings"
           >
-            ZIP
-          </a>
+            <Settings size={24} aria-hidden />
+          </Link>
         }
       />
       <main>
