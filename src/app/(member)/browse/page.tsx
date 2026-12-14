@@ -1,5 +1,3 @@
-import { Settings } from "lucide-react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BrowseView } from "@/components/member/browse-view";
@@ -14,19 +12,7 @@ export default async function BrowsePage() {
 
   return (
     <>
-      <AppHeader
-        title="Browse"
-        backHref="/"
-        action={
-          <Link
-            href="/settings"
-            className="flex h-11 w-11 items-center justify-center rounded-md text-neutral-900"
-            aria-label="Settings"
-          >
-            <Settings size={24} aria-hidden />
-          </Link>
-        }
-      />
+      <AppHeader title="Browse" backHref="/" />
       <main>
         <BrowseView />
       </main>

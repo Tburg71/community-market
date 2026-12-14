@@ -169,7 +169,7 @@ All member and producer screens are designed mobile-first and must work cleanly 
 │ [Primary action]                │
 ├─────────────────────────────────┤
 │ Bottom nav (sticky, 64px)       │
-│ Home Browse Skills Activity ... │
+│ Home Browse Skills Activity Feedback Settings │
 └─────────────────────────────────┘
 ```
 
@@ -189,14 +189,14 @@ All member and producer screens are designed mobile-first and must work cleanly 
 - Shadow `shadow-sticky` above it to separate from content.
 
 **Bottom nav (sticky, 64px + safe-area)**
-- 5 tabs, equal width, icon (24px) + label (12px) stacked vertically.
+- 6 tabs (member), 5 tabs (producer), equal width, icon (24px) + label (12px) stacked vertically.
 - Active tab: primary color icon and label.
 - Inactive tab: neutral-700 icon and label.
 - Tap target: full 64px height, min 44px width per tab.
 
 ### 2.3 Navigation models
 
-**Member bottom nav (5 tabs)**
+**Member bottom nav (6 tabs)**
 
 | Tab | Icon | Destination |
 |---|---|---|
@@ -205,6 +205,7 @@ All member and producer screens are designed mobile-first and must work cleanly 
 | Skills | `briefcase` | Skills wanted board |
 | Activity | `list` | Orders, bids, queue |
 | Feedback | `message-circle` | Feedback board |
+| Settings | `settings` | Settings hub (`/settings`) |
 
 **Producer bottom nav (5 tabs)**
 
@@ -898,7 +899,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **Layout**
 ```
 ┌─────────────────────────────────────────┐
-│ ☰  Community Food Co-op        🔍  ⚙  │  Header
+│ ☰  Community Food Co-op        🔍       │  Header
 ├─────────────────────────────────────────┤
 │                                         │
 │  ┌───────────────────────────────────┐  │
@@ -944,7 +945,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  [Load more producers]                  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │  Bottom nav
+│  🏠      🔍      ⭐      📋      💬      ⚙  │  Bottom nav
 └─────────────────────────────────────────┘
 ```
 
@@ -960,7 +961,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Tap product card → product detail (M5).
 - Tap "Queue" on sold-out card → queue entry flow.
 - Tap search icon → search overlay (v1.15 scope TBD — may be an inline search).
-- Tap settings icon → Settings (M17).
+- Tap **Settings** tab in bottom nav → Settings hub (M17).
 - Scroll to load more producers.
 
 **Accessibility**
@@ -982,7 +983,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **Layout**
 ```
 ┌─────────────────────────────────────────┐
-│ ← Browse                     🔍         │
+│ ← Browse                                │
 ├─────────────────────────────────────────┤
 │  ┌───────────────────────────────────┐  │
 │  │ 🔍 Search products...             │  │  Search bar
@@ -1014,7 +1015,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  [Load more]                            │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -1023,6 +1024,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Search and filters are more prominent.
 - Sort options (Recommended, Newest, Price low-high, Price high-low, Availability).
 - Supports "load more" pagination.
+- Header has back only (no header actions); reach Settings via bottom nav.
 
 **States**
 - **Default, filtered, empty (no results), loading, error.**
@@ -1297,7 +1299,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  └───────────────────────────────────┘  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -1643,7 +1645,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  [Load more]                            │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -1729,12 +1731,13 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  └───────────────────────────────────┘  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
 **Notes**
 - If the member is also a producer, an additional group "Producer settings" appears above with dashboard-related links.
+- **Settings** bottom-nav tab is active on `/settings` and all settings sub-routes.
 
 ---
 
@@ -1851,7 +1854,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  └───────────────────────────────────┘  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -1904,7 +1907,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  (2 of 10 max)                          │  Cap indicator
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
