@@ -28,3 +28,17 @@ export function isStaticBuildAsset(pathname: string): boolean {
 export function isPrecachePath(pathname: string): boolean {
   return (PRECACHE_PATHS as readonly string[]).includes(pathname);
 }
+
+/**
+ * Document navigations while online: return the network response (including 4xx/5xx).
+ * Offline shell is only when the browser is offline or the network fetch fails.
+ */
+export function shouldUseOfflineShellForDocumentNavigate(
+  browserOnline: boolean,
+  networkFetchFailed: boolean,
+): boolean {
+  if (!browserOnline) {
+    return true;
+  }
+  return networkFetchFailed;
+}
