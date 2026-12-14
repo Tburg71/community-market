@@ -1,7 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import { AdminUsersDirectory } from "@/components/admin/admin-users-directory";
-import { ProducerApplicationsView } from "@/components/admin/producer-applications-view";
+import { AdminUsersMainContent } from "@/components/admin/admin-users-main-content";
 import { listAdminUsers } from "@/lib/admin/user-management/service";
 import { listPendingProducerApplications } from "@/lib/producer-application/service";
 
@@ -35,26 +34,18 @@ export default async function AdminUsersPage({
         <h1 className="text-2xl font-bold text-neutral-900">Users</h1>
         <p className="mt-2 max-w-2xl text-sm text-neutral-700">
           Member and producer directory with admin actions. Tap a person for
-          remove, promote, or demote. Producer applications awaiting review are
-          listed below.
+          remove, promote, or demote. Pending producer applications appear
+          first, then the directory below.
         </p>
       </div>
 
-      <AdminUsersDirectory
-        initialUsers={userList.users}
-        initialNextCursor={userList.nextCursor}
-        totalCount={userList.totalCount}
+      <AdminUsersMainContent
+        userList={userList}
+        applications={applications}
         search={search}
         filter={filter}
         status={status}
       />
-
-      <section className="space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-          Producer requests
-        </h2>
-        <ProducerApplicationsView applications={applications} />
-      </section>
     </div>
   );
 }
