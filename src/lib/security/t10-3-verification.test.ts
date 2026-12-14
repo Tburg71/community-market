@@ -57,14 +57,21 @@ const IDOR_COVERAGE: { id: string; testFile: string }[] = [
 
 /** Shallow rows reinforced with route/service matrix in t10-3-idor-matrix.test.ts */
 const IDOR_MATRIX_UC_IDS = [
+  "UC-SC-79",
+  "UC-SC-80",
   "UC-SC-81",
   "UC-SC-82",
+  "UC-SC-83",
   "UC-SC-84",
   "UC-SC-85",
   "UC-SC-86",
   "UC-SC-87",
+  "UC-SC-88",
   "UC-SC-89",
+  "UC-SC-90",
+  "UC-SC-91",
   "UC-SC-92",
+  "UC-SC-93",
   "UC-SC-94",
   "UC-SC-95",
 ] as const;
