@@ -1,6 +1,7 @@
 /** Stable keys persisted on `SmsMessage.template_key` (§8.2). */
 export const SMS_TEMPLATE_KEYS = {
   orderCreated: "order_created",
+  orderCancelled: "order_cancelled",
   tradeOffer: "trade_offer",
   queueJoined: "queue_joined",
   queuePromoted: "queue_promoted",

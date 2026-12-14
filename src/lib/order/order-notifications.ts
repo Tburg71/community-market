@@ -5,6 +5,8 @@ import { loadTransactionalSmsTarget } from "@/lib/sms/person-phone";
 import { sendTransactionalSms } from "@/lib/sms/send-transactional";
 import {
   memberFirstName,
+  renderOrderCancelledMemberBody,
+  renderOrderCancelledProducerBody,
   renderOrderCreatedBody,
   renderTradeOfferBody,
 } from "@/lib/sms/templates";
@@ -104,13 +106,75 @@ export async function dispatchSkillsTradeOrderNotification(input: {
   });
 }
 
-export function dispatchOrderCancelledNotification(input: {
+function orderCancelledProductLabel(order: {
+  batch: { product: { name: string } } | null;
+  items: Array<{ product: { name: string } }>;
+  skillsWanted: Array<{ skillWanted: { skill: string } }>;
+}): string {
+  const fromBatch = order.batch?.product.name?.trim();
+  if (fromBatch) return fromBatch;
+  const fromItem = order.items[0]?.product.name?.trim();
+  if (fromItem) return fromItem;
+  const skills = order.skillsWanted
+    .map((row) => row.skillWanted.skill.trim())
+    .filter(Boolean);
+  if (skills.length > 0) return skills.join(", ");
+  return "your order";
+}
+
+export async function dispatchOrderCancelledNotification(input: {
   orderId: string;
   producerId: string;
   memberId: string;
   batchId: string | null;
   cancelledBy?: "member" | "producer";
   cancelReason?: string;
-}): void {
-  console.info("order cancelled notification (SMS deferred)", input);
+}): Promise<void> {
+  const cancelledBy = input.cancelledBy ?? "member";
+  const recipientId =
+    cancelledBy === "producer" ? input.memberId : input.producerId;
+
+  const target = await loadTransactionalSmsTarget(recipientId);
+  if (!target) return;
+
+  const order = await prisma.order.findUnique({
+    where: { id: input.orderId },
+    select: {
+      batch: { select: { product: { select: { name: true } } } },
+      items: {
+        take: 1,
+        select: { product: { select: { name: true } } },
+      },
+      skillsWanted: {
+        take: 3,
+        select: { skillWanted: { select: { skill: true } } },
+      },
+      producer: { select: { displayName: true } },
+      member: { select: { displayName: true } },
+    },
+  });
+  if (!order) return;
+
+  const productName = orderCancelledProductLabel(order);
+
+  const body =
+    cancelledBy === "producer"
+      ? renderOrderCancelledMemberBody({
+          productName,
+          producerName: order.producer.displayName,
+          cancelReason: input.cancelReason,
+          orderId: input.orderId,
+        })
+      : renderOrderCancelledProducerBody({
+          memberFirstName: memberFirstName(order.member.displayName),
+          productName,
+          orderId: input.orderId,
+        });
+
+  await sendTransactionalSms({
+    to: target.phone,
+    personId: target.personId,
+    templateKey: SMS_TEMPLATE_KEYS.orderCancelled,
+    body,
+  });
 }

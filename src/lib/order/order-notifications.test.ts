@@ -19,7 +19,10 @@ vi.mock("@/lib/db", () => ({
 
 import { prisma } from "@/lib/db";
 
-import { dispatchOrderCreatedNotification } from "./order-notifications";
+import {
+  dispatchOrderCancelledNotification,
+  dispatchOrderCreatedNotification,
+} from "./order-notifications";
 
 describe("dispatchOrderCreatedNotification", () => {
   beforeEach(() => {
@@ -122,5 +125,110 @@ describe("dispatchOrderCreatedNotification", () => {
     });
 
     expect(sendTransactionalSms).toHaveBeenCalledOnce();
+  });
+});
+
+describe("dispatchOrderCancelledNotification", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendTransactionalSms.mockResolvedValue(undefined);
+  });
+
+  it("notifies producer when member cancels", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: "+15559876543",
+    } as never);
+    vi.mocked(prisma.order.findUnique).mockResolvedValue({
+      batch: { product: { name: "Farm eggs" } },
+      items: [],
+      skillsWanted: [],
+      producer: { displayName: "Hill Farm" },
+      member: { displayName: "Alex Rivera" },
+    } as never);
+
+    await dispatchOrderCancelledNotification({
+      orderId: "order_1",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: "batch_1",
+      cancelledBy: "member",
+    });
+
+    expect(sendTransactionalSms).toHaveBeenCalledWith({
+      to: "+15559876543",
+      personId: "producer_1",
+      templateKey: "order_cancelled",
+      body: "Alex cancelled their order for Farm eggs. https://example.test/producer/orders/order_1",
+    });
+  });
+
+  it("notifies member when producer cancels with reason", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: "+15551112222",
+    } as never);
+    vi.mocked(prisma.order.findUnique).mockResolvedValue({
+      batch: { product: { name: "Goat share" } },
+      items: [],
+      skillsWanted: [],
+      producer: { displayName: "Hill Farm LLC" },
+      member: { displayName: "Sam Lee" },
+    } as never);
+
+    await dispatchOrderCancelledNotification({
+      orderId: "order_2",
+      producerId: "producer_1",
+      memberId: "member_2",
+      batchId: "batch_1",
+      cancelledBy: "producer",
+      cancelReason: "Out of stock this week",
+    });
+
+    expect(sendTransactionalSms).toHaveBeenCalledWith({
+      to: "+15551112222",
+      personId: "member_2",
+      templateKey: "order_cancelled",
+      body: "Your order for Goat share from Hill was cancelled. Reason: Out of stock this week. https://example.test/order/order_2",
+    });
+  });
+
+  it("sends transactional SMS when recipient has marketing opt-out", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: "+15551112222",
+      smsOptIn: false,
+    } as never);
+    vi.mocked(prisma.order.findUnique).mockResolvedValue({
+      batch: null,
+      items: [{ product: { name: "Honey" } }],
+      skillsWanted: [],
+      producer: { displayName: "Bee Co" },
+      member: { displayName: "Sam" },
+    } as never);
+
+    await dispatchOrderCancelledNotification({
+      orderId: "order_3",
+      producerId: "producer_1",
+      memberId: "member_2",
+      batchId: null,
+      cancelledBy: "producer",
+    });
+
+    expect(sendTransactionalSms).toHaveBeenCalledOnce();
+  });
+
+  it("skips SMS when recipient has no phone", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: null,
+    } as never);
+
+    await dispatchOrderCancelledNotification({
+      orderId: "order_1",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: null,
+      cancelledBy: "member",
+    });
+
+    expect(sendTransactionalSms).not.toHaveBeenCalled();
+    expect(prisma.order.findUnique).not.toHaveBeenCalled();
   });
 });
