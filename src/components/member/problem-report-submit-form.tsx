@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
+  MemberStickyCtaBar,
+  memberStickyCtaContentPaddingStyle,
+} from "@/components/layout/member-sticky-cta-bar";
+import {
   PROBLEM_REPORT_BUG_NOTE,
   PROBLEM_REPORT_DESCRIPTION_HINT,
   PROBLEM_REPORT_SCREENSHOT_HINT,
@@ -136,7 +140,10 @@ export function ProblemReportSubmitForm({ initialPageUrl }: { initialPageUrl: st
   }
 
   return (
-    <div className="flex flex-col pb-28">
+    <div
+      className="flex flex-col"
+      style={memberStickyCtaContentPaddingStyle(Boolean(error))}
+    >
       <div className="space-y-4 px-4 py-4">
         <p className="rounded-md bg-neutral-100 px-3 py-3 text-sm text-neutral-800">
           {PROBLEM_REPORT_BUG_NOTE}
@@ -225,15 +232,9 @@ export function ProblemReportSubmitForm({ initialPageUrl }: { initialPageUrl: st
           </Link>
           .
         </p>
-
-        {error ? (
-          <p className="text-sm font-medium text-danger" role="alert">
-            {error}
-          </p>
-        ) : null}
       </div>
 
-      <div className="fixed bottom-16 left-0 right-0 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3">
+      <MemberStickyCtaBar error={error}>
         <button
           type="button"
           disabled={pending || screenshotUploading}
@@ -242,7 +243,7 @@ export function ProblemReportSubmitForm({ initialPageUrl }: { initialPageUrl: st
         >
           {pending ? "Submitting…" : "Submit report"}
         </button>
-      </div>
+      </MemberStickyCtaBar>
     </div>
   );
 }
