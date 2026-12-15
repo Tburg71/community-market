@@ -189,6 +189,13 @@ enum FeedbackStatus {
   declined
 }
 
+enum ProblemReportStatus {
+  open
+  investigating
+  resolved
+  closed
+}
+
 enum AdminActionKind {
   producer_request_decision
   role_change
@@ -198,6 +205,7 @@ enum AdminActionKind {
   entity_cancellation
   trust_rating_void
   feedback_moderation
+  problem_report_moderation
   dispute_action
   system_config_change
   promotion_change
@@ -213,6 +221,7 @@ enum TargetEntityType {
   order
   order_trust_rating
   feedback
+  problem_report
   dispute
   promotion
   system_config
@@ -312,6 +321,7 @@ model Person {
   mediaUploads          MediaUpload[]
   feedbackPosts         Feedback[]
   feedbackVotes         FeedbackVote[]
+  problemReports        ProblemReport[]
   adminActions          AdminAction[]       @relation("AdminActor")
   adminActionTargets    AdminAction[]       @relation("AdminActionTargetPerson")
   bids                  Bid[]
@@ -772,6 +782,25 @@ model FeedbackVote {
 
   @@unique([feedbackId, personId])
   @@map("feedback_vote")
+}
+
+model ProblemReport {
+  id          String              @id @default(cuid())
+  personId    String              @map("person_id")
+  title       String
+  description String
+  pageUrl     String?             @map("page_url")
+  userAgent   String?             @map("user_agent")
+  status      ProblemReportStatus @default(open)
+  adminNote   String?             @map("admin_note")
+  createdAt   DateTime            @default(now()) @map("created_ts")
+  updatedAt   DateTime            @updatedAt @map("updated_ts")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("problem_report")
 }
 
 model SystemConfig {

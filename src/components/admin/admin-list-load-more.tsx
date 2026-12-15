@@ -5,7 +5,7 @@ export function AdminListLoadMore({
   nextCursor,
   status,
 }: {
-  basePath: "/admin/feedback" | "/admin/disputes";
+  basePath: "/admin/feedback" | "/admin/disputes" | "/admin/problem-reports";
   nextCursor: string | null;
   status?: string;
 }) {

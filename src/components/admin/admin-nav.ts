@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   AlertTriangle,
   BarChart3,
+  Bug,
   ClipboardList,
   Gavel,
   Image,
@@ -37,6 +38,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: "Moderation", href: "/admin/moderation", icon: Shield },
   { label: "Disputes", href: "/admin/disputes", icon: Scale },
   { label: "Feedback", href: "/admin/feedback", icon: MessageSquare },
+  { label: "Problem reports", href: "/admin/problem-reports", icon: Bug },
   { label: "Subscriptions", href: "/admin/subscriptions", icon: Sparkles },
   { label: "Media", href: "/admin/media", icon: Image },
   { label: "Keyword alerts", href: "/admin/keywords", icon: KeyRound },

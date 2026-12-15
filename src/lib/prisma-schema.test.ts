@@ -107,6 +107,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   ],
   MediaUploadStatus: ["pending", "processing", "ready", "failed", "orphaned"],
   FeedbackStatus: ["open", "planned", "in_progress", "done", "declined"],
+  ProblemReportStatus: ["open", "investigating", "resolved", "closed"],
   AdminActionKind: [
     "producer_request_decision",
     "role_change",
@@ -116,6 +117,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "entity_cancellation",
     "trust_rating_void",
     "feedback_moderation",
+    "problem_report_moderation",
     "dispute_action",
     "system_config_change",
     "promotion_change",
@@ -130,6 +132,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "order",
     "order_trust_rating",
     "feedback",
+    "problem_report",
     "dispute",
     "promotion",
     "system_config",

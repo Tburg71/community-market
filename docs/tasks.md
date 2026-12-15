@@ -915,6 +915,27 @@ Part 2 (Phases 6–10) follows in the next message.
 
 ---
 
+### T9.5 — Problem reports (private bug channel)
+
+**Use case:** UC-B-40, UC-A-22  
+**Goal:** Separate private bug/broken-behavior reporting from the public Feedback board (ideas/features stay on M15/M16 per §5.14).
+
+**Acceptance criteria:**
+- [x] `ProblemReport` model + migration: `title`, required `description`, optional `page_url`, optional `user_agent` (server-captured), `status` (`open | investigating | resolved | closed`), `admin_note`, `person_id`, timestamps.
+- [x] `POST /api/problem-reports` — member session required; validation; 401/403 for anonymous.
+- [x] `GET /api/admin/problem-reports` — `requireAdmin`; cursor pagination; 403 for non-admin.
+- [x] Admin `PATCH` routes for status and internal admin note with reason; `AdminAction` (`problem_report_moderation`, `target_entity_type = problem_report`).
+- [x] Member UI: Settings hub link → M27 `/settings/report-problem` — thank-you state, no SMS; page URL pre-fill on client; copy distinguishes Feedback vs bugs.
+- [x] Admin UI: `/admin/problem-reports` in nav; list + inline triage (submitter visible).
+- [x] Feedback submit copy unchanged (platform improvements / feature requests only).
+- [x] Tests: member submit auth, validation, admin list 403, user-agent forwarding on POST.
+- [x] Spec updates: `docs/design.md` §5.21, §7.25, §9.12.1; `docs/ui.md` M17/M27, A13a; `docs/use-cases.md` UC-B-40, UC-A-22.
+
+**Spec sections:** §5.14, §5.21, §7.25, §9.12.1, `docs/ui.md` M27, A13a  
+**Verification:** Sign in as member → Settings → Report a problem → submit → thank-you; item absent on `/feedback`; sign in as admin → Problem reports → see submitter and body; change status with reason → audit log entry; non-admin `GET /api/admin/problem-reports` → 403.
+
+---
+
 ### T10.5 — Production launch checklist
 
 **Status (main):** Open — `docs/production-runbook.md` and `docs/production-launch-checklist.md` map repo vs ops owners; `vercel.json` cron paths match `POST /api/cron/*`. Production domain, media/SMS accounts, legal copy, backups, and prod smoke remain operator work.
@@ -950,9 +971,9 @@ Part 2 (Phases 6–10) follows in the next message.
 | 6: Queue and trade | T6.1–T6.3 | 1 wk |
 | 7: SMS notifications | T7.1–T7.4 | 1 wk |
 | 8: Admin | T8.1–T8.7 | 1.5 wks |
-| 9: Feedback, Support, Skills, Anti-gaming | T9.1–T9.4 | 1 wk |
+| 9: Feedback, Support, Skills, Anti-gaming | T9.1–T9.5 | 1 wk |
 | 10: Polish and launch | T10.1–T10.5 | 1 wk |
-| **Total** | **45 tasks** | **~14.5 weeks** |
+| **Total** | **46 tasks** | **~14.5 weeks** |
 
 The estimate has grown from earlier (9–12 weeks) due to the accumulated anti-gaming, admin, and settlement features. If time-to-launch is critical, tasks can be re-prioritized — see the note below.
 
