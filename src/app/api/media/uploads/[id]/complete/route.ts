@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { requireSession } from "@/lib/api/session-auth";
 import { processReadyImageUpload } from "@/lib/media/process-image-upload";
+import { processReadyProblemReportScreenshotUpload } from "@/lib/media/process-problem-report-screenshot-upload";
 import { processReadyQrUpload } from "@/lib/media/process-qr-upload";
 import { finalizeVideoUpload } from "@/lib/media/finalize-video-upload";
 import { isMuxConfigured } from "@/lib/media/storage-config";
@@ -35,6 +36,14 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (upload.kind === "qr") {
     const result = await processReadyQrUpload(id, sessionAuth.userId);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+  } else if (upload.kind === "problem_report_screenshot") {
+    const result = await processReadyProblemReportScreenshotUpload(
+      id,
+      sessionAuth.userId,
+    );
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }

@@ -88,6 +88,7 @@ describe("POST /api/problem-reports", () => {
         title: "Checkout error",
         description: "1. Open cart\n2. Tap checkout\n3. Spinner forever",
         pageUrl: "https://example.test/cart",
+        screenshotMediaUploadId: null,
       },
       "TestAgent/1.0",
     );

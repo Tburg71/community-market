@@ -42,6 +42,17 @@ async function isPaymentQrUploadReferenced(row: MediaUpload): Promise<boolean> {
   return hit != null;
 }
 
+async function isProblemReportScreenshotReferenced(
+  row: MediaUpload,
+): Promise<boolean> {
+  if (row.kind !== "problem_report_screenshot") return false;
+  const hit = await prisma.problemReport.findFirst({
+    where: { screenshotMediaUploadId: row.id },
+    select: { id: true },
+  });
+  return hit != null;
+}
+
 export async function cleanupOrphanedMediaUploads(
   now: Date = new Date(),
 ): Promise<{ cleaned: number }> {
@@ -57,8 +68,19 @@ export async function cleanupOrphanedMediaUploads(
 
   let cleaned = 0;
   for (const row of orphans) {
-    if (row.kind === "image" || row.kind === "producer_logo" || row.kind === "qr") {
+    if (
+      row.kind === "image" ||
+      row.kind === "producer_logo" ||
+      row.kind === "qr" ||
+      row.kind === "problem_report_screenshot"
+    ) {
       if (row.kind === "qr" && (await isPaymentQrUploadReferenced(row))) {
+        continue;
+      }
+      if (
+        row.kind === "problem_report_screenshot" &&
+        (await isProblemReportScreenshotReferenced(row))
+      ) {
         continue;
       }
       await deleteImageUploadObjects(row);

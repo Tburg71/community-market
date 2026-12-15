@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
-import type { CreateProblemReportBody } from "@/lib/problem-reports/validation";
 import { PROBLEM_REPORT_USER_AGENT_MAX_LENGTH } from "@/lib/problem-reports/constants";
+import { validateProblemReportScreenshotUpload } from "@/lib/problem-reports/screenshot-validation";
+import type { CreateProblemReportBody } from "@/lib/problem-reports/validation";
 
 export type ServiceError = { ok: false; status: number; error: string };
 export type ServiceOk<T> = { ok: true; data: T };
@@ -16,6 +17,20 @@ export async function createMemberProblemReport(
       trimmedAgent.slice(0, PROBLEM_REPORT_USER_AGENT_MAX_LENGTH)
     : null;
 
+  if (body.screenshotMediaUploadId) {
+    const screenshot = await validateProblemReportScreenshotUpload(
+      memberId,
+      body.screenshotMediaUploadId,
+    );
+    if (!screenshot.ok) {
+      return {
+        ok: false,
+        status: screenshot.status,
+        error: screenshot.error,
+      };
+    }
+  }
+
   const row = await prisma.problemReport.create({
     data: {
       personId: memberId,
@@ -23,6 +38,7 @@ export async function createMemberProblemReport(
       description: body.description,
       pageUrl: body.pageUrl,
       userAgent: storedAgent,
+      screenshotMediaUploadId: body.screenshotMediaUploadId,
     },
     select: { id: true },
   });

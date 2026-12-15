@@ -171,6 +171,7 @@ enum MediaUploadKind {
   qr
   producer_logo
   producer_profile_video
+  problem_report_screenshot
 }
 
 enum MediaUploadStatus {
@@ -746,8 +747,9 @@ model MediaUpload {
 
   person              Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
   product             Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
-  producerLogoFor     ProducerProfile[] @relation("ProducerLogo")
-  producerVideoFor    ProducerProfile[] @relation("ProducerProfileVideo")
+  producerLogoFor              ProducerProfile[] @relation("ProducerLogo")
+  producerVideoFor             ProducerProfile[] @relation("ProducerProfileVideo")
+  problemReportScreenshotFor   ProblemReport?
 
   @@index([personId])
   @@index([productId])
@@ -792,11 +794,13 @@ model ProblemReport {
   pageUrl     String?             @map("page_url")
   userAgent   String?             @map("user_agent")
   status      ProblemReportStatus @default(open)
-  adminNote   String?             @map("admin_note")
-  createdAt   DateTime            @default(now()) @map("created_ts")
-  updatedAt   DateTime            @updatedAt @map("updated_ts")
+  adminNote               String?             @map("admin_note")
+  screenshotMediaUploadId String?             @unique @map("screenshot_media_upload_id")
+  createdAt               DateTime            @default(now()) @map("created_ts")
+  updatedAt               DateTime            @updatedAt @map("updated_ts")
 
-  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  person                Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  screenshotMediaUpload MediaUpload? @relation(fields: [screenshotMediaUploadId], references: [id], onDelete: SetNull)
 
   @@index([personId])
   @@index([status, createdAt(sort: Desc)])

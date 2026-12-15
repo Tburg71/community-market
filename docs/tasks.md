@@ -921,14 +921,14 @@ Part 2 (Phases 6–10) follows in the next message.
 **Goal:** Separate private bug/broken-behavior reporting from the public Feedback board (ideas/features stay on M15/M16 per §5.14).
 
 **Acceptance criteria:**
-- [x] `ProblemReport` model + migration: `title`, required `description`, optional `page_url`, optional `user_agent` (server-captured), `status` (`open | investigating | resolved | closed`), `admin_note`, `person_id`, timestamps.
+- [x] `ProblemReport` model + migration: `title`, required `description`, optional `page_url`, optional `screenshot_media_upload_id` (optional single screenshot), optional `user_agent` (server-captured), `status` (`open | investigating | resolved | closed`), `admin_note`, `person_id`, timestamps.
 - [x] `POST /api/problem-reports` — member session required; validation; 401/403 for anonymous.
 - [x] `GET /api/admin/problem-reports` — `requireAdmin`; cursor pagination; 403 for non-admin.
 - [x] Admin `PATCH` routes for status and internal admin note with reason; `AdminAction` (`problem_report_moderation`, `target_entity_type = problem_report`).
 - [x] Member UI: Settings hub link → M27 `/settings/report-problem` — thank-you state, no SMS; page URL pre-fill on client; copy distinguishes Feedback vs bugs.
 - [x] Admin UI: `/admin/problem-reports` in nav; list + inline triage (submitter visible).
 - [x] Feedback submit copy unchanged (platform improvements / feature requests only).
-- [x] Tests: member submit auth, validation, admin list 403, user-agent forwarding on POST.
+- [x] Tests: member submit auth, validation, admin list 403, user-agent forwarding on POST; screenshot optional on submit; reject foreign screenshot upload id.
 - [x] Spec updates: `docs/design.md` §5.21, §7.25, §9.12.1; `docs/ui.md` M17/M27, A13a; `docs/use-cases.md` UC-B-40, UC-A-22.
 
 **Spec sections:** §5.14, §5.21, §7.25, §9.12.1, `docs/ui.md` M27, A13a  

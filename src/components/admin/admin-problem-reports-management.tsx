@@ -114,6 +114,25 @@ function ProblemReportRow({ item }: { item: AdminProblemReportListItem }) {
               User agent: {item.userAgent}
             </p>
           ) : null}
+          {item.screenshot ? (
+            <div className="mt-3">
+              <p className="text-xs font-semibold text-neutral-700">Screenshot</p>
+              <a
+                href={item.screenshot.viewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-flex items-center gap-2 text-sm text-primary"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.screenshot.thumbUrl}
+                  alt="Report screenshot thumbnail"
+                  className="h-20 w-20 rounded-md border border-neutral-200 object-cover"
+                />
+                <span className="font-semibold underline">Open full image</span>
+              </a>
+            </div>
+          ) : null}
         </div>
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${STATUS_CLASS[item.status]}`}

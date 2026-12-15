@@ -1778,6 +1778,10 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  │ https://…/cart  (pre-filled)      │  │
 │  └───────────────────────────────────┘  │
 │                                         │
+│  Screenshot (optional)                  │
+│  [ Add screenshot ] or thumb + Remove   │
+│  One image; resized before upload.      │
+│                                         │
 ├─────────────────────────────────────────┤
 │  [ Submit report ]                      │  Sticky CTA
 └─────────────────────────────────────────┘
@@ -1789,6 +1793,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **Notes**
 - No member list of past reports in v1.
 - User agent is captured server-side on submit (not shown to the member).
+- Screenshot uses the same direct-to-R2 flow as payment QR/product images (client WebP resize; no bytes through API).
 
 ---
 
@@ -3582,6 +3587,7 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 │          │  │ Alice (alice@…) · 2h ago             │  │
 │          │  │ Steps…                               │  │
 │          │  │ Page: /cart · UA: …                  │  │
+│          │  │ Screenshot: [thumb] Open full image   │  │
 │          │  │ Status ▾  Reason…  [Update]          │  │
 │          │  │ Internal note…  [Save]               │  │
 │          │  └────────────────────────────────────┘  │
