@@ -104,6 +104,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "qr",
     "producer_logo",
     "producer_profile_video",
+    "problem_report_screenshot",
   ],
   MediaUploadStatus: ["pending", "processing", "ready", "failed", "orphaned"],
   FeedbackStatus: ["open", "planned", "in_progress", "done", "declined"],

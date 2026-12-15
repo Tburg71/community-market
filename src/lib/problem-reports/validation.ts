@@ -38,10 +38,22 @@ const pageUrlSchema = z
     return value;
   });
 
+const screenshotMediaUploadIdSchema = z
+  .string()
+  .trim()
+  .min(1, "Invalid screenshot upload id.")
+  .optional()
+  .nullable()
+  .transform((value) => {
+    if (value == null || value.length === 0) return null;
+    return value;
+  });
+
 export const createProblemReportBodySchema = z.object({
   title: titleSchema,
   description: descriptionSchema,
   pageUrl: pageUrlSchema,
+  screenshotMediaUploadId: screenshotMediaUploadIdSchema,
 });
 
 export type CreateProblemReportBody = z.infer<typeof createProblemReportBodySchema>;

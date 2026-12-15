@@ -393,7 +393,7 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 
 ### 5.21 Problem reports
 
-**Fields:** `title` (required), `description` (required — include steps to reproduce), `page_url` (optional; client may pre-fill from `window.location`), `user_agent` (optional; stored from the `User-Agent` request header on submit, not from the client body), `status` (`open | investigating | resolved | closed`), `admin_note` (nullable, **admin-only**), `created_ts`, `updated_ts`.
+**Fields:** `title` (required), `description` (required — include steps to reproduce), `page_url` (optional; client may pre-fill from `window.location`), optional `screenshot_media_upload_id` (nullable FK → `MediaUpload` with `kind = problem_report_screenshot`; at most one screenshot per report; direct-to-R2 upload with client resize per §media rules), `user_agent` (optional; stored from the `User-Agent` request header on submit, not from the client body), `status` (`open | investigating | resolved | closed`), `admin_note` (nullable, **admin-only**), `created_ts`, `updated_ts`.
 
 **Member rules:**
 - Any logged-in member can submit via Settings → **Report a problem** (`/settings/report-problem`).
@@ -405,7 +405,7 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 
 **Admin rules:**
 - Console at `/admin/problem-reports` (admin nav **Problem reports**).
-- List newest first, filter by status; expand row shows description, optional page URL, user agent, and **submitter** (display name, email, link to user detail) for follow-up.
+- List newest first, filter by status; expand row shows description, optional page URL, optional screenshot thumbnail (link to full image), user agent, and **submitter** (display name, email, link to user detail) for follow-up.
 - Change status with required reason; edit internal `admin_note` with required reason.
 - Every change logs `AdminAction` with `action = problem_report_moderation`, `target_entity_type = problem_report`.
 
@@ -952,9 +952,10 @@ At-a-glance operational view:
 ### 7.25 Report a problem (M27)
 
 - Settings hub → **Report a problem**.
-- Form: summary/title (required), description with **steps to reproduce** (required), page URL (optional, pre-filled from current page on the client).
+- Form: summary/title (required), description with **steps to reproduce** (required), page URL (optional, pre-filled from current page on the client), optional single screenshot (image only; direct-to-R2 signed upload, client resize to WebP before PUT).
 - Submit → `ProblemReport` with `status = open`; thank-you state (no SMS).
-- API: `POST /api/problem-reports` (member session required).
+- API: `POST /api/problem-reports` (member session required). Optional `screenshotMediaUploadId` must reference a `ready` upload owned by the submitter (`problem_report_screenshot`), not already attached to another report.
+- Screenshot upload init: `POST /api/media/uploads/problem-report-screenshot` (member session); complete via existing `POST /api/media/uploads/{id}/complete`.
 
 ## 8. SMS notifications
 

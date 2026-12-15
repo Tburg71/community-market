@@ -616,11 +616,13 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   2. Reads callout: bugs/broken behavior here; platform ideas on Feedback board; producer questions via order contact.
   3. Enters summary/title (required) and description with steps to reproduce (required).
   4. Optionally confirms or edits page URL (pre-filled from current page on client).
-  5. Submits → `ProblemReport` with `status = open`; user agent stored server-side from request header.
-  6. Sees thank-you state; **no SMS**.
+  5. Optionally attaches one screenshot (image only; direct-to-R2 upload).
+  6. Submits → `ProblemReport` with `status = open`; user agent stored server-side from request header.
+  7. Sees thank-you state; **no SMS**.
 - **Alternates:**
   - A1: Title or description empty → validation error.
   - A2: Not logged in → redirect to sign-in.
+  - A3: Invalid or foreign `screenshotMediaUploadId` → submit rejected.
 - **Postconditions:** Private report visible to admins only; not listed on `/feedback`.
 - **Traces to:** §7.25, §5.21
 

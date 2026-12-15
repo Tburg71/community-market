@@ -8,6 +8,14 @@ import {
   parseAdminListPageCursor,
 } from "@/lib/admin/pagination";
 import { prisma } from "@/lib/db";
+import { parseImageVariantUrls } from "@/lib/media/image-variants";
+import { primaryQrImageUrl } from "@/lib/payment-qr/qr-image-url";
+
+export type AdminProblemReportScreenshot = {
+  uploadId: string;
+  thumbUrl: string;
+  viewUrl: string;
+};
 
 export type AdminProblemReportListItem = {
   id: string;
@@ -17,6 +25,7 @@ export type AdminProblemReportListItem = {
   userAgent: string | null;
   status: ProblemReportStatus;
   adminNote: string | null;
+  screenshot: AdminProblemReportScreenshot | null;
   createdAt: string;
   updatedAt: string;
   submitter: {
@@ -25,6 +34,24 @@ export type AdminProblemReportListItem = {
     email: string;
   };
 };
+
+function mapScreenshot(
+  upload: {
+    id: string;
+    processedUrl: string | null;
+    sourceUrl: string;
+  } | null,
+): AdminProblemReportScreenshot | null {
+  if (!upload) return null;
+  const variants = parseImageVariantUrls(upload.processedUrl);
+  const viewUrl = primaryQrImageUrl(upload.processedUrl, upload.sourceUrl);
+  const thumbUrl = variants?.thumb ?? variants?.card ?? viewUrl;
+  return {
+    uploadId: upload.id,
+    thumbUrl,
+    viewUrl,
+  };
+}
 
 function mapAdminProblemReportRow(row: {
   id: string;
@@ -37,6 +64,11 @@ function mapAdminProblemReportRow(row: {
   createdAt: Date;
   updatedAt: Date;
   person: { id: string; displayName: string; email: string };
+  screenshotMediaUpload: {
+    id: string;
+    processedUrl: string | null;
+    sourceUrl: string;
+  } | null;
 }): AdminProblemReportListItem {
   return {
     id: row.id,
@@ -46,6 +78,7 @@ function mapAdminProblemReportRow(row: {
     userAgent: row.userAgent,
     status: row.status,
     adminNote: row.adminNote,
+    screenshot: mapScreenshot(row.screenshotMediaUpload),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     submitter: {
@@ -73,7 +106,12 @@ export async function listAdminProblemReports(input: {
 
   const rows = await prisma.problemReport.findMany({
     where: input.status ? { status: input.status } : undefined,
-    include: { person: { select: personSelect } },
+    include: {
+      person: { select: personSelect },
+      screenshotMediaUpload: {
+        select: { id: true, processedUrl: true, sourceUrl: true },
+      },
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: take + 1,
   });
@@ -92,7 +130,12 @@ export async function getAdminProblemReport(
 ): Promise<AdminProblemReportListItem | null> {
   const row = await prisma.problemReport.findUnique({
     where: { id: reportId },
-    include: { person: { select: personSelect } },
+    include: {
+      person: { select: personSelect },
+      screenshotMediaUpload: {
+        select: { id: true, processedUrl: true, sourceUrl: true },
+      },
+    },
   });
 
   if (!row) return null;
