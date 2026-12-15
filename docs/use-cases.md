@@ -56,6 +56,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-37 | Any visitor | Profile | View producer public profile | §7.22, §5.18 | Approved |
 | UC-B-38 | Member | Profile | View member profile | §7.23, §5.19 | Approved |
 | UC-B-39 | Member | Trust | Rate producer after transaction | §7.24, §5.19 | Approved |
+| UC-B-40 | Member | Support | Report a problem (bug) | §7.25, §5.21 | Approved |
 | UC-P-01 | Producer | Setup | Complete getting-started wizard | §6.2 | Approved |
 | UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
@@ -104,6 +105,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-A-18 | Admin | Transparency | View transparency metrics | §9.15 | Approved |
 | UC-A-19 | Admin | Triage | Review bid collusion and queue cancel flags | §9.16, §5.16 | Approved |
 | UC-A-20 | Admin | Trust | Void order trust ratings (fraud) | §9.14, §5.19 | Approved |
+| UC-A-22 | Admin | Support | Manage problem reports | §9.12.1, §5.21 | Approved |
 | UC-S-01 | System | Batch | Open scheduled batches (batch open job) | §14, §5.3 | Approved |
 | UC-S-02 | System | Batch | Close open batches (batch close job) | §14, §5.3 | Approved |
 | UC-S-03 | System | Bid | Close bids at end time | §14, §5.4 | Approved |
@@ -605,6 +607,22 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A1: Empty → empty state.
 - **Postconditions:** None.
 - **Traces to:** §7.18
+
+### UC-B-40 — Report a problem
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Settings → **Report a problem** (M27).
+  2. Reads callout: bugs/broken behavior here; platform ideas on Feedback board; producer questions via order contact.
+  3. Enters summary/title (required) and description with steps to reproduce (required).
+  4. Optionally confirms or edits page URL (pre-filled from current page on client).
+  5. Submits → `ProblemReport` with `status = open`; user agent stored server-side from request header.
+  6. Sees thank-you state; **no SMS**.
+- **Alternates:**
+  - A1: Title or description empty → validation error.
+  - A2: Not logged in → redirect to sign-in.
+- **Postconditions:** Private report visible to admins only; not listed on `/feedback`.
+- **Traces to:** §7.25, §5.21
 
 ### UC-B-34 — Manage my ZIP code
 - **Actor:** Member
@@ -1245,6 +1263,21 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A1: Attempt to delete feedback → not available (only `declined` status).
 - **Postconditions:** Feedback updated.
 - **Traces to:** §9.12, §5.14
+
+### UC-A-22 — Manage problem reports
+- **Actor:** Admin
+- **Preconditions:** Logged in as admin.
+- **Main flow:**
+  1. Opens **Problem reports** from admin nav (`/admin/problem-reports`).
+  2. Filters by status (`open | investigating | resolved | closed`).
+  3. Reviews report: submitter identity, description, optional page URL and user agent.
+  4. Changes status or edits internal admin note — each action requires a reason.
+  5. Each change logs `AdminAction` (`problem_report_moderation`). **No SMS** to member.
+- **Alternates:**
+  - A1: Non-admin → blocked (`requireAdmin`).
+  - A2: Empty filter → all reports, newest first.
+- **Postconditions:** Report updated; audit trail appended.
+- **Traces to:** §9.12.1, §5.21
 
 ### UC-A-16 — Manage a dispute
 - **Actor:** Admin

@@ -1,6 +1,7 @@
 import {
   Bell,
   BellRing,
+  Bug,
   CreditCard,
   LayoutDashboard,
   MapPin,
@@ -72,6 +73,12 @@ export async function SettingsHubLinks({ memberId }: { memberId: string }) {
       label: "Payment QR codes",
       icon: CreditCard,
       badge: paymentQrCount > 0 ? String(paymentQrCount) : null,
+    },
+    {
+      href: "/settings/report-problem",
+      label: "Report a problem",
+      icon: Bug,
+      badge: null,
     },
   ];
 

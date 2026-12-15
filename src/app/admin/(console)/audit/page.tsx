@@ -12,6 +12,7 @@ const FILTER_ACTIONS: AdminActionKind[] = [
   "entity_removal",
   "trust_rating_void",
   "feedback_moderation",
+  "problem_report_moderation",
   "dispute_action",
   "producer_request_decision",
   "role_change",

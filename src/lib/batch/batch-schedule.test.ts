@@ -118,7 +118,7 @@ describe("validateBatchCreateScheduleClient", () => {
 
   it("allows blank open time (server default)", () => {
     const errors = validateBatchCreateScheduleClient({
-      pickupDate: "2026-12-15",
+      pickupDate: "2030-06-16",
       pickupHours,
       usState: "IL",
       closePattern: "24h_before",

@@ -36,7 +36,7 @@
 - Delivery: ZIP-only eligibility; no address storage.
 - Multi-skill trade orders (`OrderSkillWanted`).
 - Founder role (protected, transferable).
-- Feedback board (up-only, anonymous).
+- Feedback board (up-only, anonymous) and private problem reports (bugs/broken behavior).
 - Support modal with funding goal.
 - No two-admin rule; vendor council planned for v1.1.
 
@@ -72,11 +72,12 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 11. **Delivery** — ZIP-only eligibility; producer-level default ZIPs and fee with per-product override; full address exchanged offline.
 12. **SMS notifications** — outbound only, template-driven.
 13. **Admin tools** — producer approval, user management, batch and order management, moderation, disputes, feedback, plans, media removal, QR removal, keyword alert and skills demand views, audit log, `SystemConfig` (founder only), founder transfer, transparency panel.
-14. **Feedback board** — up-only, anonymous, 24h edit window, members-only.
-15. **Support the community** — public modal with funding goal and founder's QR codes.
-16. **Settled amount** — recorded by producer at pickup for accurate revenue records.
-17. **Producer plans** — free tier and paid tier; admin-managed offline.
-18. **Anti-gaming mitigations** — feedback vote rate limits, queue-cancel flags, buyer receipt confirmation with auto-confirm, OTP rate limits, bid collusion flags.
+14. **Feedback board** — up-only, anonymous, 24h edit window, members-only (platform improvements and feature requests only).
+15. **Problem reports** — private bug/broken-behavior channel from Settings; not on the Feedback board; admin sees submitter for follow-up; no SMS.
+16. **Support the community** — public modal with funding goal and founder's QR codes.
+17. **Settled amount** — recorded by producer at pickup for accurate revenue records.
+18. **Producer plans** — free tier and paid tier; admin-managed offline.
+19. **Anti-gaming mitigations** — feedback vote rate limits, queue-cancel flags, buyer receipt confirmation with auto-confirm, OTP rate limits, bid collusion flags.
 
 ## 4. What this is not (v1.15)
 
@@ -146,10 +147,11 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **ProductSubscription** | id, member_id, product_id, status (`active \| paused`), created_ts, last_notified_ts (nullable) |
 | **PaymentQR** | id, person_id, platform (`venmo \| cashapp \| paypal \| monero \| bitcoin \| other`), label (nullable), handle (nullable, up to 100 chars), qr_image_url, note (nullable), status (`active \| removed`), created_ts |
 | **MediaUpload** | id, person_id, product_id (nullable), kind (`image \| video \| qr \| producer_logo \| producer_profile_video`), status (`pending \| processing \| ready \| failed \| orphaned`), source_url, processed_url, poster_url, bytes, content_type, created_ts, ready_ts |
-| **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable), created_ts, updated_ts |
+| **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable, visible to members), created_ts, updated_ts |
 | **FeedbackVote** | id, feedback_id, person_id, created_ts — unique (feedback_id, person_id) |
+| **ProblemReport** | id, person_id, title (short text), description (required — steps to reproduce), page_url (nullable), user_agent (nullable, captured server-side from request), status (`open \| investigating \| resolved \| closed`), admin_note (nullable, admin-only), created_ts, updated_ts |
 | **SystemConfig** | single row: … (see §17), including `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
-| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
+| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| problem_report \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
 
 ### 5.2 Rules
 
@@ -181,7 +183,8 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - **`AdminAction`** is append-only. Every admin write operation creates one row with a reason.
 - **Product reviews** do not exist; see **transaction trust** (§5.19).
 - **No in-app notification screen**; SMS is the notification channel.
-- **Feedback** is up-only, anonymous, 24h edit window while `open`, members-only.
+- **Feedback** is up-only, anonymous, 24h edit window while `open`, members-only (improvements and feature requests only — not bugs).
+- **Problem reports** are private, submit-only for members (no member list/history in v1); admin sees submitter identity; never merged into Feedback.
 - **Founder** cannot be demoted; only founder edits `SystemConfig`; only founder transfers the founder role.
 
 ### 5.3 Batch lifecycle and stock
@@ -386,6 +389,35 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 - Not visible to logged-out visitors.
 - No SMS notifications.
 - Submit screen includes a note: "This feedback is for platform improvements and feature requests. If you have a question or request for a specific producer, please contact them directly (their contact info is on your order detail)."
+- **Not for bugs or broken behavior** — members use **Problem reports** (§5.21).
+
+### 5.21 Problem reports
+
+**Fields:** `title` (required), `description` (required — include steps to reproduce), `page_url` (optional; client may pre-fill from `window.location`), `user_agent` (optional; stored from the `User-Agent` request header on submit, not from the client body), `status` (`open | investigating | resolved | closed`), `admin_note` (nullable, **admin-only**), `created_ts`, `updated_ts`.
+
+**Member rules:**
+- Any logged-in member can submit via Settings → **Report a problem** (`/settings/report-problem`).
+- Submit screen distinguishes bugs from Feedback (link to Feedback board for ideas/features).
+- **Private:** never listed on `/feedback`; no upvotes; no public board.
+- **No SMS** on submit or on admin status changes.
+- **No member-facing history** in v1 — thank-you state after submit only.
+- Members cannot edit or delete submissions after submit (admin triage only).
+
+**Admin rules:**
+- Console at `/admin/problem-reports` (admin nav **Problem reports**).
+- List newest first, filter by status; expand row shows description, optional page URL, user agent, and **submitter** (display name, email, link to user detail) for follow-up.
+- Change status with required reason; edit internal `admin_note` with required reason.
+- Every change logs `AdminAction` with `action = problem_report_moderation`, `target_entity_type = problem_report`.
+
+**Privacy vs Feedback (§5.14):**
+
+| | Feedback | Problem reports |
+|---|---|---|
+| Purpose | Platform improvements, feature requests | Bugs, errors, broken flows |
+| Visibility | Members-only board, anonymous scores | Admin-only |
+| Submitter on admin side | Anonymous (vote scores only) | Identified for follow-up |
+| SMS | None | None |
+| Member edit window | 24h while `open` | None (v1) |
 
 ### 5.15 Settled amount
 
@@ -917,6 +949,13 @@ At-a-glance operational view:
 - Double-blind flow per §5.19; same for trade orders.
 - After reveal, counterparty rating visible only on that order's detail to the two parties.
 
+### 7.25 Report a problem (M27)
+
+- Settings hub → **Report a problem**.
+- Form: summary/title (required), description with **steps to reproduce** (required), page URL (optional, pre-filled from current page on the client).
+- Submit → `ProblemReport` with `status = open`; thank-you state (no SMS).
+- API: `POST /api/problem-reports` (member session required).
+
 ## 8. SMS notifications
 
 All SMS are outbound only. No inbound commands or reply parsing (except `STOP` / `HELP` / `START` compliance keywords).
@@ -997,7 +1036,7 @@ Members are not notified when they're outbid. They see the outbid state when the
 
 ### 8.6 No SMS for feedback, disputes, or admin actions beyond the ones listed
 
-Feedback has no SMS. Disputes have no SMS (admin-mediated). Admin actions that affect a user (removal, suspension) do notify the user, but routine admin actions (status changes, config updates) do not.
+Feedback has no SMS. **Problem reports** have no SMS. Disputes have no SMS (admin-mediated). Admin actions that affect a user (removal, suspension) do notify the user, but routine admin actions (status changes, config updates) do not.
 
 ---
 
@@ -1029,6 +1068,7 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
    - Payment QR codes soft-deleted.
    - Feedback submissions retained; author anonymized ("Removed member").
    - Feedback votes retained.
+   - Problem reports retained; submitter reference retained for admin audit (display name shown as "Removed member" on admin list if person removed).
    - Email notice.
 4. **If removing a producer:**
    - All their open batches cancelled (cascades per §5.3).
@@ -1166,6 +1206,18 @@ Revokes **only** the `producer` role. The person remains a **member** (and keeps
    - Edits `admin_note` (visible to members).
 4. Cannot delete feedback; only mark `declined` with a note.
 5. Every change logs `AdminAction`.
+
+### 9.12.1 Manage problem reports
+
+1. Admin opens **Problem reports** from admin nav.
+2. Sees private bug reports sorted by `created_ts` descending, filterable by status (`open | investigating | resolved | closed`).
+3. Per item:
+   - Views submitter identity (for follow-up), description, optional page URL and user agent.
+   - Changes status — reason required.
+   - Edits internal `admin_note` — reason required (`admin_note` is not shown to members).
+4. Cannot delete reports in v1 (audit trail).
+5. Every change logs `AdminAction` (`problem_report_moderation`).
+6. No SMS to the member on any action.
 
 ### 9.13 Manage disputes
 

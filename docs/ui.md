@@ -239,7 +239,7 @@ All member and producer screens are designed mobile-first and must work cleanly 
 
 **Admin sidebar items (in order)**
 
-Triage · Users · Stores · Batches · Orders · Auctions · Moderation · Disputes · Feedback · Subscriptions · Featured Placement · Media · Keyword Alerts · Skills Wanted · Audit Log · Settings (founder only)
+Triage · Users · Stores · Batches · Orders · Auctions · Moderation · Disputes · Feedback · Problem reports · Subscriptions · Featured Placement · Media · Keyword Alerts · Skills Wanted · Audit Log · Settings (founder only)
 
 ### 2.4 Modal patterns
 
@@ -764,6 +764,7 @@ This part covers the member-facing screens. All screens inherit from Part 1 (§1
 | M24 | Producer profile (public) | `/producers/[slug]` | Public; tagline, logo, video, trust badge, products |
 | M25 | Member profile | `/members/[personId]` | Logged-in members only; display name + trust badge |
 | M26 | Rate counterparty | modal on M9 | Double-blind; score + private feedback |
+| M27 | Report a problem | `/settings/report-problem` | Private bug report from Settings |
 
 Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does not want in-app notifications beyond SMS, it can be omitted.
 
@@ -1727,6 +1728,9 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  │ 💳 Payment QR codes        (2) →  │  │
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
+│  │ 🐛 Report a problem           →   │  │  Bugs only — not Feedback
+│  └───────────────────────────────────┘  │
+│  ┌───────────────────────────────────┐  │
 │  │ 📍 My ZIP code      62704     →   │  │  Shows current ZIP
 │  └───────────────────────────────────┘  │
 │                                         │
@@ -1737,7 +1741,54 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **Notes**
 - If the member is also a producer, an additional group "Producer settings" appears above with dashboard-related links.
+- **Report a problem** opens M27 (private bug channel). Platform ideas stay on the Feedback board (M15/M16).
 - **Settings** bottom-nav tab is active on `/settings` and all settings sub-routes.
+
+---
+
+## §21a M27 — Report a problem
+
+**Purpose:** Let members report bugs and broken behavior privately (not on the Feedback board).
+
+**Route:** `/settings/report-problem`
+
+**Layout**
+```
+┌─────────────────────────────────────────┐
+│ ← Report a problem                        │
+├─────────────────────────────────────────┤
+│  [ Info callout: bugs here; ideas on     │
+│    Feedback board; producer Qs on order ] │
+│                                         │
+│  Summary *                              │
+│  ┌───────────────────────────────────┐  │
+│  │ Checkout spinner never finishes   │  │
+│  └───────────────────────────────────┘  │
+│                                         │
+│  What happened? *                       │
+│  ┌───────────────────────────────────┐  │
+│  │ 1. Add item to cart               │  │
+│  │ 2. Tap Checkout                   │  │
+│  │ 3. Spinner…                       │  │
+│  └───────────────────────────────────┘  │
+│  Include steps to reproduce.            │
+│                                         │
+│  Page URL (optional)                    │
+│  ┌───────────────────────────────────┐  │
+│  │ https://…/cart  (pre-filled)      │  │
+│  └───────────────────────────────────┘  │
+│                                         │
+├─────────────────────────────────────────┤
+│  [ Submit report ]                      │  Sticky CTA
+└─────────────────────────────────────────┘
+```
+
+**States**
+- **Default**, **validation** (title or description empty), **submitting**, **thank-you** (inline — no SMS; link back to Settings).
+
+**Notes**
+- No member list of past reports in v1.
+- User agent is captured server-side on submit (not shown to the member).
 
 ---
 
@@ -2097,6 +2148,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 | A11 | Disputes list | `/admin/disputes` | All disputes |
 | A12 | Dispute detail | `/admin/disputes/[id]` | Manage, resolve |
 | A13 | Feedback | `/admin/feedback` | Status changes, admin notes |
+| A13a | Problem reports | `/admin/problem-reports` | Private bug reports; submitter visible |
 | A14 | Subscriptions / plans | `/admin/subscriptions` | Producer plan management |
 | A15 | Featured placement | `/admin/featured` | v1.16 — deferred |
 | A16 | Media | `/admin/media` | Product images, videos, QR codes |
@@ -3510,6 +3562,38 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 - List of feedback items sorted by score descending, filter by status.
 - Per item: change status (open / planned / in_progress / done / declined) with reason; edit admin_note (visible to members).
 - Cannot delete feedback (transparency).
+- **Scope:** platform improvements and feature requests only — not bugs (see A13a).
+
+---
+
+### A13a — Problem reports
+
+**Purpose:** Triage private bug and broken-behavior reports from members.
+
+**Route:** `/admin/problem-reports`
+
+**Layout**
+```
+┌──────────┬──────────────────────────────────────────┐
+│ Sidebar  │  Problem reports                         │
+│          │  Filter: All | Open | Investigating | …  │
+│          │  ┌────────────────────────────────────┐  │
+│          │  │ Checkout spinner…        [Open]    │  │
+│          │  │ Alice (alice@…) · 2h ago             │  │
+│          │  │ Steps…                               │  │
+│          │  │ Page: /cart · UA: …                  │  │
+│          │  │ Status ▾  Reason…  [Update]          │  │
+│          │  │ Internal note…  [Save]               │  │
+│          │  └────────────────────────────────────┘  │
+└──────────┴──────────────────────────────────────────┘
+```
+
+**Notes**
+- Newest first; filter by `open | investigating | resolved | closed`.
+- Submitter name and email visible (link to user detail) for follow-up — not anonymous like Feedback.
+- `admin_note` is internal only (not shown on member screens).
+- Status changes and note edits require reason; each logs `AdminAction`.
+- No SMS. Reports are never shown on `/feedback`.
 
 ---
 
