@@ -13,6 +13,9 @@ describe("media file access", () => {
   it("classifies owner-scoped keys", () => {
     expect(classifyMediaObjectKey("payment-qr/p1/u1/hero.webp")).toBe("owner");
     expect(classifyMediaObjectKey("uploads/p1/u1/source.webp")).toBe("owner");
+    expect(
+      classifyMediaObjectKey("problem-reports/member-1/up-1/hero.webp"),
+    ).toBe("owner");
   });
 
   it("denies traversal and unknown prefixes", () => {
@@ -30,6 +33,22 @@ describe("media file access", () => {
     ).toBe(false);
     expect(
       canReadMediaObjectKey(key, { userId: null, roles: ["admin"] }),
+    ).toBe(true);
+  });
+
+  it("allows submitter and admin for problem report screenshots", () => {
+    const key = "problem-reports/member-1/up-1/thumb.webp";
+    expect(
+      canReadMediaObjectKey(key, { userId: "member-1", roles: ["member"] }),
+    ).toBe(true);
+    expect(
+      canReadMediaObjectKey(key, { userId: "other", roles: ["member"] }),
+    ).toBe(false);
+    expect(
+      canReadMediaObjectKey(key, { userId: null, roles: undefined }),
+    ).toBe(false);
+    expect(
+      canReadMediaObjectKey(key, { userId: "admin-person", roles: ["admin"] }),
     ).toBe(true);
   });
 
