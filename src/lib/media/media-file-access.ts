@@ -18,6 +18,7 @@ export function classifyMediaObjectKey(objectKey: string): MediaFileAccessClass 
   }
   if (
     objectKey.startsWith("payment-qr/") ||
+    objectKey.startsWith("problem-reports/") ||
     objectKey.startsWith("uploads/")
   ) {
     return "owner";
@@ -29,7 +30,11 @@ function ownerIdFromObjectKey(objectKey: string): string | null {
   const parts = objectKey.split("/");
   if (parts.length < 2) return null;
   const prefix = parts[0];
-  if (prefix === "payment-qr" || prefix === "uploads") {
+  if (
+    prefix === "payment-qr" ||
+    prefix === "problem-reports" ||
+    prefix === "uploads"
+  ) {
     return parts[1] ?? null;
   }
   return null;

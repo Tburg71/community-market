@@ -52,6 +52,39 @@ describe("GET /api/media/files (post-#93 auth)", () => {
     expect(readObject).not.toHaveBeenCalled();
   });
 
+  it("denies problem report screenshots without owner or admin session", async () => {
+    vi.mocked(auth).mockResolvedValue({
+      user: { id: "other-member", roles: ["member"] },
+    } as Awaited<ReturnType<typeof auth>>);
+
+    const response = await GET(new Request("http://localhost/api/media/files/x"), {
+      params: Promise.resolve({
+        key: ["problem-reports", "member-1", "up-1", "hero.webp"],
+      }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(readObject).not.toHaveBeenCalled();
+  });
+
+  it("allows admin to read problem report screenshots", async () => {
+    vi.mocked(auth).mockResolvedValue({
+      user: { id: "admin-1", roles: ["admin"] },
+    } as Awaited<ReturnType<typeof auth>>);
+    vi.mocked(readObject).mockResolvedValue(Buffer.from("img"));
+
+    const response = await GET(new Request("http://localhost/api/media/files/x"), {
+      params: Promise.resolve({
+        key: ["problem-reports", "member-1", "up-1", "hero.webp"],
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(readObject).toHaveBeenCalledWith(
+      "problem-reports/member-1/up-1/hero.webp",
+    );
+  });
+
   it("allows unauthenticated access to product catalog images", async () => {
     vi.mocked(auth).mockResolvedValue(null);
     vi.mocked(readObject).mockResolvedValue(Buffer.from("img"));
