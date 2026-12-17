@@ -1,6 +1,8 @@
 import { FulfillmentKind, PaymentPref, SaleChannel } from "@prisma/client";
 import { z } from "zod";
 
+import { MEMBER_NOTE_MAX_LENGTH } from "./types";
+
 const fulfillmentSchema = z.enum([
   FulfillmentKind.pickup,
   FulfillmentKind.delivery,
@@ -17,7 +19,12 @@ const orderCoreSchema = z.object({
   productId: z.string().min(1),
   quantity: z.number().int().min(1).max(999),
   fulfillmentMethod: fulfillmentSchema,
-  memberNote: z.string().trim().max(2000).optional().nullable(),
+  memberNote: z
+    .string()
+    .trim()
+    .max(MEMBER_NOTE_MAX_LENGTH)
+    .optional()
+    .nullable(),
 });
 
 const buyNowOrderSchema = orderCoreSchema.extend({
@@ -34,7 +41,7 @@ const skillsTradeOrderSchema = z.object({
   saleChannel: z.literal(SaleChannel.trade),
   paymentPreference: z.literal(PaymentPref.trade),
   skillWantedIds: z.array(z.string().min(1)).min(1),
-  memberNote: z.string().trim().min(1).max(2000),
+  memberNote: z.string().trim().min(1).max(MEMBER_NOTE_MAX_LENGTH),
   fulfillmentMethod: fulfillmentSchema,
   productId: z.string().min(1).optional().nullable(),
   batchId: z.string().min(1).optional().nullable(),

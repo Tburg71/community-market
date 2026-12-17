@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MEMBER_NOTE_MAX_LENGTH } from "./types";
 import { parseCreateOrderBody } from "./order-validation";
 
 describe("parseCreateOrderBody", () => {
@@ -63,6 +64,33 @@ describe("parseCreateOrderBody", () => {
       fulfillmentMethod: "pickup",
     });
     expect(parsed.ok).toBe(true);
+  });
+
+  it("rejects member note longer than the max length", () => {
+    const parsed = parseCreateOrderBody({
+      batchId: "b1",
+      productId: "p1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "cash",
+      memberNote: "x".repeat(MEMBER_NOTE_MAX_LENGTH + 1),
+    });
+    expect(parsed.ok).toBe(false);
+  });
+
+  it("serializes member note in parsed buy-now payload", () => {
+    const parsed = parseCreateOrderBody({
+      batchId: "b1",
+      productId: "p1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "cash",
+      memberNote: "  Strawberry and vanilla  ",
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok && "memberNote" in parsed.value) {
+      expect(parsed.value.memberNote).toBe("Strawberry and vanilla");
+    }
   });
 
   it("rejects invalid fulfillment", () => {

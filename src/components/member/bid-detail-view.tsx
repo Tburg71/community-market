@@ -6,6 +6,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { MemberBidDetailDto } from "@/lib/bid/member-bid-detail-types";
 import { formatBidMoney } from "@/lib/bid/types";
+import {
+  MEMBER_NOTE_CHECKOUT_PLACEHOLDER,
+  MEMBER_NOTE_MAX_LENGTH,
+} from "@/lib/order/types";
 
 function StatusBadge({ label }: { label: string }) {
   const tone =
@@ -59,6 +63,7 @@ export function BidDetailView({ initial }: { initial: MemberBidDetailDto }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<string | null>(null);
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [memberNote, setMemberNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -159,6 +164,7 @@ export function BidDetailView({ initial }: { initial: MemberBidDetailDto }) {
       body: JSON.stringify({
         fulfillmentMethod: fulfillment,
         paymentPreference: "cash",
+        memberNote: memberNote.trim() || null,
       }),
     });
     const payload = (await res.json()) as {
@@ -267,6 +273,25 @@ export function BidDetailView({ initial }: { initial: MemberBidDetailDto }) {
               </label>
             ) : null}
           </fieldset>
+          <label className="flex flex-col gap-1 text-sm" htmlFor="bid-confirm-note">
+            <span className="text-xs font-bold tracking-wide text-neutral-500">
+              NOTE (OPTIONAL)
+            </span>
+            <textarea
+              id="bid-confirm-note"
+              name="memberNote"
+              rows={4}
+              value={memberNote}
+              maxLength={MEMBER_NOTE_MAX_LENGTH}
+              placeholder={MEMBER_NOTE_CHECKOUT_PLACEHOLDER}
+              onChange={(e) => setMemberNote(e.target.value)}
+              disabled={confirming}
+              className="min-h-24 w-full rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-500 disabled:opacity-60"
+            />
+          </label>
+          <p className="text-sm text-neutral-600">
+            Tell the producer anything they need to fill this order.
+          </p>
           {confirmError ? (
             <p className="text-sm text-danger">{confirmError}</p>
           ) : null}

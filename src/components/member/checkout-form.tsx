@@ -11,6 +11,10 @@ import {
 } from "@/components/layout/member-sticky-cta-bar";
 import type { CheckoutContextDto } from "@/lib/order/checkout-context";
 import { formatPrice } from "@/lib/order/checkout-context";
+import {
+  MEMBER_NOTE_CHECKOUT_PLACEHOLDER,
+  MEMBER_NOTE_MAX_LENGTH,
+} from "@/lib/order/types";
 
 function formatPickupTime(start: string | null, end: string | null): string {
   if (!start) return "";
@@ -366,23 +370,35 @@ export function CheckoutForm({
       <section className="flex flex-col gap-2">
         <label
           htmlFor="checkout-note"
-          className="text-xs font-bold tracking-wide text-neutral-500"
+          className="flex flex-col gap-1 text-sm"
         >
-          NOTE (OPTIONAL)
+          <span className="text-xs font-bold tracking-wide text-neutral-500">
+            NOTE (OPTIONAL)
+          </span>
+          <textarea
+            id="checkout-note"
+            name="memberNote"
+            rows={4}
+            value={note}
+            maxLength={MEMBER_NOTE_MAX_LENGTH}
+            placeholder={MEMBER_NOTE_CHECKOUT_PLACEHOLDER}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={submitting}
+            aria-describedby={
+              showTradeNoteHelper ? "checkout-note-helper" : undefined
+            }
+            className="min-h-24 w-full rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-500 disabled:opacity-60"
+          />
         </label>
-        <textarea
-          id="checkout-note"
-          rows={3}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          disabled={submitting}
-          className="w-full rounded-md border border-neutral-300 p-3 text-sm disabled:opacity-60"
-        />
         {showTradeNoteHelper ? (
-          <p className="text-sm text-neutral-600">
+          <p id="checkout-note-helper" className="text-sm text-neutral-600">
             For trades, describe what you&apos;re offering.
           </p>
-        ) : null}
+        ) : (
+          <p className="text-sm text-neutral-600">
+            Tell the producer anything they need to fill this order.
+          </p>
+        )}
         {noteError ? (
           <p ref={noteErrorRef} className="text-sm text-danger" role="alert">
             {noteError}
