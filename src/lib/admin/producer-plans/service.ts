@@ -30,20 +30,32 @@ async function applyPlanChange(input: {
   producerId: string;
   tier: ProducerPlanTier;
   paidThrough: Date | null;
+  sponsorThrough?: Date | null;
   logReason: string;
   smsSummary: string;
 }): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    const existing = await tx.producerPlan.findUnique({
+      where: { producerId: input.producerId },
+      select: { sponsorThrough: true },
+    });
+    const sponsorThrough =
+      input.sponsorThrough !== undefined ?
+        input.sponsorThrough
+      : (existing?.sponsorThrough ?? null);
+
     await tx.producerPlan.upsert({
       where: { producerId: input.producerId },
       create: {
         producerId: input.producerId,
         tier: input.tier,
         paidThrough: input.paidThrough,
+        sponsorThrough,
       },
       update: {
         tier: input.tier,
         paidThrough: input.paidThrough,
+        sponsorThrough,
       },
     });
     await tx.adminAction.create({
@@ -190,4 +202,55 @@ export async function adminSetProducerTierFree(input: {
   });
 
   return { ok: true, data: { tier: "free" } };
+}
+
+export async function adminSetProducerSponsorThrough(input: {
+  adminId: string;
+  producerId: string;
+  sponsorThrough: Date;
+  reason: string;
+}): Promise<ServiceOk<{ sponsorThrough: Date }> | ServiceError> {
+  const reasonError = validateAdminReason(input.reason);
+  if (reasonError) {
+    return { ok: false, status: 422, error: reasonError };
+  }
+
+  if (Number.isNaN(input.sponsorThrough.getTime())) {
+    return { ok: false, status: 422, error: "Invalid sponsor-through date" };
+  }
+
+  const producer = await ensureProducer(input.producerId);
+  if (producer.kind === "not_found") {
+    return { ok: false, status: 404, error: "Producer not found" };
+  }
+  if (producer.kind === "removed") {
+    return { ok: false, status: 409, error: "Producer account is removed" };
+  }
+  if (producer.kind === "not_producer") {
+    return { ok: false, status: 422, error: "User is not a producer" };
+  }
+
+  const existing = await prisma.producerPlan.findUnique({
+    where: { producerId: input.producerId },
+    select: { tier: true, paidThrough: true },
+  });
+
+  const dateLabel = input.sponsorThrough.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const logReason = `Set sponsor-through to ${dateLabel}: ${input.reason.trim()}`;
+
+  await applyPlanChange({
+    adminId: input.adminId,
+    producerId: input.producerId,
+    tier: existing?.tier ?? "free",
+    paidThrough: existing?.paidThrough ?? null,
+    sponsorThrough: input.sponsorThrough,
+    logReason,
+    smsSummary: `Your market sponsor visibility was updated through ${dateLabel}.`,
+  });
+
+  return { ok: true, data: { sponsorThrough: input.sponsorThrough } };
 }

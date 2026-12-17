@@ -19,13 +19,95 @@ function statusBadge(status: AdminProducerPlanRow["listStatus"]) {
   }
 }
 
-function formatPaidThrough(value: Date | null): string {
+function formatPlanDate(value: Date | null): string {
   if (!value) return "—";
   return value.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+}
+
+function SponsorThroughAction({ producerId }: { producerId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [sponsorThrough, setSponsorThrough] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/admin/producer-plans/${producerId}/sponsor-through`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason, sponsorThrough }),
+        },
+      );
+      const body: { error?: string } = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(body.error ?? "Action failed");
+        return;
+      }
+      setOpen(false);
+      setReason("");
+      setSponsorThrough("");
+      router.refresh();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        className="min-h-11 rounded-md border border-neutral-300 px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50"
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? "Cancel" : "Set sponsor-through"}
+      </button>
+      {open ? (
+        <div className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+          <label className="block text-sm font-medium text-neutral-800">
+            Sponsor visible through date
+            <input
+              type="date"
+              value={sponsorThrough}
+              onChange={(e) => setSponsorThrough(e.target.value)}
+              className="mt-1 w-full min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="block text-sm font-medium text-neutral-800">
+            Reason (required)
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            />
+          </label>
+          {error ? (
+            <p className="text-sm font-medium text-danger" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            disabled={submitting || !sponsorThrough}
+            className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
+            onClick={() => void submit()}
+          >
+            {submitting ? "Saving…" : "Confirm"}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function PaidThroughAction({ producerId }: { producerId: string }) {
@@ -173,8 +255,12 @@ export function AdminProducerPlansView({
                     <span className="font-medium capitalize">
                       {row.effectiveTier}
                     </span>{" "}
-                    · Paid through: {formatPaidThrough(row.paidThrough)}
+                    · Paid through: {formatPlanDate(row.paidThrough)} · Sponsor
+                    through: {formatPlanDate(row.sponsorThrough)}
                   </p>
+                  {row.notes ? (
+                    <p className="mt-1 text-sm text-neutral-600">Notes: {row.notes}</p>
+                  ) : null}
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${statusBadge(row.listStatus)}`}
@@ -183,6 +269,7 @@ export function AdminProducerPlansView({
                 </span>
               </div>
               <div className="mt-4 flex flex-wrap gap-3">
+                <SponsorThroughAction producerId={row.producerId} />
                 <PaidThroughAction producerId={row.producerId} />
                 <AdminReasonAction
                   label="Set tier to paid"

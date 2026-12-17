@@ -435,12 +435,13 @@ model PickupLocation {
 }
 
 model ProducerPlan {
-  id           String           @id @default(cuid())
-  producerId   String           @unique @map("producer_id")
-  tier         ProducerPlanTier @default(free)
-  paidThrough  DateTime?        @map("paid_through_ts")
-  notes        String?
-  updatedAt    DateTime         @updatedAt @map("updated_ts")
+  id             String           @id @default(cuid())
+  producerId     String           @unique @map("producer_id")
+  tier           ProducerPlanTier @default(free)
+  paidThrough    DateTime?        @map("paid_through_ts")
+  sponsorThrough DateTime?        @map("sponsor_through_ts")
+  notes          String?
+  updatedAt      DateTime         @updatedAt @map("updated_ts")
 
   producer Person @relation(fields: [producerId], references: [id], onDelete: Cascade)
 
