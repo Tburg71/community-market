@@ -1,3 +1,9 @@
+/** Max length for `Order.memberNote` (buyer → producer at checkout). */
+export const MEMBER_NOTE_MAX_LENGTH = 2000;
+
+export const MEMBER_NOTE_CHECKOUT_PLACEHOLDER =
+  "e.g. which flavors you want from a multi-flavor listing";
+
 export const ORDER_DUPLICATE_BATCH_MESSAGE =
   "You already have an active order for this batch.";
 
