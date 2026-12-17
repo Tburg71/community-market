@@ -15,6 +15,7 @@ export type AdminProducerPlanRow = {
   email: string;
   tier: "free" | "paid";
   paidThrough: Date | null;
+  sponsorThrough: Date | null;
   effectiveTier: "free" | "paid";
   listStatus: ProducerPlanListStatus;
   notes: string | null;
@@ -37,6 +38,7 @@ export async function loadAdminProducerPlans(
         select: {
           tier: true,
           paidThrough: true,
+          sponsorThrough: true,
           notes: true,
         },
       },
@@ -49,12 +51,14 @@ export async function loadAdminProducerPlans(
     const plan = person.producerPlan;
     const tier = plan?.tier ?? "free";
     const paidThrough = plan?.paidThrough ?? null;
+    const sponsorThrough = plan?.sponsorThrough ?? null;
     return {
       producerId: person.id,
       displayName: person.displayName,
       email: person.email,
       tier,
       paidThrough,
+      sponsorThrough,
       effectiveTier: computeEffectiveTier(tier, paidThrough, now),
       listStatus: computePlanListStatus(tier, paidThrough, now),
       notes: plan?.notes ?? null,

@@ -71,6 +71,9 @@ export default async function HomePage({ searchParams }: PageProps) {
             <Link href="/transparency" className="text-primary">
               Transparency
             </Link>
+            <Link href="/sponsors" className="text-primary">
+              Sponsor producers
+            </Link>
           </nav>
           <p className="mt-2 text-xs text-neutral-600">
             Terms and Privacy are placeholders until legal review (T10.5).
