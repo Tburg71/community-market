@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Source spec:** Design Brief v1.16
-**Status:** Approved for build (v1.16; amended 2026-11-20)
+**Status:** Approved for build (v1.16; amended 2026-11-20; amended 2026-12-17 — M28 sponsor producers directory)
 
 **Document structure:**
 - **Part 1 (this document):** Design tokens, layout and navigation, component library.
@@ -765,6 +765,7 @@ This part covers the member-facing screens. All screens inherit from Part 1 (§1
 | M25 | Member profile | `/members/[personId]` | Logged-in members only; display name + trust badge |
 | M26 | Rate counterparty | modal on M9 | Double-blind; score + private feedback |
 | M27 | Report a problem | `/settings/report-problem` | Private bug report from Settings |
+| M28 | Sponsor producers | `/sponsors` | Directory of current market sponsors; sign-in required |
 
 Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does not want in-app notifications beyond SMS, it can be omitted.
 
@@ -958,6 +959,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **Actions**
 - Tap support banner → Support modal (M22).
+- Footer link **Sponsor producers** → M28.
 - Tap category chip → filters the feed (client-side).
 - Tap product card → product detail (M5).
 - Tap "Queue" on sold-out card → queue entry flow.
@@ -985,6 +987,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 ┌─────────────────────────────────────────┐
 │ ← Browse                                │
+├─────────────────────────────────────────┤
+│  Sponsor producers                      │  Secondary link → M28
 ├─────────────────────────────────────────┤
 │  ┌───────────────────────────────────┐  │
 │  │ 🔍 Search products...             │  │  Search bar
@@ -1031,6 +1035,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - **Default, filtered, empty (no results), loading, error.**
 
 **Actions**
+- Tap **Sponsor producers** (bar below header) → M28.
 - Search input filters (debounced 300ms).
 - Category chip filters results.
 - Sort dropdown reorders.
@@ -2093,6 +2098,48 @@ If in-app notifications are enabled in v1.15, this screen lists them. If not, th
 **Fields:** Star score 1–5 (required), feedback text (optional, both parties). Copy: "Your feedback is private and shown only to [name] after you both submit."
 
 **States:** Blind (waiting on other party), Revealed (show counterparty's score + text on this order only).
+
+---
+
+## §28d M28 — Sponsor producers
+
+**Route:** `/sponsors` — **requires sign-in** (else redirect M2 with `callbackUrl=/sponsors`).
+
+**Purpose:** Directory of producers who currently support the market; links to public producer profiles (M24). Distinct from organic browse — no sponsored product cards on Browse/Home in v1.16.
+
+**Layout**
+```
+┌─────────────────────────────────────────┐
+│ ← Sponsor producers                     │
+├─────────────────────────────────────────┤
+│  Intro copy (Sponsored ≠ trust badge)   │
+│                                         │
+│  ┌───────────────────────────────────┐  │
+│  │ [logo] Display name  [Sponsored]   │  │
+│  │        Tagline…                    │  │
+│  │        [Food] [Livestock]          │  │
+│  └───────────────────────────────────┘  │
+│  … alphabetical list …                  │
+├─────────────────────────────────────────┤
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
+└─────────────────────────────────────────┘
+```
+
+**States**
+- **Default:** alphabetical list of sponsor-visible producers (§5.12 in `docs/design.md`).
+- **Empty:** dashed card; copy that no sponsors are listed; $10/month offline sponsor note for producers; link to Support the community (`/?support=open`, M22).
+
+**Components**
+- **Sponsored** chip: amber pill (`bg-amber-100` / `text-amber-900`), separate from trust badge (§3.13).
+- Grouping badges: same tokens as browse grouping labels.
+
+**Actions**
+- Tap row → M24 (`/producers/{slug}`).
+- Back → Browse (header back).
+
+**Entry points**
+- M3 footer **Sponsor producers**.
+- M4 secondary link below header.
 
 ---
 
@@ -3609,11 +3656,14 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 
 **Notes**
 - List of all producers with plan status (free / paid / expired).
+- Each row shows stored tier, effective tier, paid-through, **sponsor-through**, and notes.
 - Filter by plan status, past-due.
 - Actions per producer:
+  - Set sponsor-through date (with reason); `POST /api/admin/producer-plans/{producerId}/sponsor-through`.
   - Set paid-through date (with reason).
   - Set tier to paid (first-time upgrade, with reason).
   - Set tier to free (immediate downgrade, with reason).
+- Tier and paid-through changes do not clear sponsor-through unless admin sets sponsor-through explicitly.
 - All actions log `AdminAction` and SMS the producer.
 
 ---

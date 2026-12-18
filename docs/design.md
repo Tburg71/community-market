@@ -2,7 +2,7 @@
 
 **Version:** 1.16
 **Status:** Approved for build
-**Last updated:** 2026-11-20
+**Last updated:** 2026-12-17
 **This file is the source of truth for system behavior. Do not modify without approval.**
 
 **Changes in v1.16 (approved 2026-11-19):**
@@ -12,6 +12,7 @@
 - **Replaces** the earlier v1.16 roadmap item for public product reviews (§5.19).
 - **Order `picked_up` clarifies delivery:** there is no separate `delivered` status; `picked_up` means handoff complete for pickup **and** delivery (§5.7). All `sale_channel` values use `ordered → ready → picked_up`.
 - **Doc consistency (2026-11-20):** amends v1.16 approved **2026-11-19** — triage/admin trust moderation (no product reviews), badge tier defaults (§5.19, §17), trust SMS template, admin void ratings (§9.14).
+- **Sponsor producers directory (2026-12-17):** `ProducerPlan.sponsor_through_ts`, member route `/sponsors`, admin sponsor-through on A14. Does not include browse/home sponsored product placement (still §19 deferred).
 
 **Changes in v1.15:**
 - **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
@@ -77,7 +78,8 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 16. **Support the community** — public modal with funding goal and founder's QR codes.
 17. **Settled amount** — recorded by producer at pickup for accurate revenue records.
 18. **Producer plans** — free tier and paid tier; admin-managed offline.
-19. **Anti-gaming mitigations** — feedback vote rate limits, queue-cancel flags, buyer receipt confirmation with auto-confirm, OTP rate limits, bid collusion flags.
+19. **Sponsor producers directory** — logged-in members browse producers with current sponsor visibility on `/sponsors`; links to public producer profiles; labeled **Sponsored** (distinct from trust badges and organic browse).
+20. **Anti-gaming mitigations** — feedback vote rate limits, queue-cancel flags, buyer receipt confirmation with auto-confirm, OTP rate limits, bid collusion flags.
 
 ## 4. What this is not (v1.15)
 
@@ -117,7 +119,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - No in-app notifications (SMS-only).
 - No public bid reliability metric (internal admin flags only).
 - No discount promotions (v1.17+; requires discount engine).
-- No featured placement (v1.16).
+- No featured placement or sponsored **product** injection in browse/home (v1.16 deferred; see §19). The **sponsor producers directory** (producer-centric list on `/sponsors`) is separate and does not change organic browse ranking.
 
 ## 5. Data model
 
@@ -130,7 +132,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **OrderTrustRating** | id, order_id, rater_id, ratee_id, score (integer 1–5), feedback_text (nullable, ≤1000 chars), submitted_ts, voided_ts (nullable; admin fraud void excludes from badge math), unique (order_id, rater_id) |
 | **Role** | person_id, role (`member \| producer \| admin \| founder`), granted_ts |
 | **PickupLocation** | id, producer_id, label (nullable), street_address, city, state (2-letter US), postal_code, notes (nullable), pickup_hours (JSON array of `{day_of_week, start_time, end_time}` in producer timezone), status (`active \| removed`), created_ts |
-| **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), notes (nullable), updated_ts |
+| **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), sponsor_through_ts (nullable), notes (nullable), updated_ts |
 | **ProducerDeliveryConfig** | producer_id (unique), delivery_available_default (boolean), delivery_radius_zips (JSON array, nullable), delivery_fee_cents (nullable) |
 | **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`draft \| active \| paused`), created_ts |
 | **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
@@ -347,13 +349,17 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 
 ### 5.12 Producer plans
 
-**Fields:** `tier` (`free | paid`), `paid_through_ts` (nullable), `notes`.
+**Fields:** `tier` (`free | paid`), `paid_through_ts` (nullable), `sponsor_through_ts` (nullable), `notes`.
 
 **Effective tier:** `paid if (tier == paid AND paid_through_ts > now) else free`.
 
-**Behavior:** free caps vs. paid caps from `SystemConfig`. On expiry, effective tier reverts to free; existing media preserved. No scheduled downgrade; cancelling is not extending `paid_through_ts`. Immediate downgrade (rare): admin sets `tier = free` with reason.
+**Sponsor visibility (directory only):** A producer appears on the member **sponsor producers** directory while **either** `sponsor_through_ts > now` **or** effective tier is `paid`. Sponsor visibility does not change trust badges, organic browse sort, or product-card ordering. Setting `sponsor_through_ts` is independent of `tier` and `paid_through_ts` (admin may record offline sponsor months without changing stored tier).
 
-**Admin actions:** set paid-through date; set tier to paid (first-time upgrade); set tier to free (immediate).
+**Behavior:** free caps vs. paid caps from `SystemConfig`. On expiry, effective tier reverts to free; existing media preserved. No scheduled downgrade; cancelling is not extending `paid_through_ts`. Immediate downgrade (rare): admin sets `tier = free` with reason. Expiry of `sponsor_through_ts` removes the producer from the directory only (unless effective tier is still `paid`).
+
+**Admin actions:** set paid-through date; set sponsor-through date; set tier to paid (first-time upgrade); set tier to free (immediate). Paid-tier and free-tier actions preserve `sponsor_through_ts` unless an admin explicitly sets sponsor-through.
+
+**Member surface:** `/sponsors` lists visible producers alphabetically by display name; each row links to `/producers/{slug}` and shows a **Sponsored** label. Empty state links to Support the community (`/?support=open`) with copy that producers sponsor at $10/month offline (policy detail in monetization proposal; not enforced in-app). Requires member sign-in.
 
 ### 5.13 Skills wanted
 
@@ -736,6 +742,8 @@ At-a-glance operational view:
 
 **Support the community banner** (Home): opens M22 modal.
 
+**Sponsor producers** (Home footer and Browse secondary link): opens the sponsor directory (§7.26).
+
 **Empty states:**
 - No products at all: "No products available yet."
 - No results in current filter: "No products match your filters." + "Clear filters" link.
@@ -957,6 +965,14 @@ At-a-glance operational view:
 - API: `POST /api/problem-reports` (member session required). Optional `screenshotMediaUploadId` must reference a `ready` upload owned by the submitter (`problem_report_screenshot`), not already attached to another report.
 - Screenshot upload init: `POST /api/media/uploads/problem-report-screenshot` (member session); complete via existing `POST /api/media/uploads/{id}/complete`.
 
+### 7.26 View sponsor producers directory
+
+- Route `/sponsors` (**logged-in members only**; unauthenticated → sign-in with `callbackUrl=/sponsors`).
+- Entry: Home footer link **Sponsor producers**, or Browse secondary link.
+- Lists producers with active sponsor visibility (§5.12): display name, tagline, grouping badges (from active products), optional logo, visible **Sponsored** label (not a trust badge), link to `/producers/{slug}`.
+- Sort: alphabetical by display name.
+- Empty state: no current sponsors; copy references $10/month offline sponsorship for producers and links to Support the community (`/?support=open`).
+
 ## 8. SMS notifications
 
 All SMS are outbound only. No inbound commands or reply parsing (except `STOP` / `HELP` / `START` compliance keywords).
@@ -1161,13 +1177,15 @@ Revokes **only** the `producer` role. The person remains a **member** (and keeps
 
 ### 9.9 Manage producer plan
 
-1. Admin opens a producer's profile → Plan.
-2. Sees current tier, paid-through date, effective tier.
+1. Admin opens Subscriptions / plans (`/admin/subscriptions`) or a producer's profile → Plan.
+2. Sees stored tier, paid-through date, sponsor-through date, effective tier, notes.
 3. Actions (each requires reason, logged):
    - **Set paid-through date** (default renewal).
+   - **Set sponsor-through date** (`POST /api/admin/producer-plans/{producerId}/sponsor-through`; date-only body, end-of-day UTC).
    - **Set tier to paid** (first-time upgrade).
    - **Set tier to free** (immediate downgrade, rare).
-4. SMS notification to producer on any plan change.
+4. Tier and paid-through changes preserve `sponsor_through_ts` unless sponsor-through is explicitly updated.
+5. SMS notification to producer on any plan or sponsor-through change.
 
 ### 9.10 Edit SystemConfig (founder only)
 
@@ -1356,6 +1374,7 @@ No membership fee. All members can browse, buy, bid, trade, queue, set keyword a
 - Paid tier: higher media caps.
 - Admin-managed offline (no Stripe, no automated billing).
 - Effective tier computed from `tier` and `paid_through_ts`.
+- Optional `sponsor_through_ts` for market sponsor visibility (sponsor producers directory); effective paid tier also grants directory visibility.
 - Expiry is automatic; existing media preserved.
 - Producer sees "My plan" in settings; no self-service.
 
@@ -1614,6 +1633,6 @@ Roughly **9–12 weeks part-time** with AI assistance.
 
 ---
 
-**Document status: v1.16 — APPROVED for build (approved 2026-11-19; amended 2026-11-20).**
+**Document status: v1.16 — APPROVED for build (approved 2026-11-19; amended 2026-11-20; amended 2026-12-17 — sponsor producers directory and `sponsor_through_ts`).**
 
 Sections 1–19 complete. This document is the source of truth for system behavior. Changes require approval and version increment.
