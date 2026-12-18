@@ -4,13 +4,36 @@ import {
   dispatchPlanExpiringSoonNotification,
 } from "@/lib/sms/plan-notifications";
 
+import {
+  computeHasElevatedProducerLimits,
+  type ProducerPlanSnapshot,
+} from "./capacity-limits";
+import {
+  runProducerCapLifoPause,
+  type ProducerCapLifoTrigger,
+} from "./lifo-cap-pause";
+
 const MS_PER_DAY = 86_400_000;
 const T14_DAYS = 14;
 
 export type PlanExpirySmsJobResult = {
   expiringSoonSent: number;
   expiredSent: number;
+  lifoProducersPaused: number;
 };
+
+function lifoTriggerForLapse(
+  plan: ProducerPlanSnapshot,
+  now: Date,
+  since: Date,
+): ProducerCapLifoTrigger {
+  const sponsorLapsed =
+    plan.sponsorThrough !== null &&
+    plan.sponsorThrough.getTime() <= now.getTime() &&
+    plan.sponsorThrough.getTime() > since.getTime();
+  if (sponsorLapsed) return "sponsor_through_lapsed";
+  return "paid_through_lapsed";
+}
 
 async function recentlySentTemplate(
   personId: string,
@@ -34,10 +57,34 @@ async function recentlySentTemplate(
 export async function runPlanExpirySmsJob(
   now: Date = new Date(),
 ): Promise<PlanExpirySmsJobResult> {
-  const plans = await prisma.producerPlan.findMany({
-    where: { tier: "paid", paidThrough: { not: null } },
-    select: { producerId: true, paidThrough: true },
+  const since = new Date(now.getTime() - MS_PER_DAY);
+  const allPlans = await prisma.producerPlan.findMany({
+    select: {
+      producerId: true,
+      tier: true,
+      paidThrough: true,
+      sponsorThrough: true,
+    },
   });
+
+  let lifoProducersPaused = 0;
+  for (const plan of allPlans) {
+    const wasElevated = computeHasElevatedProducerLimits(plan, since);
+    const isElevated = computeHasElevatedProducerLimits(plan, now);
+    if (wasElevated && !isElevated) {
+      const result = await runProducerCapLifoPause({
+        producerId: plan.producerId,
+        trigger: lifoTriggerForLapse(plan, now, since),
+      });
+      if (result.pausedCount > 0) {
+        lifoProducersPaused += 1;
+      }
+    }
+  }
+
+  const plans = allPlans.filter(
+    (plan) => plan.tier === "paid" && plan.paidThrough !== null,
+  );
 
   let expiringSoonSent = 0;
   let expiredSent = 0;
@@ -79,5 +126,5 @@ export async function runPlanExpirySmsJob(
     }
   }
 
-  return { expiringSoonSent, expiredSent };
+  return { expiringSoonSent, expiredSent, lifoProducersPaused };
 }

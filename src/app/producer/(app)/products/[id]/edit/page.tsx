@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { ProductEditor } from "@/components/product/product-editor";
 import { getMediaCapsForProducer } from "@/lib/media/caps";
+import { loadProducerCapacityUsage } from "@/lib/producer/capacity-limits";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
 
@@ -15,9 +16,10 @@ export default async function EditProductPage({ params, searchParams }: PageProp
   const { userId } = await requireProducerPage();
   const { id } = await params;
   const query = await searchParams;
-  const [product, caps] = await Promise.all([
+  const [product, caps, usage] = await Promise.all([
     getProducerProduct(userId, id),
     getMediaCapsForProducer(userId),
+    loadProducerCapacityUsage(userId),
   ]);
   if (!product) notFound();
 
@@ -39,7 +41,16 @@ export default async function EditProductPage({ params, searchParams }: PageProp
           not copied from the original.
         </p>
       ) : null}
-      <ProductEditor mode="edit" initial={product} caps={caps} />
+      <ProductEditor
+        mode="edit"
+        initial={product}
+        caps={caps}
+        capacity={{
+          atActiveCap: usage.atActiveCap,
+          activeCount: usage.activeCount,
+          activeLimit: usage.activeLimit,
+        }}
+      />
     </main>
   );
 }

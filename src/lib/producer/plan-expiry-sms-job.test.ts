@@ -10,6 +10,10 @@ vi.mock("@/lib/sms/plan-notifications", () => ({
     dispatchPlanExpiringSoon(...args),
 }));
 
+vi.mock("./lifo-cap-pause", () => ({
+  runProducerCapLifoPause: vi.fn().mockResolvedValue({ pausedCount: 0 }),
+}));
+
 vi.mock("@/lib/db", () => ({
   prisma: {
     producerPlan: { findMany: vi.fn() },
@@ -31,7 +35,9 @@ describe("runPlanExpirySmsJob", () => {
     vi.mocked(prisma.producerPlan.findMany).mockResolvedValue([
       {
         producerId: "prod_1",
+        tier: "paid",
         paidThrough: new Date("2026-01-01T00:00:00.000Z"),
+        sponsorThrough: null,
       },
     ] as never);
 
@@ -47,7 +53,9 @@ describe("runPlanExpirySmsJob", () => {
     vi.mocked(prisma.producerPlan.findMany).mockResolvedValue([
       {
         producerId: "prod_2",
+        tier: "paid",
         paidThrough: new Date("2026-06-10T00:00:00.000Z"),
+        sponsorThrough: null,
       },
     ] as never);
 

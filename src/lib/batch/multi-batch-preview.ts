@@ -15,6 +15,9 @@ import {
 export const PICKUP_HOURS_MISMATCH_WARNING =
   "Pickup location hours may not match this day; using the nearest configured window.";
 
+export const BATCH_CAP_SKIP_WARNING =
+  "Batch limit reached for this product; skipped.";
+
 export type MultiBatchPreviewRow = {
   pickupDate: string;
   dayOfWeek: PickupDayOfWeek;

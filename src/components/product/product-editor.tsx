@@ -35,10 +35,17 @@ type ProductPayload = {
   mediaUploadIds: string[];
 };
 
+export type ProductCapacityUi = {
+  atActiveCap: boolean;
+  activeCount: number;
+  activeLimit: number;
+};
+
 type Props = {
   mode: "create" | "edit";
   initial?: ProductPayload;
   caps: { maxImages: number; maxVideos: number; maxVideoSeconds: number };
+  capacity?: ProductCapacityUi;
 };
 
 function dollarsFromCents(cents: number | null | undefined): string {
@@ -54,12 +61,14 @@ function centsFromDollars(value: string): number | null {
   return Math.round(num * 100);
 }
 
-export function ProductEditor({ mode, initial, caps }: Props) {
+export function ProductEditor({ mode, initial, caps, capacity }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<"core" | "more">("core");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState<"draft" | "publish" | null>(null);
+  const [submitting, setSubmitting] = useState<
+    "draft" | "publish" | "paused" | null
+  >(null);
   const isDraft =
     mode === "create" || initial?.status === "draft" || initial?.status == null;
 
@@ -109,9 +118,11 @@ export function ProductEditor({ mode, initial, caps }: Props) {
     });
   }, [core]);
 
-  const canPublish = publishValidation.ok;
+  const canPublish = publishValidation.ok && !capacity?.atActiveCap;
+  const showPausedCreate =
+    mode === "create" && capacity?.atActiveCap === true;
 
-  async function handleSubmit(intent: "draft" | "publish") {
+  async function handleSubmit(intent: "draft" | "publish" | "paused") {
     setFormError(null);
     setFieldErrors({});
     setSubmitting(intent);
@@ -132,6 +143,7 @@ export function ProductEditor({ mode, initial, caps }: Props) {
         : null,
       mediaUploadIds,
       ...(intent === "publish" ? { publish: true } : {}),
+      ...(intent === "paused" ? { status: "paused" as const } : {}),
     };
 
     const url =
@@ -266,7 +278,13 @@ export function ProductEditor({ mode, initial, caps }: Props) {
             >
               {submitting === "publish" ? "Publishing…" : "Publish"}
             </button>
-            {!canPublish ? (
+            {!canPublish && capacity?.atActiveCap ? (
+              <p className="text-sm text-neutral-600">
+                Active listing limit reached ({capacity.activeCount}/
+                {capacity.activeLimit}). Pause another product or contact us to
+                upgrade.
+              </p>
+            ) : !canPublish && !publishValidation.ok ? (
               <p className="text-sm text-neutral-600">{publishValidation.error}</p>
             ) : null}
             <button
@@ -277,6 +295,16 @@ export function ProductEditor({ mode, initial, caps }: Props) {
             >
               {submitting === "draft" ? "Saving…" : "Save draft"}
             </button>
+            {showPausedCreate ? (
+              <button
+                type="button"
+                disabled={submitting != null || !core.name.trim()}
+                className="flex h-12 w-full items-center justify-center rounded-md border border-amber-300 bg-amber-50 text-base font-semibold text-amber-950 disabled:opacity-60"
+                onClick={() => void handleSubmit("paused")}
+              >
+                {submitting === "paused" ? "Saving…" : "Save as paused"}
+              </button>
+            ) : null}
           </>
         ) : (
           <button

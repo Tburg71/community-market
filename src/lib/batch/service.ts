@@ -2,6 +2,12 @@ import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@/lib/db";
+import { ProducerCapacityError } from "@/lib/producer/capacity-errors";
+import {
+  assertCanAddBatchForProduct,
+  countNonTerminalBatchesForProduct,
+  resolveProducerCapacityContext,
+} from "@/lib/producer/capacity-limits";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { parsePickupHoursJson } from "@/lib/pickup-location/validation";
 
@@ -12,7 +18,9 @@ import type {
   MultiBatchBody,
 } from "./batch-validation";
 import {
+  BATCH_CAP_SKIP_WARNING,
   buildMultiBatchPreview,
+  summarizeMultiBatchPreview,
   type MultiBatchPreviewRow,
 } from "./multi-batch-preview";
 import { serializeBatch, type SerializedBatch } from "./serialize";
@@ -30,6 +38,26 @@ import {
   BATCH_CLOSE_IN_PAST_MESSAGE,
   BATCH_PICKUP_IN_PAST_MESSAGE,
 } from "./types";
+
+function applyBatchCapToPreview(
+  preview: MultiBatchPreviewRow[],
+  baseCount: number,
+  limit: number,
+): MultiBatchPreviewRow[] {
+  let slots = Math.max(0, limit - baseCount);
+  return preview.map((row) => {
+    if (!row.valid) return row;
+    if (slots <= 0) {
+      return {
+        ...row,
+        valid: false,
+        warning: BATCH_CAP_SKIP_WARNING,
+      };
+    }
+    slots -= 1;
+    return row;
+  });
+}
 
 export class BatchServiceError extends Error {
   constructor(
@@ -143,6 +171,8 @@ export async function createBatch(
     body.productionQuantity,
   );
 
+  await assertCanAddBatchForProduct(producerId, product.id);
+
   const batch = await prisma.batch.create({
     data: {
       productId: product.id,
@@ -183,7 +213,7 @@ export async function createMultiBatches(
 
   const now = new Date();
   const sharedOpenAt = body.openAt ? new Date(body.openAt) : null;
-  const { preview, validCount, skippedCount } = buildMultiBatchPreview({
+  const built = buildMultiBatchPreview({
     fromDate: body.fromDate,
     toDate: body.toDate,
     frequency: body.frequency,
@@ -194,6 +224,14 @@ export async function createMultiBatches(
     openAt: sharedOpenAt,
     now,
   });
+  const baseBatchCount = await countNonTerminalBatchesForProduct(product.id);
+  const capacityCtx = await resolveProducerCapacityContext(producerId, now);
+  const preview = applyBatchCapToPreview(
+    built.preview,
+    baseBatchCount,
+    capacityCtx.batchLimit,
+  );
+  const { validCount, skippedCount } = summarizeMultiBatchPreview(preview);
 
   if (body.previewOnly) {
     return {
@@ -206,6 +244,13 @@ export async function createMultiBatches(
   }
 
   if (validCount === 0) {
+    if (built.validCount > 0) {
+      throw ProducerCapacityError.batchCap({
+        limit: capacityCtx.batchLimit,
+        count: baseBatchCount,
+        elevated: capacityCtx.elevated,
+      });
+    }
     throw new BatchServiceError(
       "No valid batches in this range. Adjust dates or close-time pattern.",
       422,

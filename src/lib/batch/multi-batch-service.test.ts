@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BatchServiceError, createMultiBatches } from "./service";
+vi.mock("@/lib/producer/capacity-limits", () => ({
+  countNonTerminalBatchesForProduct: vi.fn().mockResolvedValue(0),
+  resolveProducerCapacityContext: vi.fn().mockResolvedValue({
+    batchLimit: 5,
+    elevated: false,
+  }),
+}));
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -12,6 +18,8 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { prisma } from "@/lib/db";
+
+import { BatchServiceError, createMultiBatches } from "./service";
 
 const pickupHours = [
   { day_of_week: "wednesday" as const, start_time: "09:00", end_time: "12:00" },

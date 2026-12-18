@@ -4,6 +4,11 @@ import { isRemovedPerson } from "@/lib/admin/user-management/constants";
 import { validateAdminReason } from "@/lib/admin/user-management/validate";
 import { prisma } from "@/lib/db";
 import { dispatchPlanUpdatedNotification } from "@/lib/sms/plan-notifications";
+import {
+  computeHasElevatedProducerLimits,
+  loadProducerPlanSnapshot,
+} from "@/lib/producer/capacity-limits";
+import { maybeRunLifoAfterElevationEnds } from "@/lib/producer/lifo-cap-pause";
 
 export type ServiceError = { ok: false; status: number; error: string };
 export type ServiceOk<T> = { ok: true; data: T };
@@ -109,6 +114,10 @@ export async function adminSetProducerPaidThrough(input: {
   });
   const logReason = `Set paid-through to ${dateLabel}: ${input.reason.trim()}`;
 
+  const wasElevated = computeHasElevatedProducerLimits(
+    await loadProducerPlanSnapshot(input.producerId),
+  );
+
   await applyPlanChange({
     adminId: input.adminId,
     producerId: input.producerId,
@@ -116,6 +125,16 @@ export async function adminSetProducerPaidThrough(input: {
     paidThrough: input.paidThrough,
     logReason,
     smsSummary: `Your producer plan paid-through date was updated to ${dateLabel}.`,
+  });
+
+  await maybeRunLifoAfterElevationEnds({
+    producerId: input.producerId,
+    wasElevated,
+    isElevated: computeHasElevatedProducerLimits(
+      await loadProducerPlanSnapshot(input.producerId),
+    ),
+    trigger: "paid_through_lapsed",
+    adminId: input.adminId,
   });
 
   return { ok: true, data: { paidThrough: input.paidThrough } };
@@ -151,6 +170,10 @@ export async function adminSetProducerTierPaid(input: {
       `Your producer plan was upgraded to paid (through ${paidThrough.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}).`
     : "Your producer plan was upgraded to paid. Contact admin if you need a paid-through date set.";
 
+  const wasElevated = computeHasElevatedProducerLimits(
+    await loadProducerPlanSnapshot(input.producerId),
+  );
+
   await applyPlanChange({
     adminId: input.adminId,
     producerId: input.producerId,
@@ -158,6 +181,16 @@ export async function adminSetProducerTierPaid(input: {
     paidThrough,
     logReason,
     smsSummary,
+  });
+
+  await maybeRunLifoAfterElevationEnds({
+    producerId: input.producerId,
+    wasElevated,
+    isElevated: computeHasElevatedProducerLimits(
+      await loadProducerPlanSnapshot(input.producerId),
+    ),
+    trigger: "admin_downgrade",
+    adminId: input.adminId,
   });
 
   return { ok: true, data: { tier: "paid" } };
@@ -191,6 +224,10 @@ export async function adminSetProducerTierFree(input: {
 
   const logReason = `Set tier to free: ${input.reason.trim()}`;
 
+  const wasElevated = computeHasElevatedProducerLimits(
+    await loadProducerPlanSnapshot(input.producerId),
+  );
+
   await applyPlanChange({
     adminId: input.adminId,
     producerId: input.producerId,
@@ -199,6 +236,16 @@ export async function adminSetProducerTierFree(input: {
     logReason,
     smsSummary:
       "Your producer plan was changed to the free tier. Existing media is preserved.",
+  });
+
+  await maybeRunLifoAfterElevationEnds({
+    producerId: input.producerId,
+    wasElevated,
+    isElevated: computeHasElevatedProducerLimits(
+      await loadProducerPlanSnapshot(input.producerId),
+    ),
+    trigger: "admin_downgrade",
+    adminId: input.adminId,
   });
 
   return { ok: true, data: { tier: "free" } };
@@ -242,6 +289,10 @@ export async function adminSetProducerSponsorThrough(input: {
   });
   const logReason = `Set sponsor-through to ${dateLabel}: ${input.reason.trim()}`;
 
+  const wasElevated = computeHasElevatedProducerLimits(
+    await loadProducerPlanSnapshot(input.producerId),
+  );
+
   await applyPlanChange({
     adminId: input.adminId,
     producerId: input.producerId,
@@ -250,6 +301,16 @@ export async function adminSetProducerSponsorThrough(input: {
     sponsorThrough: input.sponsorThrough,
     logReason,
     smsSummary: `Your market sponsor visibility was updated through ${dateLabel}.`,
+  });
+
+  await maybeRunLifoAfterElevationEnds({
+    producerId: input.producerId,
+    wasElevated,
+    isElevated: computeHasElevatedProducerLimits(
+      await loadProducerPlanSnapshot(input.producerId),
+    ),
+    trigger: "sponsor_through_lapsed",
+    adminId: input.adminId,
   });
 
   return { ok: true, data: { sponsorThrough: input.sponsorThrough } };

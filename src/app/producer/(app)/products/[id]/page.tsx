@@ -10,6 +10,7 @@ import { ProductDuplicateButton } from "@/components/product/product-duplicate-b
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { producerVisibleBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
+import { loadProducerCapacityUsage } from "@/lib/producer/capacity-limits";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
 import { prisma } from "@/lib/db";
@@ -31,7 +32,10 @@ export default async function ProducerProductDetailPage({
   const { userId } = await requireProducerPage();
   const { id } = await params;
   const query = await searchParams;
-  const product = await getProducerProduct(userId, id);
+  const [product, usage] = await Promise.all([
+    getProducerProduct(userId, id),
+    loadProducerCapacityUsage(userId),
+  ]);
   if (!product) notFound();
 
   const [batchesRaw, batchGroups] = await Promise.all([
@@ -208,6 +212,11 @@ export default async function ProducerProductDetailPage({
           auctionEnabled: product.channels.auction.enabled,
           sizeUnit: product.sizeUnit,
           sizeUnitNote: product.sizeUnitNote,
+        }}
+        capacity={{
+          atActiveCap: usage.atActiveCap,
+          activeCount: usage.activeCount,
+          activeLimit: usage.activeLimit,
         }}
       />
     </main>

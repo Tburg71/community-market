@@ -418,6 +418,23 @@ export function renderPlanUpdatedBody(input: {
   });
 }
 
+export function renderProducerCapLifoPauseBody(input: {
+  pausedCount: number;
+  freeActiveLimit: number;
+  link?: string;
+}): string {
+  const listings =
+    input.pausedCount === 1 ? "1 listing was" : `${input.pausedCount} listings were`;
+  return renderSmsTemplate(
+    "{{listings}} paused to match the free plan limit of {{freeLimit}} active listings. Review My plan: {{link}}",
+    {
+      listings,
+      freeLimit: String(input.freeActiveLimit),
+      link: input.link ?? `${resolveAppBaseUrl()}/producer/settings/plan`,
+    },
+  );
+}
+
 export function renderBatchCancelledBody(input: {
   productName: string;
   batchDate: Date | null;

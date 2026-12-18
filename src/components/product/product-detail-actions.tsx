@@ -8,11 +8,14 @@ import {
   type ProductChannelPublishInput,
 } from "@/lib/product/product-validation";
 
+import type { ProductCapacityUi } from "@/components/product/product-editor";
+
 type Props = {
   productId: string;
   status: "draft" | "active" | "paused";
   canDelete: boolean;
   publishSnapshot: ProductChannelPublishInput;
+  capacity?: ProductCapacityUi;
 };
 
 export function ProductDetailActions({
@@ -20,6 +23,7 @@ export function ProductDetailActions({
   status,
   canDelete,
   publishSnapshot,
+  capacity,
 }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -30,7 +34,9 @@ export function ProductDetailActions({
     () => validateProductPublishable(publishSnapshot),
     [publishSnapshot],
   );
-  const canPublish = publishValidation.ok;
+  const atCap = capacity?.atActiveCap === true;
+  const canPublish = publishValidation.ok && !atCap;
+  const canUnpause = !atCap;
 
   async function publishDraft() {
     setBusy(true);
@@ -93,7 +99,13 @@ export function ProductDetailActions({
           >
             Publish product
           </button>
-          {!canPublish ? (
+          {!canPublish && atCap && capacity ? (
+            <p className="text-sm text-neutral-600">
+              Active listing limit reached ({capacity.activeCount}/
+              {capacity.activeLimit}). Pause another product or contact us to
+              upgrade.
+            </p>
+          ) : !canPublish && !publishValidation.ok ? (
             <p className="text-sm text-neutral-600">
               {publishValidation.error}. Open Edit to add a price, trade, or bid
               before publishing.
@@ -105,14 +117,23 @@ export function ProductDetailActions({
           )}
         </>
       ) : (
-        <button
-          type="button"
-          disabled={busy}
-          className="min-h-11 rounded-md border border-neutral-200 bg-white text-sm font-semibold text-neutral-900"
-          onClick={() => void togglePause()}
-        >
-          {status === "active" ? "Pause product" : "Unpause product"}
-        </button>
+        <>
+          <button
+            type="button"
+            disabled={busy || (status === "paused" && !canUnpause)}
+            className="min-h-11 rounded-md border border-neutral-200 bg-white text-sm font-semibold text-neutral-900 disabled:opacity-60"
+            onClick={() => void togglePause()}
+          >
+            {status === "active" ? "Pause product" : "Unpause product"}
+          </button>
+          {status === "paused" && atCap && capacity ? (
+            <p className="text-sm text-neutral-600">
+              Active listing limit reached ({capacity.activeCount}/
+              {capacity.activeLimit}). Pause another product or contact us to
+              upgrade.
+            </p>
+          ) : null}
+        </>
       )}
       {canDelete ? (
         confirmDelete ? (

@@ -10,6 +10,7 @@ import {
   parseWizardProductBody,
 } from "@/lib/product/product-validation";
 import { getDeliveryDefaultsForNewProduct } from "@/lib/delivery-config/service";
+import { isProducerCapacityError } from "@/lib/producer/capacity-errors";
 import {
   createProduct,
   listProducerProducts,
@@ -37,28 +38,7 @@ export async function POST(request: Request) {
       );
       return NextResponse.json({ product }, { status: 201 });
     } catch (error) {
-      const mapped = mapProductPersistenceError(error);
-      if (mapped) {
-        logApiRouteError("products POST failed", error);
-        return NextResponse.json({ error: mapped.message }, { status: mapped.status });
-      }
-      const status =
-        typeof error === "object" &&
-        error !== null &&
-        "status" in error &&
-        typeof (error as { status: unknown }).status === "number"
-          ? (error as { status: number }).status
-          : 500;
-      const message =
-        error instanceof Error ? error.message : "Could not create product";
-      if (status !== 500) {
-        return NextResponse.json({ error: message }, { status });
-      }
-      logApiRouteError("products POST failed", error);
-      return NextResponse.json(
-        { error: "Could not create product" },
-        { status: 500 },
-      );
+      return mapProductPostError(error);
     }
   }
 
@@ -92,27 +72,34 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ product }, { status: 201 });
   } catch (error) {
-    const mapped = mapProductPersistenceError(error);
-    if (mapped) {
-      logApiRouteError("products POST failed", error);
-      return NextResponse.json({ error: mapped.message }, { status: mapped.status });
-    }
-    const status =
-      typeof error === "object" &&
-      error !== null &&
-      "status" in error &&
-      typeof (error as { status: unknown }).status === "number"
-        ? (error as { status: number }).status
-        : 500;
-    const message =
-      error instanceof Error ? error.message : "Could not create product";
-    if (status !== 500) {
-      return NextResponse.json({ error: message }, { status });
-    }
-    logApiRouteError("products POST failed", error);
-    return NextResponse.json(
-      { error: "Could not create product" },
-      { status: 500 },
-    );
+    return mapProductPostError(error);
   }
+}
+
+function mapProductPostError(error: unknown) {
+  if (isProducerCapacityError(error)) {
+    return NextResponse.json(error.toJson(), { status: 422 });
+  }
+  const mapped = mapProductPersistenceError(error);
+  if (mapped) {
+    logApiRouteError("products POST failed", error);
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
+  }
+  const status =
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    typeof (error as { status: unknown }).status === "number"
+      ? (error as { status: number }).status
+      : 500;
+  const message =
+    error instanceof Error ? error.message : "Could not create product";
+  if (status !== 500) {
+    return NextResponse.json({ error: message }, { status });
+  }
+  logApiRouteError("products POST failed", error);
+  return NextResponse.json(
+    { error: "Could not create product" },
+    { status: 500 },
+  );
 }

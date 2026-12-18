@@ -8,6 +8,7 @@ import type { ProductCreateBody, ProductPatchBody } from "@/lib/product/product-
 import { validateProductPublishable } from "@/lib/product/product-validation";
 import { decimalFromSize, serializeProduct } from "@/lib/product/serialize";
 import { isProductDeleteBlockingStatus } from "@/lib/product/active-batches";
+import { assertCanAddActiveProduct } from "@/lib/producer/capacity-limits";
 
 const productInclude = {
   channels: true,
@@ -83,9 +84,13 @@ export async function createProduct(
       ? deliveryDefaults.deliveryFeeCentsOverride
       : body.deliveryFeeCentsOverride;
 
-  const status: ProductStatus = body.publish ? "active" : "draft";
+  const status: ProductStatus =
+    body.publish ? "active"
+    : body.initialStatus === "paused" ? "paused"
+    : "draft";
 
   if (body.publish) {
+    await assertCanAddActiveProduct(producerId);
     const publishCheck = validateProductPublishable({
       priceCents: body.priceCents ?? null,
       acceptTrade: body.acceptTrade,
@@ -162,6 +167,7 @@ export async function patchProduct(
     const publishing = body.publish === true;
 
     if (publishing) {
+      await assertCanAddActiveProduct(producerId);
       if (priorStatus !== "draft") {
         throw Object.assign(
           new Error("Only draft products can be published from this action"),
@@ -231,6 +237,9 @@ export async function patchProduct(
           new Error("Publish the product before pausing"),
           { status: 422 },
         );
+      }
+      if (body.status === "active" && priorStatus !== "active") {
+        await assertCanAddActiveProduct(producerId);
       }
       data.status = body.status;
       if (body.status === "paused") {

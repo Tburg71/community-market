@@ -39,6 +39,10 @@ export type FounderSystemConfig = Pick<
   | "trustBadgeEstablishedMinAverage"
   | "trustBadgeTrustedMinAverage"
   | "trustBadgeNewMaxWeighted"
+  | "producerFreeMaxActiveProducts"
+  | "producerPaidMaxActiveProducts"
+  | "producerFreeMaxBatchesPerProduct"
+  | "producerPaidMaxBatchesPerProduct"
 >;
 
 export const FOUNDER_SYSTEM_CONFIG_SELECT = {
@@ -78,4 +82,8 @@ export const FOUNDER_SYSTEM_CONFIG_SELECT = {
   trustBadgeEstablishedMinAverage: true,
   trustBadgeTrustedMinAverage: true,
   trustBadgeNewMaxWeighted: true,
+  producerFreeMaxActiveProducts: true,
+  producerPaidMaxActiveProducts: true,
+  producerFreeMaxBatchesPerProduct: true,
+  producerPaidMaxBatchesPerProduct: true,
 } as const satisfies Record<keyof FounderSystemConfig, true>;

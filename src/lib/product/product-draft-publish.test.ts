@@ -26,6 +26,10 @@ vi.mock("@/lib/delivery-config/service", () => ({
   }),
 }));
 
+vi.mock("@/lib/producer/capacity-limits", () => ({
+  assertCanAddActiveProduct: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: vi.fn(
@@ -63,7 +67,7 @@ const baseBody = {
   deliveryFeeCentsOverride: null as number | null,
 };
 
-function mockCreatedProduct(status: "draft" | "active") {
+function mockCreatedProduct(status: "draft" | "active" | "paused") {
   return {
     id: "prod_1",
     producerId: "producer_1",
@@ -259,5 +263,24 @@ describe("product draft and publish", () => {
     await patchProduct("producer_1", "prod_1", { name: "Updated milk" });
 
     expect(mocks.productUpdate).toHaveBeenCalled();
+  });
+
+  it("creates paused product without publish when at cap", async () => {
+    mocks.productCreate.mockResolvedValue({ id: "prod_paused" });
+    mocks.productFindUniqueOrThrow.mockResolvedValue(
+      mockCreatedProduct("paused"),
+    );
+
+    await createProduct("producer_1", {
+      ...baseBody,
+      publish: false,
+      initialStatus: "paused",
+    });
+
+    expect(mocks.productCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "paused" }),
+      }),
+    );
   });
 });

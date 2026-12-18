@@ -4,6 +4,7 @@ import {
   renderPlanExpiredBody,
   renderPlanExpiringSoonBody,
   renderPlanUpdatedBody,
+  renderProducerCapLifoPauseBody,
 } from "@/lib/sms/templates";
 import { SMS_TEMPLATE_KEYS } from "@/lib/sms/templates/keys";
 
@@ -34,6 +35,26 @@ export async function dispatchPlanExpiredNotification(input: {
     to: target.phone,
     personId: target.personId,
     templateKey: SMS_TEMPLATE_KEYS.planExpired,
+    body,
+  });
+}
+
+export async function dispatchProducerCapLifoNotification(input: {
+  producerId: string;
+  pausedCount: number;
+  freeActiveLimit: number;
+}): Promise<void> {
+  const target = await loadTransactionalSmsTarget(input.producerId);
+  if (!target) return;
+
+  const body = renderProducerCapLifoPauseBody({
+    pausedCount: input.pausedCount,
+    freeActiveLimit: input.freeActiveLimit,
+  });
+  await sendTransactionalSms({
+    to: target.phone,
+    personId: target.personId,
+    templateKey: SMS_TEMPLATE_KEYS.producerCapLifoPause,
     body,
   });
 }

@@ -13,7 +13,9 @@ export default async function AdminSubscriptionsPage({
 }) {
   const { filter: filterParam } = await searchParams;
   const filter: ProducerPlanFilter =
-    filterParam === "past-due" || filterParam === "expiring" ?
+    filterParam === "past-due" ||
+    filterParam === "expiring" ||
+    filterParam === "over-free-cap" ?
       filterParam
     : "all";
 

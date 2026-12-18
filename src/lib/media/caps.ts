@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db";
-import { getEffectiveProducerTier } from "@/lib/producer/effective-tier";
+import {
+  computeHasElevatedProducerLimits,
+  loadProducerPlanSnapshot,
+} from "@/lib/producer/capacity-limits";
 
 export type MediaCaps = {
   maxImages: number;
@@ -11,10 +14,11 @@ export type MediaCaps = {
 export async function getMediaCapsForProducer(
   producerId: string,
 ): Promise<MediaCaps> {
-  const [tier, config] = await Promise.all([
-    getEffectiveProducerTier(producerId),
+  const [plan, config] = await Promise.all([
+    loadProducerPlanSnapshot(producerId),
     prisma.systemConfig.findUnique({ where: { id: 1 } }),
   ]);
+  const elevated = computeHasElevatedProducerLimits(plan);
   const row = config ?? {
     mediaFreeMaxImages: 6,
     mediaFreeMaxVideos: 1,
@@ -24,7 +28,7 @@ export async function getMediaCapsForProducer(
     mediaPaidMaxVideoSeconds: 180,
     maxProcessedImageBytes: 8_000_000,
   };
-  if (tier === "paid") {
+  if (elevated) {
     return {
       maxImages: row.mediaPaidMaxImages,
       maxVideos: row.mediaPaidMaxVideos,
