@@ -152,7 +152,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable, visible to members), created_ts, updated_ts |
 | **FeedbackVote** | id, feedback_id, person_id, created_ts — unique (feedback_id, person_id) |
 | **ProblemReport** | id, person_id, title (short text), description (required — steps to reproduce), page_url (nullable), user_agent (nullable, captured server-side from request), status (`open \| investigating \| resolved \| closed`), admin_note (nullable, admin-only), created_ts, updated_ts |
-| **SystemConfig** | single row: … (see §17), including `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
+| **SystemConfig** | single row: … (see §17), including media caps, **producer capacity caps** (active products and non-terminal batches per product), `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
 | **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| problem_report \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
 
 ### 5.2 Rules
@@ -179,7 +179,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on batch opening and skills-wanted creation (not on product publish). Grouping-agnostic; SMS includes grouping label.
 - A **ProductSubscription** fires on every new batch of that product.
 - A **PaymentQR** is user-uploaded; not generated or verified by the platform. Handle is optional (up to 100 chars).
-- A **ProducerPlan** `tier` is the plan the producer is on; effective tier is `paid if (tier == paid AND paid_through_ts > now) else free`.
+- A **ProducerPlan** `tier` is the plan the producer is on; **effective tier** (display and legacy checks) is `paid if (tier == paid AND paid_through_ts > now) else free`. **Elevated producer limits** (`hasElevatedProducerLimits`) are true when effective tier is `paid` **or** `sponsor_through_ts > now` (see §5.12.1). Capacity and media caps use elevated limits, not effective tier alone.
 - **Delivery** eligibility: buyer has `postal_code` set, ZIP is in the product's effective ZIP list, and all order items are delivery-eligible. No address is stored.
 - **`SystemConfig`** is a single row. Founder-editable fields listed above; media caps apply to new uploads only.
 - **`AdminAction`** is append-only. Every admin write operation creates one row with a reason.
@@ -282,7 +282,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 
 ### 5.8 Media constraints
 
-Caps depend on producer effective tier (from `SystemConfig`).
+Caps depend on **`hasElevatedProducerLimits`** for the producer (§5.12.1): elevated → paid-tier `SystemConfig` media fields; otherwise free-tier fields. (Implementation today may still read effective tier only until Phase 1 caps ship.)
 
 **Images:**
 - Free: 6 per product; Paid: 12 per product.
@@ -353,13 +353,107 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 
 **Effective tier:** `paid if (tier == paid AND paid_through_ts > now) else free`.
 
-**Sponsor visibility (directory only):** A producer appears on the member **sponsor producers** directory while **either** `sponsor_through_ts > now` **or** effective tier is `paid`. Sponsor visibility does not change trust badges, organic browse sort, or product-card ordering. Setting `sponsor_through_ts` is independent of `tier` and `paid_through_ts` (admin may record offline sponsor months without changing stored tier).
+**Sponsor visibility (directory only):** A producer appears on the member **sponsor producers** directory while **either** `sponsor_through_ts > now` **or** effective tier is `paid`. Sponsor visibility does not change trust badges, organic browse sort, or product-card ordering. Setting `sponsor_through_ts` is independent of `tier` and `paid_through_ts` (admin may record offline sponsor months without changing stored tier). Directory visibility does not by itself grant **elevated limits** unless the corresponding timestamps are current (§5.12.1).
 
-**Behavior:** free caps vs. paid caps from `SystemConfig`. On expiry, effective tier reverts to free; existing media preserved. No scheduled downgrade; cancelling is not extending `paid_through_ts`. Immediate downgrade (rare): admin sets `tier = free` with reason. Expiry of `sponsor_through_ts` removes the producer from the directory only (unless effective tier is still `paid`).
+**Behavior:** free vs. **elevated** caps from `SystemConfig` (media §5.8; listing and batch caps §5.12.1). On paid-plan expiry, effective tier reverts to free; existing media preserved; new uploads and listing actions follow free limits unless `sponsor_through_ts` is still current. No scheduled downgrade of stored `tier`; cancelling is not extending `paid_through_ts`. Immediate downgrade (rare): admin sets `tier = free` with reason. Expiry of `sponsor_through_ts` removes the producer from the directory only (unless effective tier is still `paid`).
 
-**Admin actions:** set paid-through date; set sponsor-through date; set tier to paid (first-time upgrade); set tier to free (immediate). Paid-tier and free-tier actions preserve `sponsor_through_ts` unless an admin explicitly sets sponsor-through.
+**Admin actions:** set paid-through date; set sponsor-through date; set tier to paid (first-time upgrade); set tier to free (immediate). Paid-tier and free-tier actions preserve `sponsor_through_ts` unless an admin explicitly sets sponsor-through. Plan changes log `AdminAction` and SMS the producer.
 
 **Member surface:** `/sponsors` lists visible producers alphabetically by display name; each row links to `/producers/{slug}` and shows a **Sponsored** label. Empty state links to Support the community (`/?support=open`) with copy that producers sponsor at $10/month offline (policy detail in monetization proposal; not enforced in-app). Requires member sign-in.
+
+### 5.12.1 Producer capacity limits (Phase 1)
+
+**Purpose:** Limit how many **active** listings and concurrent **non-terminal** batches a producer can run on the free tier, with higher limits while **elevated** (`hasElevatedProducerLimits`).
+
+**`hasElevatedProducerLimits` (computed at request/job time):**
+
+```
+elevated =
+  (tier == paid AND paid_through_ts > now)
+  OR (sponsor_through_ts > now)
+```
+
+When `elevated` is true, use **paid-tier** `SystemConfig` values for active-product cap, per-product batch cap, **and** media caps (§5.8). When false, use **free-tier** values. This is independent of sponsor **directory** visibility except that both may share `sponsor_through_ts`.
+
+**`SystemConfig` fields (founder-editable; seeded defaults):**
+
+| Field | DB column (snake_case) | Default |
+|-------|-------------------------|---------|
+| Free max active products | `producer_free_max_active_products` | **10** |
+| Elevated max active products | `producer_paid_max_active_products` | **50** |
+| Free max non-terminal batches per product | `producer_free_max_batches_per_product` | **5** |
+| Elevated max non-terminal batches per product | `producer_paid_max_batches_per_product` | **10** |
+
+Naming follows existing media cap fields (`media_free_*` / `media_paid_*`). Application code uses camelCase on the Prisma model.
+
+**Active product counting:**
+
+- **Counts toward cap:** `Product.status = active` for the producer.
+- **Does not count:** `draft`, `paused`.
+- **No grandfathering at launch:** when Phase 1 ships, caps apply immediately to all producers (no pre-launch over-cap exception). Producers above the free limit without elevation must reduce via unpause/publish blocks and voluntary pause before taking new active slots; **automatic LIFO pause runs only on lapse** (below), not at initial enforcement.
+
+**Active product enforcement (API):**
+
+Block any operation that would increase `active` count above the producer's current limit (`resolveProducerActiveProductLimit(producerId)` from `SystemConfig` + `hasElevatedProducerLimits`):
+
+| Endpoint / action | Rule |
+|-------------------|------|
+| `POST /api/products` with `publish: true` (or equivalent create-active) | Reject if `active_count >= limit`. |
+| `POST /api/products` default draft | Always allowed. |
+| `POST /api/products` with `status: paused` on create (explicit) | Allowed even at active cap (prep listing without going active). |
+| `PATCH /api/products/{id}` with `publish: true` (draft → active) | Reject if at cap. |
+| `PATCH /api/products/{id}` pause/unpause: `paused` → `active` | Reject if at cap. |
+| `PATCH /api/products/{id}` `active` → `paused` | Always allowed (frees a slot). |
+| `POST /api/products/{id}/duplicate` | New row is always `draft`; allowed. Publishing the duplicate follows publish rules. |
+| Admin override set product `active` | Allowed with reason (`AdminAction`); not subject to producer cap (support path). |
+
+**Batch counting (per product):**
+
+- **Counts toward cap:** `Batch` rows for that `product_id` with `status ∈ { scheduled, open, closed, ready }` (non-terminal). Includes batches on **paused** products (paused products can still hold scheduled/open batches per existing pause semantics).
+- **Does not count:** `picked_up`, `cancelled`.
+
+**Batch enforcement (API):**
+
+Reject creation that would exceed the per-product limit (`resolveProducerBatchLimit(producerId)`):
+
+| Endpoint / action | Rule |
+|-------------------|------|
+| `POST /api/batches` (single create, P9) | Reject if `non_terminal_count + 1 > limit` for the target product. |
+| `POST /api/batches/multi` (or group create, P10) | Validate **each** candidate batch; skip invalid rows with warnings in the response (same pattern as past-date skips). If **zero** valid rows remain, return **422** with batch-cap error for the product. |
+| Batch status transitions | Do not bypass cap (promotion from cancelled does not apply; new creates only). |
+
+**HTTP error semantics (producer-initiated, non-admin):**
+
+- **Status:** `422 Unprocessable Entity` (consistent with media cap rejections).
+- **Body (JSON):**
+  - `error` — human-readable English string (shown in UI toast).
+  - `code` — machine-readable: `producer_active_product_cap` | `producer_batch_cap`.
+  - `limit` — integer cap that applied.
+  - `count` — integer current count (before the rejected operation).
+  - `elevated` — boolean `hasElevatedProducerLimits` at evaluation time.
+
+**Example messages:**
+
+- Active cap: `"Active product limit reached (10/10). Pause a listing or contact us to upgrade."`
+- Batch cap: `"Batch limit reached for this product (5/5). Complete or cancel a batch before creating another."`
+
+**Lapse handling (LIFO auto-pause):**
+
+When a producer **stops** being elevated — i.e. immediately after a transition where `hasElevatedProducerLimits` was true and becomes false because `paid_through_ts` passed and `sponsor_through_ts` is not current (including admin clearing sponsor-through or setting tier free without sponsor) — run **asynchronous remediation** (same daily plan job or a dedicated step in **Producer plan expiry check**):
+
+1. Recompute `active_count` and free-tier `producer_free_max_active_products`.
+2. If `active_count <= free_limit`, no product changes.
+3. If `active_count > free_limit`, set `Product.status = paused` on excess **active** products in **LIFO** order: **newest first** by `Product.created_ts` descending until `active_count <= free_limit`. Do not delete media or batches; pause product cascades existing pause rules on batches.
+4. Log one `AdminAction` per affected producer: `action = producer_cap_lifo_pause`, `target_entity_type = person`, `target_person_id = producer`, `reason` summarizing count paused and trigger (`paid_through_lapsed` | `sponsor_through_lapsed` | `admin_downgrade`).
+5. Send **transactional** SMS to the producer summarizing how many listings were paused and the new free limit; link to My plan (P19).
+
+**Not triggered:** initial Phase 1 ship while counts are over free limit without a lapse event (operators resolve manually or producer pauses). Immediate admin **tier = free** **with** active `sponsor_through_ts` does not LIFO-pause until sponsor also lapses.
+
+**Admin and founder surfaces:**
+
+- **A14 Subscriptions:** each producer row shows `active_count / active_limit`, effective tier, `paid_through_ts`, `sponsor_through_ts`, and `hasElevatedProducerLimits`. Flag when `active_count > free_limit` while not elevated (post-lapse remediation queue / manual follow-up).
+- **A20 System config:** editor fields for the four producer cap defaults (§17).
+- **Founder** edits caps; **admin** edits plan/sponsor dates per §9.9.
 
 ### 5.13 Skills wanted
 
@@ -451,7 +545,7 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 - **`slug`** — unique, URL-safe, derived from display name (or business name field if added later); shown at `/producers/{slug}`. **Public to logged-out visitors.** On slug change, preserve old slug redirect when practical (implementation detail in build task).
 - **`tagline`** — optional short business description (≤200 chars).
 - **Logo** — at most **one** active logo (`MediaUpload` with `kind = producer_logo`). Uses the same R2 + Sharp pipeline as product images (client resize, EXIF strip). Does not count toward product image caps.
-- **Profile video** — at most **one** active profile video (`kind = producer_profile_video`). Mux upload; duration caps match **producer plan** (60s free / 180s paid), same rules as product video. Does not count toward product video caps.
+- **Profile video** — at most **one** active profile video (`kind = producer_profile_video`). Mux upload; duration caps match **elevated limits** (60s free / 180s elevated), same rules as product video. Does not count toward product video caps.
 - **No admin pre-approval** before publish. Admin may remove offending media via existing admin media tools (reason required, logged).
 - Browse and product detail link producer name → producer profile. Producer group headers on browse show logo (or initials avatar per `docs/ui.md` §3.12) and **trust badge**.
 
@@ -561,7 +655,8 @@ Products are created in two layers, presented as a single form with an expandabl
 **Draft vs publish:**
 - New products save as **`draft`** by default (not visible to members; no keyword alerts).
 - **Publish** sets `status = active` using the same validation as today's create (channels, size, etc.); does not fire keyword alerts (alerts fire when a batch opens).
-- Producer UI (P4/P6/P7) disables **Publish** until that validation passes (`validateProductPublishable`); the API still returns 422 on invalid publish. **Save draft** does not apply publish rules.
+- **Active product cap (§5.12.1):** publish and create-with-publish are rejected at the API when the producer is at their active limit; draft create remains allowed; explicit **create paused** is allowed at cap for prep listings.
+- Producer UI (P4/P6/P7) disables **Publish** until that validation passes (`validateProductPublishable`); when at active cap, **Publish** and **Unpause** are disabled with cap copy (P19/P6). The API still returns 422 with `producer_active_product_cap` on invalid publish. **Save draft** does not apply publish rules.
 - Getting-started wizard step 2 **publishes** the first product so step 3 can create a batch.
 
 **Actions after save:**
@@ -576,7 +671,7 @@ Products are created in two layers, presented as a single form with an expandabl
 - **Active products:** **Save** updates listing; keyword alerts are not tied to product saves.
 - **Price locked** if any batch has an open bid (auction). Changing price affects new orders only.
 - **Mode locked** — batch mode is immutable after open; product mode is not a field.
-- **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them.
+- **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them. **Unpause** to `active` is blocked at the active product cap (§5.12.1).
 - **Delete:** not available from edit. Delete is available from product detail (P7) with strong confirmation. Deleting a product with active batches is blocked; must cancel batches first.
 
 **Duplicate a product:**
@@ -600,6 +695,7 @@ Products are created in two layers, presented as a single form with an expandabl
 - **Ordering opens** — optional datetime for `open_ts`. Blank → batch opens about one minute from creation. When set, must be in the future and before derived `close_ts`.
 - Batch notes — v1.16; greyed in v1.15.
 - Save → validates, creates batch, navigates to batch management (P11) with success toast.
+- **Per-product batch cap (§5.12.1):** rejected when non-terminal batch count is already at limit.
 
 **Creating multiple batches (P10):**
 - Same fields, but with a **date range** (From / To) and **frequency** (Daily / Weekdays / Specific days).
@@ -608,6 +704,7 @@ Products are created in two layers, presented as a single form with an expandabl
 - **Ordering opens** — same optional field as single creation. When set, the same `open_ts` applies to every batch in the group (validated against each batch's derived close).
 - CTA label shows valid count: "Create 6 batches."
 - Save → creates valid batches, groups them under a single `creation_event_id`, navigates to batch group management (P12).
+- Each preview row counts toward the same per-product batch cap; rows that would exceed the cap are marked invalid and skipped (or entire save fails if none valid).
 
 **Managing a batch group (P12):**
 - Shows non-archived batches in the group with status and order counts; individual batches open P11.
@@ -1178,14 +1275,14 @@ Revokes **only** the `producer` role. The person remains a **member** (and keeps
 ### 9.9 Manage producer plan
 
 1. Admin opens Subscriptions / plans (`/admin/subscriptions`) or a producer's profile → Plan.
-2. Sees stored tier, paid-through date, sponsor-through date, effective tier, notes.
+2. Sees stored tier, paid-through date, sponsor-through date, effective tier, `hasElevatedProducerLimits`, **active product count / limit**, optional over-free-limit flag after lapse, and notes.
 3. Actions (each requires reason, logged):
    - **Set paid-through date** (default renewal).
-   - **Set sponsor-through date** (`POST /api/admin/producer-plans/{producerId}/sponsor-through`; date-only body, end-of-day UTC).
+   - **Set sponsor-through date** (`POST /api/admin/producer-plans/{producerId}/sponsor-through`; date-only body, end-of-day UTC; offline sponsor month independent of tier).
    - **Set tier to paid** (first-time upgrade).
    - **Set tier to free** (immediate downgrade, rare).
 4. Tier and paid-through changes preserve `sponsor_through_ts` unless sponsor-through is explicitly updated.
-5. SMS notification to producer on any plan or sponsor-through change.
+5. SMS notification to producer on any plan or sponsor-through change. Clearing sponsor-through or allowing paid-through to lapse may trigger **LIFO auto-pause** (§5.12.1) on the next plan check job when elevated limits end.
 
 ### 9.10 Edit SystemConfig (founder only)
 
@@ -1198,6 +1295,7 @@ Revokes **only** the `producer` role. The person remains a **member** (and keeps
    - Feedback vote daily limit (default 20).
    - Keyword alert rate limit (default 5/day) + digest threshold.
    - Media caps: free tier (images, videos, duration); paid tier (images, videos, duration).
+   - Producer capacity caps: free / elevated active products and non-terminal batches per product (§5.12.1 defaults).
    - Auction confirm window default (24h) and minimum (1h).
    - Minimum bid increment ($1.00).
    - Cart hold duration (30 min).
@@ -1370,13 +1468,12 @@ The platform takes no commission.
 No membership fee. All members can browse, buy, bid, trade, queue, set keyword alerts, submit feedback, and set a ZIP without payment.
 
 ### 12.2 Producer plans
-- Free tier: default.
-- Paid tier: higher media caps.
+- Free tier: default limits for media (§5.8), active products (**10** default), and non-terminal batches per product (**5** default).
+- **Elevated limits** while `hasElevatedProducerLimits` (paid-through current **or** sponsor-through current): higher media caps, **50** active products default, **10** non-terminal batches per product default (§5.12.1).
 - Admin-managed offline (no Stripe, no automated billing).
-- Effective tier computed from `tier` and `paid_through_ts`.
-- Optional `sponsor_through_ts` for market sponsor visibility (sponsor producers directory); effective paid tier also grants directory visibility.
-- Expiry is automatic; existing media preserved.
-- Producer sees "My plan" in settings; no self-service.
+- Effective tier computed from `tier` and `paid_through_ts`; optional `sponsor_through_ts` for sponsor directory visibility per §5.12.
+- Expiry is automatic; existing media preserved; **LIFO pause** of excess active products when elevated limits lapse (not at initial cap ship).
+- Producer sees "My plan" (P19) in settings; no self-service.
 
 ### 12.3 Producer plan fees are the primary revenue
 - Paid producer plans are the only "pay to use" feature.
@@ -1442,7 +1539,7 @@ The stack was chosen for **a solo founder building a small community app**, prio
 | Queue expiry | Daily | Expire specific-date queue entries with no matching batch after 30 days; notify member |
 | Keyword alert rate-limit reset | Daily, midnight | Reset per-member daily keyword alert counters |
 | Media orphan cleanup | Daily | Delete `MediaUpload` rows not attached within 24h |
-| Producer plan expiry check | Daily, midnight | Recompute effective tier; send "plan expired" and "plan expiring soon" (T-14) SMS |
+| Producer plan expiry check | Daily, midnight | Recompute effective tier; run **producer cap LIFO auto-pause** when elevated limits lapse (§5.12.1); send "plan expired" and "plan expiring soon" (T-14) SMS |
 | Bid collusion + queue cancel flag computation | Daily | Compute flags for Triage |
 | Trust badge recompute | Daily | Recompute `Person.trust_badge_tier` from `OrderTrustRating` rows |
 
@@ -1485,6 +1582,7 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - Feedback vote daily limit (20)
 - Keyword alert rate limit (5) + digest threshold (5)
 - Media caps: free tier (images, videos, duration); paid tier (images, videos, duration)
+- Producer capacity: free / elevated max active products (defaults **10** / **50**); free / elevated max non-terminal batches per product (defaults **5** / **10**)
 - Auction confirm window default (24h) + minimum (1h)
 - Minimum bid increment ($1.00)
 - Cart hold duration (30 min)
