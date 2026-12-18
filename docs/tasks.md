@@ -162,6 +162,26 @@ Work tasks **in order** for net-new scope. Do not start a task until the previou
 
 ---
 
+### T2.3b — Producer capacity limits (Phase 1)
+
+**Use case:** UC-P-28, UC-P-29, UC-P-23, UC-S-15, UC-SC-132, UC-SC-133
+**Goal:** Enforce §5.12.1 active-product and per-product batch caps with elevated limits, paused-at-cap create, and LIFO remediation on lapse.
+
+**Acceptance criteria:**
+- [x] `hasElevatedProducerLimits` selects free vs elevated `SystemConfig` caps (active products, batches per product, media).
+- [x] API rejects publish/unpause at active cap (`producer_active_product_cap`); draft and explicit paused create allowed at cap.
+- [x] API rejects batch create at per-product non-terminal cap (`producer_batch_cap`); multi-create skips or 422 per §5.12.1.
+- [x] Daily plan job runs LIFO auto-pause when elevated limits lapse (UC-S-15).
+- [x] My plan (P19) shows active product listing usage, limits, and per-product media copy.
+- [x] Founder SystemConfig audit reason logs `field: old → new` with separate `Reason: …` (A20).
+- [x] Tests cover cap enforcement and audit reason format.
+- [x] All constraint use cases above pass.
+
+**Spec sections:** §5.12.1, §6.3, §6.4, §6.5, §9.10, §14, `docs/ui.md` P19, A20
+**Verification:** Free producer at 10/10 active → publish blocked, paused create OK; 5/5 batches on a product → sixth create 422; lapse paid-through with 15 actives → LIFO pauses 5 newest; founder edits one config field → admin log shows old → new and admin reason.
+
+---
+
 ### T2.4 — Delivery defaults (producer-level)
 
 **Use case:** UC-P-12

@@ -91,22 +91,39 @@ export async function loadFounderSystemConfig(): Promise<FounderSystemConfig> {
   return row;
 }
 
-function summarizeConfigChanges(
+function formatConfigAuditValue(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value === "string") return JSON.stringify(value);
+  return String(value);
+}
+
+/** Builds the field-change portion of a founder SystemConfig audit reason. */
+export function summarizeConfigChanges(
   before: FounderSystemConfig,
   after: Omit<FounderSystemConfigInput, "reason">,
 ): string {
   const keys = Object.keys(FOUNDER_SYSTEM_CONFIG_SELECT) as (keyof FounderSystemConfig)[];
-  const changed: string[] = [];
+  const parts: string[] = [];
   for (const key of keys) {
     const prev = before[key];
     const next = after[key];
     if (prev !== next) {
-      changed.push(key);
+      parts.push(
+        `${String(key)}: ${formatConfigAuditValue(prev)} → ${formatConfigAuditValue(next)}`,
+      );
     }
   }
-  if (changed.length === 0) return "No field changes";
-  if (changed.length <= 5) return changed.join(", ");
-  return `${changed.length} fields updated`;
+  if (parts.length === 0) return "No field changes";
+  return parts.join("; ");
+}
+
+export function buildFounderSystemConfigAuditReason(input: {
+  before: FounderSystemConfig;
+  after: Omit<FounderSystemConfigInput, "reason">;
+  adminReason: string;
+}): string {
+  const changes = summarizeConfigChanges(input.before, input.after);
+  return `${changes}. Reason: ${input.adminReason.trim()}`;
 }
 
 export async function updateFounderSystemConfig(input: {
@@ -148,7 +165,11 @@ export async function updateFounderSystemConfig(input: {
         action: "system_config_change",
         targetEntityType: "system_config",
         targetEntityId: "1",
-        reason: `${summarizeConfigChanges(before, { ...data, inviteCode: inviteCodeValue })}: ${reason.trim()}`,
+        reason: buildFounderSystemConfigAuditReason({
+          before,
+          after: { ...data, inviteCode: inviteCodeValue },
+          adminReason: reason,
+        }),
       },
     });
     return row;

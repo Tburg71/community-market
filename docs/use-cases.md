@@ -62,6 +62,8 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
 | UC-P-04 | Producer | Media | Manage product photos and video | §5.8 | Approved |
 | UC-P-27 | Producer | Products | Duplicate a product | §6.4 | Approved |
+| UC-P-28 | Producer | Products | Stay within active product capacity limit | §5.12.1, §6.3, §6.4 | Approved |
+| UC-P-29 | Producer | Batches | Stay within per-product batch capacity limit | §5.12.1, §6.5 | Approved |
 | UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3 | Approved |
 | UC-P-06 | Producer | Batches | Create multiple batches (week or two) | §6.5, §5.3 | Approved |
 | UC-P-07 | Producer | Batches | Duplicate a batch | §6.5 | Approved |
@@ -120,7 +122,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-S-12 | System | Media | Process image upload | §5.8, §14 | Approved |
 | UC-S-13 | System | Media | Process video upload (Mux) | §5.8, §14 | Approved |
 | UC-S-14 | System | Media | Clean up orphaned uploads | §5.8, §14 | Approved |
-| UC-S-15 | System | Plans | Check producer plan expiry | §5.12, §14 | Approved |
+| UC-S-15 | System | Plans | Check producer plan expiry and cap LIFO pause | §5.12, §5.12.1, §14 | Approved |
 | UC-S-16 | System | Signals | Compute bid collusion and queue cancel flags | §14, §5.16 | Approved |
 | UC-S-17 | System | Rate limits | Reset keyword alert daily counters | §14, §8.4 | Approved |
 | UC-S-18 | System | Trust | Recompute trust badge tiers | §5.19, §14 | Approved |
@@ -1016,11 +1018,13 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Producer role.
 - **Main flow:**
   1. Opens Settings → My plan.
-  2. Sees effective tier, paid-through date, comparison table, renewal prompt.
+  2. Sees effective tier, paid/sponsor-through dates, **active product listings** usage vs limit, per-product batch limit, and free vs elevated comparison table (including **per-product** media limits).
+  3. Sees renewal / contact prompt when applicable.
 - **Alternates:**
   - A1: Paid-through in past or within 14 days → prominent "contact admin" prompt.
+  - A2: At active product cap → guidance to pause a listing, upgrade, or save draft / paused listings (§5.12.1).
 - **Postconditions:** None.
-- **Traces to:** §6.12, §12.2
+- **Traces to:** §6.12, §5.12.1, §12.2
 
 ### UC-P-24 — Manage public profile branding
 - **Actor:** Producer
@@ -1061,6 +1065,35 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A2: Archive not allowed (delete eligible or already archived) → 422.
 - **Postconditions:** Batch deleted or archived per rules in §5.3.
 - **Traces to:** §5.3, §6.5
+
+### UC-P-28 — Stay within active product capacity limit
+- **Actor:** Producer
+- **Preconditions:** Producer role; `hasElevatedProducerLimits` determines free vs elevated cap from `SystemConfig` (§5.12.1).
+- **Main flow:**
+  1. Producer views **My plan** (P19) for current `active_count / active_limit`.
+  2. While below cap, producer publishes a draft or unpauses a product → `Product.status = active`.
+  3. At cap, **Publish** and **Unpause** are disabled in UI; API rejects with `producer_active_product_cap` (422).
+- **Alternates:**
+  - A1: At active cap → create draft (`POST /api/products` default) still allowed.
+  - A2: At active cap → explicit **Save as paused** on create (`status: paused`) allowed (prep listing without an active slot).
+  - A3: Paid-through or sponsor-through current → elevated cap (default 50 active) and paid-tier media limits apply.
+  - A4: Producer pauses an active product → frees a slot; publish/unpause allowed again.
+- **Postconditions:** Active product count never exceeds current limit (except admin override with reason).
+- **Traces to:** §5.12.1, §6.3, §6.4
+
+### UC-P-29 — Stay within per-product batch capacity limit
+- **Actor:** Producer
+- **Preconditions:** Producer owns the product; non-terminal batch cap from `SystemConfig` + `hasElevatedProducerLimits` (§5.12.1).
+- **Main flow:**
+  1. Producer creates batches (P9 single or P10 multi) on a product.
+  2. While `non_terminal_count < limit`, create succeeds.
+  3. At cap, further creates rejected with `producer_batch_cap` (422); UI shows cap copy.
+- **Alternates:**
+  - A1: Multi-batch create (P10) → per-row validation; invalid rows skipped with warnings; 422 if zero valid rows remain due to cap.
+  - A2: Completing or cancelling a non-terminal batch frees a slot for new creates.
+  - A3: Elevated limits → higher default cap (10 non-terminal per product vs 5 free).
+- **Postconditions:** Per-product non-terminal batch count never exceeds current limit.
+- **Traces to:** §5.12.1, §6.5
 
 ---
 
@@ -1502,16 +1535,18 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Orphans cleaned.
 - **Traces to:** §5.8, §14
 
-### UC-S-15 — Check producer plan expiry
+### UC-S-15 — Check producer plan expiry and cap LIFO pause
 - **Trigger:** Daily, midnight.
 - **Main flow:**
-  1. For each ProducerPlan with `tier = paid`, computes effective tier.
-  2. If `paid_through_ts` passed since last check → "plan expired" SMS.
-  3. If within 14 days → "plan expiring soon" SMS.
+  1. For each producer, computes effective tier and `hasElevatedProducerLimits`.
+  2. When elevated limits **lapse** (`paid_through_ts` past and `sponsor_through_ts` not current, or equivalent admin downgrade) and `active_count > producer_free_max_active_products`, pauses excess **active** products **LIFO** (newest `created_ts` first) until within free cap; logs `producer_cap_lifo_pause` `AdminAction`; sends transactional SMS with count paused and link to My plan.
+  3. For each ProducerPlan with `tier = paid`, if `paid_through_ts` passed since last check → "plan expired" SMS.
+  4. If paid-through within 14 days → "plan expiring soon" SMS.
 - **Alternates:**
-  - A1: Plan renewed → no expiry SMS.
-- **Postconditions:** Producers notified.
-- **Traces to:** §5.12, §14
+  - A1: Plan renewed or sponsor-through extended before lapse → no LIFO pause; no expiry SMS.
+  - A2: Initial Phase 1 enforcement over free cap without a lapse event → LIFO **not** run (manual / voluntary pause only).
+- **Postconditions:** Producers notified; post-lapse active count ≤ free limit when LIFO ran.
+- **Traces to:** §5.12, §5.12.1, §14
 
 ### UC-S-16 — Compute bid collusion and queue cancel flags
 - **Trigger:** Daily.
@@ -2523,6 +2558,20 @@ Each constraint use case describes what the system must **prevent**. These becom
 - **Expected behavior:** 422; no update to `archived_at`.
 - **Traces to:** §5.3
 
+### UC-SC-132 — Reject active product cap violation
+- **Actor:** System
+- **Trigger:** Publish, create-with-publish, or `paused` → `active` when `active_count >= resolveProducerActiveProductLimit(producerId)`
+- **Rule:** Only `draft` create, explicit `paused` create, and `active` → `paused` allowed at cap (§5.12.1); admin override exempt.
+- **Expected behavior:** 422 with `code = producer_active_product_cap`, `limit`, `count`, `elevated`; UI toast uses `error` string.
+- **Traces to:** §5.12.1
+
+### UC-SC-133 — Reject per-product batch cap violation
+- **Actor:** System
+- **Trigger:** `POST /api/batches` or `POST /api/batches/multi` when non-terminal batch count for the product is already at limit
+- **Rule:** Count `scheduled`, `open`, `closed`, `ready` toward cap; `picked_up` and `cancelled` do not count (§5.12.1).
+- **Expected behavior:** 422 with `code = producer_batch_cap`, `limit`, `count`, `elevated`; multi-create skips capped rows or 422 when no valid rows remain.
+- **Traces to:** §5.12.1
+
 ---
 
 ## Summary
@@ -2539,7 +2588,8 @@ Each constraint use case describes what the system must **prevent**. These becom
 | Time-based | UC-SC-109 to UC-SC-120 | 12 |
 | Transaction trust | UC-SC-121 to UC-SC-128 | 8 |
 | Batch retention | UC-SC-129 to UC-SC-130 | 2 |
-| **Total** | | **130** |
+| Producer capacity | UC-SC-132 to UC-SC-133 | 2 |
+| **Total** | | **132** |
 
 ---
 
@@ -2555,4 +2605,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.16: Part 1 (**103** actor use cases) + Part 2 (**128** constraint use cases, incl. UC-SC-121–128 transaction trust) = **231 total use cases**.
+`docs/use-cases.md` v1.16: Part 1 (**105** actor use cases) + Part 2 (**132** constraint use cases, incl. UC-SC-121–128 transaction trust and UC-SC-132–133 producer capacity) = **237 total use cases**.
