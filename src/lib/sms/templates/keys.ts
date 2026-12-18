@@ -22,6 +22,7 @@ export const SMS_TEMPLATE_KEYS = {
   planExpiringSoon: "plan_expiring_soon",
   planExpired: "plan_expired",
   planUpdated: "plan_updated",
+  producerCapLifoPause: "producer_cap_lifo_pause",
   batchCancelled: "batch_cancelled",
   producerApplicationApproved: "producer_application_approved",
   producerApplicationDenied: "producer_application_denied",

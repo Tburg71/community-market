@@ -52,6 +52,10 @@ export const founderSystemConfigSchema = z
     trustBadgeEstablishedMinAverage: positiveInt,
     trustBadgeTrustedMinAverage: positiveInt,
     trustBadgeNewMaxWeighted: nonNegativeInt,
+    producerFreeMaxActiveProducts: positiveInt,
+    producerPaidMaxActiveProducts: positiveInt,
+    producerFreeMaxBatchesPerProduct: positiveInt,
+    producerPaidMaxBatchesPerProduct: positiveInt,
     reason: z.string().min(3).max(2000),
   })
   .superRefine((data, ctx) => {

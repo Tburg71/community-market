@@ -210,6 +210,7 @@ enum AdminActionKind {
   dispute_action
   system_config_change
   promotion_change
+  producer_cap_lifo_pause
   other
 }
 
@@ -851,6 +852,10 @@ model SystemConfig {
   trustBadgeEstablishedMinAverage    Int      @default(40) @map("trust_badge_established_min_average")
   trustBadgeTrustedMinAverage        Int      @default(45) @map("trust_badge_trusted_min_average")
   trustBadgeNewMaxWeighted           Int      @default(2) @map("trust_badge_new_max_weighted")
+  producerFreeMaxActiveProducts      Int      @default(10) @map("producer_free_max_active_products")
+  producerPaidMaxActiveProducts      Int      @default(50) @map("producer_paid_max_active_products")
+  producerFreeMaxBatchesPerProduct   Int      @default(5) @map("producer_free_max_batches_per_product")
+  producerPaidMaxBatchesPerProduct   Int      @default(10) @map("producer_paid_max_batches_per_product")
   updatedAt                          DateTime @updatedAt @map("updated_ts")
 
   @@map("system_config")

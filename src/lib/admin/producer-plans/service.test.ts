@@ -7,6 +7,19 @@ vi.mock("@/lib/sms/plan-notifications", () => ({
     dispatchPlanUpdated(...args),
 }));
 
+vi.mock("@/lib/producer/lifo-cap-pause", () => ({
+  maybeRunLifoAfterElevationEnds: vi.fn(),
+}));
+
+vi.mock("@/lib/producer/capacity-limits", () => ({
+  computeHasElevatedProducerLimits: vi.fn().mockReturnValue(false),
+  loadProducerPlanSnapshot: vi.fn().mockResolvedValue({
+    tier: "free",
+    paidThrough: null,
+    sponsorThrough: null,
+  }),
+}));
+
 vi.mock("@/lib/db", () => ({
   prisma: {
     person: { findUnique: vi.fn() },

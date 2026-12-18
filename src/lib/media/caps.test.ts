@@ -16,9 +16,19 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-vi.mock("@/lib/producer/effective-tier", () => ({
-  getEffectiveProducerTier: vi.fn().mockResolvedValue("free"),
+vi.mock("@/lib/producer/capacity-limits", () => ({
+  loadProducerPlanSnapshot: vi.fn().mockResolvedValue({
+    tier: "free",
+    paidThrough: null,
+    sponsorThrough: null,
+  }),
+  computeHasElevatedProducerLimits: vi.fn().mockReturnValue(false),
 }));
+
+import {
+  computeHasElevatedProducerLimits,
+  loadProducerPlanSnapshot,
+} from "@/lib/producer/capacity-limits";
 
 import { getMediaCapsForProducer } from "@/lib/media/caps";
 
@@ -28,5 +38,19 @@ describe("media caps", () => {
     expect(caps.maxImages).toBe(6);
     expect(caps.maxVideos).toBe(1);
     expect(caps.maxVideoSeconds).toBe(60);
+  });
+
+  it("returns paid media caps when sponsor elevates limits", async () => {
+    vi.mocked(loadProducerPlanSnapshot).mockResolvedValue({
+      tier: "free",
+      paidThrough: null,
+      sponsorThrough: new Date("2099-01-01"),
+    });
+    vi.mocked(computeHasElevatedProducerLimits).mockReturnValue(true);
+
+    const caps = await getMediaCapsForProducer("producer-1");
+    expect(caps.maxImages).toBe(12);
+    expect(caps.maxVideos).toBe(3);
+    expect(caps.maxVideoSeconds).toBe(180);
   });
 });

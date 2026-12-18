@@ -7,6 +7,7 @@ import {
   parseBatchCreateBody,
   parseWizardBatchBody,
 } from "@/lib/batch/batch-validation";
+import { isProducerCapacityError } from "@/lib/producer/capacity-errors";
 import {
   BatchServiceError,
   createBatch,
@@ -58,6 +59,9 @@ export async function POST(request: Request) {
 }
 
 function mapBatchError(error: unknown) {
+  if (isProducerCapacityError(error)) {
+    return NextResponse.json(error.toJson(), { status: 422 });
+  }
   if (error instanceof BatchServiceError) {
     return NextResponse.json({ error: error.message }, { status: error.status });
   }

@@ -213,6 +213,24 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
         {numberField("Paid max video seconds", "mediaPaidMaxVideoSeconds", 1)}
       </section>
 
+      <section className="grid gap-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm sm:grid-cols-2">
+        <h2 className="sm:col-span-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          Producer capacity caps
+        </h2>
+        {numberField("Free max active products", "producerFreeMaxActiveProducts", 1)}
+        {numberField("Elevated max active products", "producerPaidMaxActiveProducts", 1)}
+        {numberField(
+          "Free max batches per product",
+          "producerFreeMaxBatchesPerProduct",
+          1,
+        )}
+        {numberField(
+          "Elevated max batches per product",
+          "producerPaidMaxBatchesPerProduct",
+          1,
+        )}
+      </section>
+
       <section className="space-y-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
           Auctions

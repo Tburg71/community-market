@@ -80,6 +80,7 @@ export type WizardProductBody = z.infer<typeof wizardProductBodySchema>;
 
 const productCreateExtras = {
   publish: z.boolean().optional().default(false),
+  status: z.literal("paused").optional(),
   defaultBatchQuantity: z
     .number()
     .int()
@@ -125,6 +126,7 @@ export type ProductCreateBody = z.infer<typeof productPublishCreateBodySchema> &
   publish: boolean;
   sizeValue: number;
   sizeUnit: SizeUnit;
+  initialStatus?: "paused";
 };
 
 export const productPatchBodySchema = z
@@ -231,6 +233,23 @@ function normalizeProductCreateValue(
 
 export function parseProductCreateBody(data: unknown) {
   const publish = isProductPublishIntent(data);
+  const wantsPaused =
+    typeof data === "object" &&
+    data !== null &&
+    (data as { status?: string }).status === "paused";
+  if (!publish && wantsPaused) {
+    const parsed = productDraftCreateBodySchema.safeParse(data);
+    if (!parsed.success) {
+      return { ok: false as const, error: parsed.error.flatten() };
+    }
+    return {
+      ok: true as const,
+      value: {
+        ...normalizeProductCreateValue(parsed.data, false),
+        initialStatus: "paused" as const,
+      },
+    };
+  }
   const schema = publish
     ? productPublishCreateBodySchema
     : productDraftCreateBodySchema;

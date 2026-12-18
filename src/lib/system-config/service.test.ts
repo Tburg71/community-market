@@ -40,6 +40,10 @@ describe("founderSystemConfigSchema", () => {
     trustBadgeEstablishedMinAverage: 40,
     trustBadgeTrustedMinAverage: 45,
     trustBadgeNewMaxWeighted: 2,
+    producerFreeMaxActiveProducts: 10,
+    producerPaidMaxActiveProducts: 50,
+    producerFreeMaxBatchesPerProduct: 5,
+    producerPaidMaxBatchesPerProduct: 10,
     reason: "Tune limits for launch",
   };
 

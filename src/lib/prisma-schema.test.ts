@@ -122,6 +122,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "dispute_action",
     "system_config_change",
     "promotion_change",
+    "producer_cap_lifo_pause",
     "other",
   ],
   TargetEntityType: [

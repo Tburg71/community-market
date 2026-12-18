@@ -4,6 +4,7 @@ import { logApiRouteError } from "@/lib/observability/log-api-route-error";
 
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { parseMultiBatchBody } from "@/lib/batch/batch-validation";
+import { isProducerCapacityError } from "@/lib/producer/capacity-errors";
 import { BatchServiceError, createMultiBatches } from "@/lib/batch/service";
 
 export async function POST(request: Request) {
@@ -24,6 +25,9 @@ export async function POST(request: Request) {
     const status = parsed.value.previewOnly ? 200 : 201;
     return NextResponse.json(result, { status });
   } catch (error) {
+    if (isProducerCapacityError(error)) {
+      return NextResponse.json(error.toJson(), { status: 422 });
+    }
     if (error instanceof BatchServiceError) {
       return NextResponse.json(
         { error: error.message },

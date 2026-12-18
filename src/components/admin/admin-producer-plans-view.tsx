@@ -200,7 +200,11 @@ export function AdminProducerPlansView({
   filter: string;
 }) {
   const activeFilter =
-    filter === "past-due" || filter === "expiring" ? filter : "all";
+    filter === "past-due" ||
+    filter === "expiring" ||
+    filter === "over-free-cap" ?
+      filter
+    : "all";
 
   return (
     <div className="space-y-4">
@@ -210,6 +214,7 @@ export function AdminProducerPlansView({
             ["all", "All"],
             ["past-due", "Past due"],
             ["expiring", "Expiring soon"],
+            ["over-free-cap", "Over free cap"],
           ] as const
         ).map(([value, label]) => (
           <Link
@@ -255,9 +260,21 @@ export function AdminProducerPlansView({
                     <span className="font-medium capitalize">
                       {row.effectiveTier}
                     </span>{" "}
-                    · Paid through: {formatPlanDate(row.paidThrough)} · Sponsor
-                    through: {formatPlanDate(row.sponsorThrough)}
+                    · Elevated limits:{" "}
+                    {row.hasElevatedProducerLimits ? "Yes" : "No"} · Active:{" "}
+                    {row.activeCount} / {row.activeLimit} · Paid through:{" "}
+                    {formatPlanDate(row.paidThrough)} · Sponsor through:{" "}
+                    {formatPlanDate(row.sponsorThrough)}
                   </p>
+                  {row.overFreeLimitWithoutElevation ? (
+                    <p
+                      className="mt-1 text-sm font-medium text-danger"
+                      role="status"
+                    >
+                      Over free active cap ({row.activeCount} /{" "}
+                      {row.freeActiveLimit}) without elevation — follow up.
+                    </p>
+                  ) : null}
                   {row.notes ? (
                     <p className="mt-1 text-sm text-neutral-600">Notes: {row.notes}</p>
                   ) : null}
