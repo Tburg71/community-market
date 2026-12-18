@@ -2481,8 +2481,9 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **Actions**
 - "More options →" → Layer 2 (P5) with Layer 1 fields preserved.
-- **Publish** → validates (same as today's create), sets product `active`, navigates to P7 with toast "Product published. Now create a batch to make it available." **Disabled** while the form fails publish validation (no price > 0, trade, or auction; or size unit `other` without a note). Helper text shows the same message as the server (e.g. "Enable a price, trade, and/or auction").
-- **Save draft** → saves as `draft`, navigates to P7 with toast "Draft saved. Publish when ready." Draft rules unchanged (price may be blank).
+- **Publish** → validates (same as today's create), sets product `active`, navigates to P7 with toast "Product published. Now create a batch to make it available." **Disabled** while the form fails publish validation (no price > 0, trade, or auction; or size unit `other` without a note). **Also disabled** at the active listing cap (§5.12.1); show P19 blocked copy.
+- **Save draft** → saves as `draft`, navigates to P7 with toast "Draft saved. Publish when ready." Draft rules unchanged (price may be blank). **Always allowed**, including at active cap.
+- **Save as paused** (when at active cap, optional advanced path) → creates or updates with `status = paused` so the producer can prep a listing without using an active slot (§5.12.1).
 - After publish, if no batches exist, prompt to create the first batch.
 
 **Copy notes**
@@ -2563,8 +2564,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 **Notes**
 - If the product has active batches, editing price affects **new orders only** — existing orders keep their snapshot.
 - If the product's auction is open, price is locked (per §5.3).
-- **Draft products:** **Publish** and **Save draft** CTAs (same as create). **Publish** is **disabled** until publish validation passes (same rules as P4). **Save draft** is always available when the draft form is valid. Pause is not available until published.
-- **Active/paused products:** **Save** only; pause/unpause from P7 actions.
+- **Draft products:** **Publish** and **Save draft** CTAs (same as create). **Publish** is **disabled** until publish validation passes (same rules as P4) and when at active cap. **Save draft** is always available when the draft form is valid. Pause is not available until published.
+- **Active/paused products:** **Save** only; pause/unpause from P7 actions. **Unpause** disabled at active cap with P19 blocked copy.
 - Delete is not available from edit; delete is available from P7 (product detail) with strong confirmation.
 - **Opened after duplicate (`?duplicated=1`):** primary-tint status banner — draft created from duplicate; add photos before publish; media is not copied. Media picker shows empty gallery until the producer uploads new files.
 
@@ -3149,7 +3150,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 
 ### P19 — My plan
 
-**Purpose:** Read-only view of producer's plan.
+**Purpose:** Read-only view of producer's plan, **usage vs limits**, and upgrade path.
 
 **Layout**
 ```
@@ -3157,38 +3158,51 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │ ← My plan                               │
 ├─────────────────────────────────────────┤
 │                                         │
-│  [Paid]                                 │  Current plan badge
-│  Paid through Dec 15, 2026              │  Expiry
+│  [Free] or [Paid] or [Sponsor benefits] │  Badge(s) from effective tier +
+│  Paid through Dec 15, 2026              │  sponsor_through when relevant
+│  Sponsor through Jan 10, 2027           │
+│                                         │
+│  Usage                                  │
+│  Active listings: 8 / 10                │  live count vs active_limit
+│  Batches: up to 5 per active product    │  show limits from SystemConfig
 │                                         │
 │  ┌───────────────────────────────────┐  │
-│  │ Free plan                         │  │  Plan comparison
-│  │ - 6 photos, 1 video, 60s          │  │
-│  │ - Unlimited products, batches     │  │
+│  │ Free plan                         │  │  Plan comparison (values from
+│  │ - 6 photos, 1 video, 60s          │  │  SystemConfig defaults §5.12.1)
+│  │ - 10 active listings              │  │
+│  │ - 5 open batches per product      │  │
 │  │                                   │  │
 │  │ [Current plan]                    │  │
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
-│  │ Paid plan                $15/mo   │  │
+│  │ Paid / sponsor benefits   ~$10/mo │  │
 │  │ - 12 photos, 3 videos, 180s       │  │
-│  │ - Unlimited products, batches     │  │
+│  │ - 50 active listings              │  │
+│  │ - 10 open batches per product     │  │
 │  │                                   │  │
 │  │ [Current plan] ✓                  │  │
 │  └───────────────────────────────────┘  │
 │                                         │
-│  Paid plan is billed directly by the    │  Footer note
-│  platform team. Contact us to renew.    │
+│  Billed offline by the platform team.   │  Footer note
+│  Contact us to upgrade or sponsor.    │
 │                                         │
 └─────────────────────────────────────────┘
 ```
 
 **States**
-- **Free tier:** Free plan highlighted as current; "Contact us to upgrade" note.
-- **Paid tier (active):** Paid plan current; expiry date shown; renewal note.
-- **Paid tier (expired):** "Your paid plan expired on [date]. Existing media preserved; new media limited to free caps until you renew."
+- **Free limits:** Free plan highlighted; active count shown; upgrade CTA when near or at cap.
+- **Elevated limits (paid-through or sponsor-through current):** elevated row marked current; show whichever end date applies.
+- **Paid tier expired (no sponsor):** "Your paid plan expired on [date]. Existing media preserved; new media and listings follow free limits until you renew."
+- **At active cap (not elevated):** usage line shows `10 / 10`; helper: "Pause a listing or contact us to upgrade. You can still save **drafts** or create **paused** listings to prepare new products."
+
+**Blocked states (copy surfaced on P4/P6/P7/P9/P10 when API returns cap errors)**
+- **Publish / unpause blocked:** "Active listing limit reached ([count]/[limit]). Pause another product or contact us to upgrade."
+- **Batch create blocked:** "Batch limit reached for this product ([count]/[limit]). Cancel or complete a batch first."
 
 **Notes**
-- No self-service payment — admin marks paid-through.
-- Producer sees their status clearly and knows what to do (contact admin).
+- No self-service payment — admin sets paid-through and sponsor-through (A14).
+- Limits and counts are server-sourced; UI does not compute caps client-only.
+- Do **not** show browse **Sponsored product** slots or featured placement here (deferred / not shipped).
 
 ---
 
@@ -3652,19 +3666,25 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 
 ### A14 — Subscriptions (plans) management
 
-**Purpose:** Manage producer plan states.
+**Purpose:** Manage producer plan states and monitor capacity usage.
+
+**Row fields (minimal)**
+- Producer display name + link to profile.
+- Stored tier; effective tier; `hasElevatedProducerLimits` (yes/no).
+- `paid_through_ts`; `sponsor_through_ts` (when set).
+- **Active listings:** `count / limit` (e.g. `12 / 50`).
+- Flag when `count > free_max` and not elevated (post-lapse remediation / manual follow-up).
 
 **Notes**
 - List of all producers with plan status (free / paid / expired).
-- Each row shows stored tier, effective tier, paid-through, **sponsor-through**, and notes.
-- Filter by plan status, past-due.
+- Filter by plan status, past-due, over free cap without elevation.
 - Actions per producer:
   - Set sponsor-through date (with reason); `POST /api/admin/producer-plans/{producerId}/sponsor-through`.
   - Set paid-through date (with reason).
   - Set tier to paid (first-time upgrade, with reason).
   - Set tier to free (immediate downgrade, with reason).
 - Tier and paid-through changes do not clear sponsor-through unless admin sets sponsor-through explicitly.
-- All actions log `AdminAction` and SMS the producer.
+- All actions log `AdminAction` and SMS the producer. Ending elevation may trigger LIFO auto-pause on the next plan job (§5.12.1).
 
 ---
 
@@ -3762,6 +3782,12 @@ Not in v1.15 scope. Wireframe for v1.16.
 │          │  [60s] max video                         │
 │          │  Paid tier: [12] images, [3] videos,     │
 │          │  [180s] max video                        │
+│          │                                          │
+│          │  PRODUCER CAPACITY (Phase 1)             │
+│          │  Free: [10] active listings, [5] batches │
+│          │  per product (non-terminal)              │
+│          │  Elevated: [50] active listings, [10]    │
+│          │  batches per product                     │
 │          │                                          │
 │          │  AUCTIONS                                │
 │          │  Default confirm window: [24] hours      │
