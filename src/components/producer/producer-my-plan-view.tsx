@@ -71,7 +71,7 @@ export function ProducerMyPlanView({ plan }: { plan: ProducerMyPlanView }) {
       <section className="rounded-md border border-neutral-200 bg-white p-4 shadow-card">
         <h2 className="text-sm font-semibold text-neutral-900">Usage</h2>
         <p className="mt-2 text-sm text-neutral-800">
-          Active listings: {plan.activeCount} / {plan.activeLimit}
+          Active product listings: {plan.activeCount} / {plan.activeLimit}
         </p>
         <p className="text-sm text-neutral-800">
           Batches: up to {plan.batchLimit} non-terminal per product
@@ -136,10 +136,11 @@ function PlanCard({
       </div>
       <ul className="mt-2 list-inside list-disc text-sm text-neutral-800">
         <li>
-          {caps.maxImages} photos, {caps.maxVideos} video
-          {caps.maxVideos === 1 ? "" : "s"}, {caps.maxVideoSeconds}s max
+          {caps.maxImages} photos per product, {caps.maxVideos} video
+          {caps.maxVideos === 1 ? "" : "s"} per product, {caps.maxVideoSeconds}s
+          max per video
         </li>
-        <li>{caps.maxActiveProducts} active listings</li>
+        <li>{caps.maxActiveProducts} active product listings</li>
         <li>{caps.maxBatchesPerProduct} open batches per product</li>
       </ul>
       {current ? (
