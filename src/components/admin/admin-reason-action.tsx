@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+
+import { validateAdminReason } from "@/lib/admin/user-management/validate";
+import {
+  focusFirstFormFieldError,
+  parseApiValidationErrors,
+  type ApiErrorBody,
+} from "@/lib/validation/api-field-errors";
 
 type Props = {
   label: string;
@@ -23,23 +30,48 @@ export function AdminReasonAction({
   redirectOnSuccess,
 }: Props) {
   const router = useRouter();
+  const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   async function submit() {
+    const reasonMessage = validateAdminReason(reason);
+    if (reasonMessage) {
+      setReasonError(reasonMessage);
+      setFormError(null);
+      requestAnimationFrame(() => {
+        focusFirstFormFieldError(panelRef.current, { reason: reasonMessage }, [
+          "reason",
+        ]);
+      });
+      return;
+    }
+
     setSubmitting(true);
-    setError(null);
+    setReasonError(null);
+    setFormError(null);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason, ...payload }),
       });
-      const body: { error?: string } = await response.json().catch(() => ({}));
+      const body = (await response.json().catch(() => ({}))) as ApiErrorBody;
       if (!response.ok) {
-        setError(body.error ?? "Action failed");
+        const parsed = parseApiValidationErrors(body);
+        if (parsed.fieldErrors.reason) {
+          setReasonError(parsed.fieldErrors.reason);
+          requestAnimationFrame(() => {
+            focusFirstFormFieldError(panelRef.current, parsed.fieldErrors, [
+              "reason",
+            ]);
+          });
+        } else {
+          setFormError(parsed.formError ?? "Action failed");
+        }
         return;
       }
       setOpen(false);
@@ -71,21 +103,36 @@ export function AdminReasonAction({
         {open ? "Cancel" : label}
       </button>
       {open ? (
-        <div className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+        <div
+          ref={panelRef}
+          className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3"
+        >
+          {formError ? (
+            <p className="text-sm font-medium text-danger" role="alert">
+              {formError}
+            </p>
+          ) : null}
           <label className="block text-sm font-medium text-neutral-800">
             Reason (required)
             <textarea
+              data-field="reason"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setReasonError(null);
+              }}
               rows={3}
-              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+              aria-invalid={reasonError ? true : undefined}
+              className={`mt-1 w-full rounded-md border px-3 py-2 text-sm ${
+                reasonError ? "border-danger" : "border-neutral-300"
+              }`}
             />
+            {reasonError ? (
+              <p className="mt-1 text-sm text-danger" role="alert">
+                {reasonError}
+              </p>
+            ) : null}
           </label>
-          {error ? (
-            <p className="text-sm font-medium text-danger" role="alert">
-              {error}
-            </p>
-          ) : null}
           <button
             type="button"
             disabled={submitting}

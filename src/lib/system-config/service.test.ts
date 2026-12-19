@@ -73,6 +73,18 @@ describe("founderSystemConfigSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("returns validateAdminReason message for empty reason", () => {
+    const result = founderSystemConfigSchema.safeParse({
+      ...base,
+      reason: "",
+    });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.flatten().fieldErrors.reason).toEqual([
+      "Reason must be at least 3 characters",
+    ]);
+  });
 });
 
 describe("summarizeConfigChanges", () => {
