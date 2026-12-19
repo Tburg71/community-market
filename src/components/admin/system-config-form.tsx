@@ -1,9 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { validateAdminReason } from "@/lib/admin/user-management/validate";
 import type { FounderSystemConfig } from "@/lib/system-config/founder-fields";
+import {
+  focusFirstFormFieldError,
+  parseApiValidationErrors,
+  type ApiErrorBody,
+} from "@/lib/validation/api-field-errors";
 
 function centsToDollars(cents: number): string {
   return (cents / 100).toFixed(2);
@@ -17,34 +23,117 @@ function dollarsToCents(value: string): number {
 
 type FormState = FounderSystemConfig & { reason: string };
 
+type FieldErrors = Record<string, string>;
+
+const FIELD_FOCUS_ORDER: string[] = [
+  "homeBannerText",
+  "supportModalText",
+  "supportFundingTargetCents",
+  "supportFundingRaisedCents",
+  "supportFundingPeriodLabel",
+  "inviteCode",
+  "feedbackVoteDailyLimit",
+  "keywordRateLimitPerDay",
+  "keywordDigestThreshold",
+  "mediaFreeMaxImages",
+  "mediaFreeMaxVideos",
+  "mediaFreeMaxVideoSeconds",
+  "mediaPaidMaxImages",
+  "mediaPaidMaxVideos",
+  "mediaPaidMaxVideoSeconds",
+  "producerFreeMaxActiveProducts",
+  "producerPaidMaxActiveProducts",
+  "producerFreeMaxBatchesPerProduct",
+  "producerPaidMaxBatchesPerProduct",
+  "auctionConfirmWindowHoursDefault",
+  "auctionMinConfirmWindowHours",
+  "auctionBidMinimumCents",
+  "cartHoldMinutes",
+  "orderAutoConfirmDays",
+  "maxQrsPerPerson",
+  "bidCollusionThresholdWins",
+  "bidCollusionThresholdCancellations",
+  "queueCancelFlagThreshold",
+  "queueCancelFlagWindowDays",
+  "otpMaxPerHourPerPhone",
+  "otpMaxAttemptsPerCode",
+  "trustRatingWindowDays",
+  "trustBadgeEstablishedMinWeighted",
+  "trustBadgeTrustedMinWeighted",
+  "trustBadgeEstablishedMinAverage",
+  "trustBadgeTrustedMinAverage",
+  "trustBadgeNewMaxWeighted",
+  "reason",
+];
+
+function fieldBorderClass(error?: string): string {
+  return error ? "border-danger" : "border-neutral-300";
+}
+
 export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState<FormState>({ ...initial, reason: "" });
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+    clearFieldError(String(key));
+    setFormError(null);
     setSuccess(false);
+  }
+
+  function applyValidationErrors(nextFieldErrors: FieldErrors) {
+    setFieldErrors(nextFieldErrors);
+    setFormError(null);
+    requestAnimationFrame(() => {
+      focusFirstFormFieldError(formRef.current, nextFieldErrors, FIELD_FOCUS_ORDER);
+    });
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setSubmitting(true);
-    setError(null);
+    setFormError(null);
     setSuccess(false);
+
+    const reasonMessage = validateAdminReason(form.reason);
+    if (reasonMessage) {
+      applyValidationErrors({ reason: reasonMessage });
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const response = await fetch("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      const payload: { error?: string } = await response.json().catch(() => ({}));
+      const payload = (await response.json().catch(() => ({}))) as ApiErrorBody;
       if (!response.ok) {
-        setError(payload.error ?? "Save failed");
+        const { formError: nextFormError, fieldErrors: nextFieldErrors } =
+          parseApiValidationErrors(payload);
+        if (Object.keys(nextFieldErrors).length > 0) {
+          applyValidationErrors(nextFieldErrors);
+        } else {
+          setFieldErrors({});
+          setFormError(nextFormError ?? "Save failed");
+        }
         return;
       }
+      setFieldErrors({});
       setSuccess(true);
       setForm((prev) => ({ ...prev, reason: "" }));
       router.refresh();
@@ -63,20 +152,32 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
       <input
         type="number"
         min={min}
+        data-field={key}
         value={form[key] as number}
         onChange={(e) =>
           setField(key, Number.parseInt(e.target.value, 10) as FormState[typeof key])
         }
-        className="mt-1 w-full min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+        aria-invalid={fieldErrors[key] ? true : undefined}
+        aria-describedby={fieldErrors[key] ? `${key}-error` : undefined}
+        className={`mt-1 w-full min-h-11 rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors[key])}`}
       />
+      {fieldErrors[key] ? (
+        <p id={`${key}-error`} className="mt-1 text-sm text-danger" role="alert">
+          {fieldErrors[key]}
+        </p>
+      ) : null}
     </label>
   );
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="max-w-2xl space-y-8">
-      {error ? (
+    <form
+      ref={formRef}
+      onSubmit={(e) => void submit(e)}
+      className="max-w-2xl space-y-8"
+    >
+      {formError ? (
         <p className="text-sm font-medium text-danger" role="alert">
-          {error}
+          {formError}
         </p>
       ) : null}
       {success ? (
@@ -90,11 +191,18 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
         <label className="block text-sm font-medium text-neutral-800">
           Home banner text
           <textarea
+            data-field="homeBannerText"
             value={form.homeBannerText}
             onChange={(e) => setField("homeBannerText", e.target.value)}
             rows={2}
-            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            aria-invalid={fieldErrors.homeBannerText ? true : undefined}
+            className={`mt-1 w-full rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors.homeBannerText)}`}
           />
+          {fieldErrors.homeBannerText ? (
+            <p className="mt-1 text-sm text-danger" role="alert">
+              {fieldErrors.homeBannerText}
+            </p>
+          ) : null}
         </label>
       </section>
 
@@ -113,11 +221,17 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
         <label className="block text-sm font-medium text-neutral-800">
           Text
           <textarea
+            data-field="supportModalText"
             value={form.supportModalText}
             onChange={(e) => setField("supportModalText", e.target.value)}
             rows={3}
-            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            className={`mt-1 w-full rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors.supportModalText)}`}
           />
+          {fieldErrors.supportModalText ? (
+            <p className="mt-1 text-sm text-danger" role="alert">
+              {fieldErrors.supportModalText}
+            </p>
+          ) : null}
         </label>
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
@@ -133,12 +247,18 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
             type="number"
             min={0}
             step="0.01"
+            data-field="supportFundingTargetCents"
             value={centsToDollars(form.supportFundingTargetCents)}
             onChange={(e) =>
               setField("supportFundingTargetCents", dollarsToCents(e.target.value))
             }
-            className="mt-1 w-full min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            className={`mt-1 w-full min-h-11 rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors.supportFundingTargetCents)}`}
           />
+          {fieldErrors.supportFundingTargetCents ? (
+            <p className="mt-1 text-sm text-danger" role="alert">
+              {fieldErrors.supportFundingTargetCents}
+            </p>
+          ) : null}
         </label>
         <label className="block text-sm font-medium text-neutral-800">
           Raised so far ($)
@@ -146,21 +266,33 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
             type="number"
             min={0}
             step="0.01"
+            data-field="supportFundingRaisedCents"
             value={centsToDollars(form.supportFundingRaisedCents)}
             onChange={(e) =>
               setField("supportFundingRaisedCents", dollarsToCents(e.target.value))
             }
-            className="mt-1 w-full min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            className={`mt-1 w-full min-h-11 rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors.supportFundingRaisedCents)}`}
           />
+          {fieldErrors.supportFundingRaisedCents ? (
+            <p className="mt-1 text-sm text-danger" role="alert">
+              {fieldErrors.supportFundingRaisedCents}
+            </p>
+          ) : null}
         </label>
         <label className="block text-sm font-medium text-neutral-800">
           Period label
           <input
             type="text"
+            data-field="supportFundingPeriodLabel"
             value={form.supportFundingPeriodLabel}
             onChange={(e) => setField("supportFundingPeriodLabel", e.target.value)}
-            className="mt-1 w-full min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            className={`mt-1 w-full min-h-11 rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors.supportFundingPeriodLabel)}`}
           />
+          {fieldErrors.supportFundingPeriodLabel ? (
+            <p className="mt-1 text-sm text-danger" role="alert">
+              {fieldErrors.supportFundingPeriodLabel}
+            </p>
+          ) : null}
         </label>
       </section>
 
@@ -180,12 +312,18 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
           Code
           <input
             type="text"
+            data-field="inviteCode"
             value={form.inviteCode ?? ""}
             onChange={(e) =>
               setField("inviteCode", e.target.value.trim() || null)
             }
-            className="mt-1 w-full min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            className={`mt-1 w-full min-h-11 rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors.inviteCode)}`}
           />
+          {fieldErrors.inviteCode ? (
+            <p className="mt-1 text-sm text-danger" role="alert">
+              {fieldErrors.inviteCode}
+            </p>
+          ) : null}
         </label>
       </section>
 
@@ -295,11 +433,19 @@ export function SystemConfigForm({ initial }: { initial: FounderSystemConfig }) 
         <label className="block text-sm font-medium text-neutral-800">
           Reason for this change (required)
           <textarea
+            data-field="reason"
             value={form.reason}
             onChange={(e) => setField("reason", e.target.value)}
             rows={3}
-            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+            aria-invalid={fieldErrors.reason ? true : undefined}
+            aria-describedby={fieldErrors.reason ? "reason-error" : undefined}
+            className={`mt-1 w-full rounded-md border px-3 py-2 text-sm ${fieldBorderClass(fieldErrors.reason)}`}
           />
+          {fieldErrors.reason ? (
+            <p id="reason-error" className="mt-1 text-sm text-danger" role="alert">
+              {fieldErrors.reason}
+            </p>
+          ) : null}
         </label>
         <button
           type="submit"

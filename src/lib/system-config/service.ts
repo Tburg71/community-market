@@ -8,7 +8,12 @@ import {
   type FounderSystemConfig,
 } from "./founder-fields";
 
-export type ServiceError = { ok: false; status: number; error: string };
+export type ServiceError = {
+  ok: false;
+  status: number;
+  error: string;
+  fieldErrors?: Record<string, string[]>;
+};
 export type ServiceOk<T> = { ok: true; data: T };
 
 const positiveInt = z.number().int().min(1);
@@ -56,7 +61,12 @@ export const founderSystemConfigSchema = z
     producerPaidMaxActiveProducts: positiveInt,
     producerFreeMaxBatchesPerProduct: positiveInt,
     producerPaidMaxBatchesPerProduct: positiveInt,
-    reason: z.string().min(3).max(2000),
+    reason: z.string().superRefine((value, ctx) => {
+      const message = validateAdminReason(value);
+      if (message) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+      }
+    }),
   })
   .superRefine((data, ctx) => {
     if (data.inviteCodeRequired && !data.inviteCode?.trim()) {
@@ -132,16 +142,13 @@ export async function updateFounderSystemConfig(input: {
 }): Promise<ServiceOk<FounderSystemConfig> | ServiceError> {
   const parsed = founderSystemConfigSchema.safeParse(input.patch);
   if (!parsed.success) {
+    const { fieldErrors } = parsed.error.flatten();
     return {
       ok: false,
       status: 422,
       error: "Validation failed",
+      fieldErrors,
     };
-  }
-
-  const reasonError = validateAdminReason(parsed.data.reason);
-  if (reasonError) {
-    return { ok: false, status: 422, error: reasonError };
   }
 
   const before = await loadFounderSystemConfig();

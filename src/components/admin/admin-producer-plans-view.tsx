@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { AdminProducerPlanRow } from "@/lib/admin/producer-plans/queries";
+import { validateAdminReason } from "@/lib/admin/user-management/validate";
+import {
+  focusFirstFormFieldError,
+  parseApiValidationErrors,
+  type ApiErrorBody,
+} from "@/lib/validation/api-field-errors";
 
 import { AdminReasonAction } from "./admin-reason-action";
 
@@ -30,15 +36,30 @@ function formatPlanDate(value: Date | null): string {
 
 function SponsorThroughAction({ producerId }: { producerId: string }) {
   const router = useRouter();
+  const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [sponsorThrough, setSponsorThrough] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   async function submit() {
+    const reasonMessage = validateAdminReason(reason);
+    if (reasonMessage) {
+      setReasonError(reasonMessage);
+      setFormError(null);
+      requestAnimationFrame(() => {
+        focusFirstFormFieldError(panelRef.current, { reason: reasonMessage }, [
+          "reason",
+        ]);
+      });
+      return;
+    }
+
     setSubmitting(true);
-    setError(null);
+    setReasonError(null);
+    setFormError(null);
     try {
       const response = await fetch(
         `/api/admin/producer-plans/${producerId}/sponsor-through`,
@@ -48,9 +69,19 @@ function SponsorThroughAction({ producerId }: { producerId: string }) {
           body: JSON.stringify({ reason, sponsorThrough }),
         },
       );
-      const body: { error?: string } = await response.json().catch(() => ({}));
+      const body = (await response.json().catch(() => ({}))) as ApiErrorBody;
       if (!response.ok) {
-        setError(body.error ?? "Action failed");
+        const parsed = parseApiValidationErrors(body);
+        if (parsed.fieldErrors.reason) {
+          setReasonError(parsed.fieldErrors.reason);
+          requestAnimationFrame(() => {
+            focusFirstFormFieldError(panelRef.current, parsed.fieldErrors, [
+              "reason",
+            ]);
+          });
+        } else {
+          setFormError(parsed.formError ?? "Action failed");
+        }
         return;
       }
       setOpen(false);
@@ -72,7 +103,15 @@ function SponsorThroughAction({ producerId }: { producerId: string }) {
         {open ? "Cancel" : "Set sponsor-through"}
       </button>
       {open ? (
-        <div className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+        <div
+          ref={panelRef}
+          className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3"
+        >
+          {formError ? (
+            <p className="text-sm font-medium text-danger" role="alert">
+              {formError}
+            </p>
+          ) : null}
           <label className="block text-sm font-medium text-neutral-800">
             Sponsor visible through date
             <input
@@ -85,17 +124,23 @@ function SponsorThroughAction({ producerId }: { producerId: string }) {
           <label className="block text-sm font-medium text-neutral-800">
             Reason (required)
             <textarea
+              data-field="reason"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setReasonError(null);
+              }}
               rows={2}
-              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+              className={`mt-1 w-full rounded-md border px-3 py-2 text-sm ${
+                reasonError ? "border-danger" : "border-neutral-300"
+              }`}
             />
+            {reasonError ? (
+              <p className="mt-1 text-sm text-danger" role="alert">
+                {reasonError}
+              </p>
+            ) : null}
           </label>
-          {error ? (
-            <p className="text-sm font-medium text-danger" role="alert">
-              {error}
-            </p>
-          ) : null}
           <button
             type="button"
             disabled={submitting || !sponsorThrough}
@@ -112,15 +157,30 @@ function SponsorThroughAction({ producerId }: { producerId: string }) {
 
 function PaidThroughAction({ producerId }: { producerId: string }) {
   const router = useRouter();
+  const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [paidThrough, setPaidThrough] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   async function submit() {
+    const reasonMessage = validateAdminReason(reason);
+    if (reasonMessage) {
+      setReasonError(reasonMessage);
+      setFormError(null);
+      requestAnimationFrame(() => {
+        focusFirstFormFieldError(panelRef.current, { reason: reasonMessage }, [
+          "reason",
+        ]);
+      });
+      return;
+    }
+
     setSubmitting(true);
-    setError(null);
+    setReasonError(null);
+    setFormError(null);
     try {
       const response = await fetch(
         `/api/admin/producer-plans/${producerId}/paid-through`,
@@ -130,9 +190,19 @@ function PaidThroughAction({ producerId }: { producerId: string }) {
           body: JSON.stringify({ reason, paidThrough }),
         },
       );
-      const body: { error?: string } = await response.json().catch(() => ({}));
+      const body = (await response.json().catch(() => ({}))) as ApiErrorBody;
       if (!response.ok) {
-        setError(body.error ?? "Action failed");
+        const parsed = parseApiValidationErrors(body);
+        if (parsed.fieldErrors.reason) {
+          setReasonError(parsed.fieldErrors.reason);
+          requestAnimationFrame(() => {
+            focusFirstFormFieldError(panelRef.current, parsed.fieldErrors, [
+              "reason",
+            ]);
+          });
+        } else {
+          setFormError(parsed.formError ?? "Action failed");
+        }
         return;
       }
       setOpen(false);
@@ -154,7 +224,15 @@ function PaidThroughAction({ producerId }: { producerId: string }) {
         {open ? "Cancel" : "Set paid-through"}
       </button>
       {open ? (
-        <div className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+        <div
+          ref={panelRef}
+          className="space-y-2 rounded-md border border-neutral-200 bg-neutral-50 p-3"
+        >
+          {formError ? (
+            <p className="text-sm font-medium text-danger" role="alert">
+              {formError}
+            </p>
+          ) : null}
           <label className="block text-sm font-medium text-neutral-800">
             Paid through date
             <input
@@ -167,17 +245,23 @@ function PaidThroughAction({ producerId }: { producerId: string }) {
           <label className="block text-sm font-medium text-neutral-800">
             Reason (required)
             <textarea
+              data-field="reason"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setReasonError(null);
+              }}
               rows={2}
-              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+              className={`mt-1 w-full rounded-md border px-3 py-2 text-sm ${
+                reasonError ? "border-danger" : "border-neutral-300"
+              }`}
             />
+            {reasonError ? (
+              <p className="mt-1 text-sm text-danger" role="alert">
+                {reasonError}
+              </p>
+            ) : null}
           </label>
-          {error ? (
-            <p className="text-sm font-medium text-danger" role="alert">
-              {error}
-            </p>
-          ) : null}
           <button
             type="button"
             disabled={submitting || !paidThrough}
