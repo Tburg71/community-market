@@ -59,17 +59,6 @@ describe("memberStickyCtaContentPaddingStyle", () => {
     });
   });
 
-  it("supports pickup location form stack without bottom nav", () => {
-    expect(
-      memberStickyCtaContentPaddingStyle(false, {
-        navRem: 0,
-        stickyStackRem: 7,
-      }),
-    ).toEqual({
-      paddingBottom:
-        "calc(0rem + 7rem + 0rem + env(safe-area-inset-bottom, 0px))",
-    });
-  });
 });
 
 describe("memberStickyCtaContentPadding", () => {

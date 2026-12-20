@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { producerBottomNavScrollPaddingClassName } from "@/lib/layout/producer-bottom-nav-layout";
+
 type SkillWantedFormProps = {
   mode: "create" | "edit";
   skillWantedId?: string;
@@ -58,7 +60,7 @@ export function SkillWantedForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-4 p-4 pb-8"
+      className={`flex flex-col gap-4 p-4 ${producerBottomNavScrollPaddingClassName}`}
     >
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-semibold text-neutral-900">Skill</span>

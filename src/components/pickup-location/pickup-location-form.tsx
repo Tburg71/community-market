@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { MemberInlineSubmitError } from "@/components/layout/member-sticky-cta-bar";
 import {
-  MemberInlineSubmitError,
-  memberStickyCtaContentPaddingStyle,
+  ProducerStickyCtaBar,
+  producerFormFooterStackHeightRem,
+  producerStickyCtaContentPaddingStyle,
   useMemberStickyCtaErrorScroll,
-} from "@/components/layout/member-sticky-cta-bar";
+} from "@/components/layout/producer-sticky-cta-bar";
 import { PickupHoursEditor } from "@/components/pickup-location/pickup-hours-editor";
 import { TextField } from "@/components/ui/text-field";
 import type { PickupHoursWindow } from "@/lib/pickup-location/types";
@@ -146,13 +148,14 @@ export function PickupLocationForm({
   const submitErrorRef = useRef<HTMLDivElement>(null);
   useMemberStickyCtaErrorScroll(formError, submitErrorRef);
 
+  const footerButtonRows = canDelete ? 2 : 1;
+
   return (
     <form
       onSubmit={handleSubmit}
       className="flex flex-1 flex-col gap-6 p-4"
-      style={memberStickyCtaContentPaddingStyle(false, {
-        navRem: 0,
-        stickyStackRem: 7,
+      style={producerStickyCtaContentPaddingStyle(false, {
+        stickyStackRem: producerFormFooterStackHeightRem(footerButtonRows),
       })}
     >
       <div className="flex items-center gap-3">
@@ -250,7 +253,7 @@ export function PickupLocationForm({
         </MemberInlineSubmitError>
       ) : null}
 
-      <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-neutral-50 p-4 shadow-sticky">
+      <ProducerStickyCtaBar>
         {canDelete ? (
           <button
             type="button"
@@ -268,7 +271,7 @@ export function PickupLocationForm({
         >
           {submitting ? "Saving…" : "Save"}
         </button>
-      </div>
+      </ProducerStickyCtaBar>
     </form>
   );
 }
