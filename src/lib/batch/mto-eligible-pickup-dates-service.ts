@@ -1,0 +1,214 @@
+import type { Batch, Product, PickupLocation } from "@prisma/client";
+
+import { prisma } from "@/lib/db";
+import { parsePickupHoursJson } from "@/lib/pickup-location/validation";
+
+import { isBatchAcceptingOrders } from "./order-acceptance";
+import {
+  computeMtoEligiblePickupDates,
+  computeMtoEarliestPickupDate,
+  resolveMaxPickupDaysAhead,
+  type MtoEligiblePickupDatesComputed,
+} from "./mto-eligible-pickup-dates";
+import { mergeCommittedUnitsByDate } from "./mto-day-cap";
+import { addCalendarDaysYmd } from "./multi-batch-dates";
+import { timezoneForUsState } from "./state-timezone";
+
+export type MtoEligiblePickupDatesPayload = MtoEligiblePickupDatesComputed & {
+  offeringBatchId: string;
+  quantity: number;
+  maxPickupDaysAhead: number;
+};
+
+export type MtoEligiblePickupDatesResult =
+  | { kind: "ok"; data: MtoEligiblePickupDatesPayload }
+  | { kind: "not_found" }
+  | { kind: "validation"; message: string }
+  | { kind: "not_accepting"; message: string };
+
+type OfferingRow = Batch & {
+  product: Product;
+  pickupLocation: PickupLocation;
+};
+
+const offeringInclude = {
+  product: true,
+  pickupLocation: true,
+} as const;
+
+function assertMtoOffering(
+  batch: Batch | null,
+): batch is Batch & { leadTimeDays: number } {
+  if (!batch) return false;
+  if (batch.mode !== "made_to_order") return false;
+  if (batch.sourceOfferingBatchId != null) return false;
+  if (batch.archivedAt != null) return false;
+  if (batch.leadTimeDays == null) return false;
+  return true;
+}
+
+async function loadCommittedUnits(
+  offering: Batch,
+  earliestDate: string,
+  horizonEndDate: string,
+  usState: string,
+): Promise<Map<string, number>> {
+  const [capRows, slices] = await Promise.all([
+    prisma.mtoOfferingDayCap.findMany({
+      where: {
+        offeringBatchId: offering.id,
+        pickupLocalDate: {
+          gte: new Date(`${earliestDate}T00:00:00.000Z`),
+          lte: new Date(`${horizonEndDate}T00:00:00.000Z`),
+        },
+      },
+      select: { pickupLocalDate: true, committedUnits: true },
+    }),
+    prisma.batch.findMany({
+      where: { sourceOfferingBatchId: offering.id },
+      select: {
+        effectivePickupWindow: true,
+        orders: {
+          select: {
+            status: true,
+            items: { select: { quantity: true } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  return mergeCommittedUnitsByDate({
+    capRows,
+    materializedSlices: slices,
+    usState,
+  });
+}
+
+async function computeForOffering(
+  offering: OfferingRow,
+  quantity: number,
+  now: Date,
+): Promise<MtoEligiblePickupDatesResult> {
+  if (offering.product.status !== "active") {
+    return { kind: "not_found" };
+  }
+
+  const pickupHours = parsePickupHoursJson(offering.pickupLocation.pickupHours);
+  if (!pickupHours?.length) {
+    return {
+      kind: "validation",
+      message: "Pickup location has no hours configured.",
+    };
+  }
+
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return { kind: "validation", message: "quantity must be a positive integer." };
+  }
+
+  if (
+    !isBatchAcceptingOrders({
+      status: offering.status,
+      paused: offering.paused,
+      closeAt: offering.closeAt,
+      openAt: offering.openAt,
+      now,
+    })
+  ) {
+    return {
+      kind: "not_accepting",
+      message: "This offering is not accepting orders.",
+    };
+  }
+
+  const systemConfig = await prisma.systemConfig.findUnique({
+    where: { id: 1 },
+    select: { mtoMaxPickupDaysAhead: true },
+  });
+  const systemHorizon = systemConfig?.mtoMaxPickupDaysAhead ?? 60;
+  const maxPickupDaysAhead = resolveMaxPickupDaysAhead(
+    offering.maxPickupDaysAhead,
+    systemHorizon,
+  );
+
+  const leadTimeDays = offering.leadTimeDays;
+  if (leadTimeDays == null) {
+    return { kind: "not_found" };
+  }
+
+  const timeZone = timezoneForUsState(offering.pickupLocation.state);
+  const earliestDate = computeMtoEarliestPickupDate(now, leadTimeDays, timeZone);
+  const horizonEndDate = addCalendarDaysYmd(earliestDate, maxPickupDaysAhead);
+
+  const committedUnitsByDate = await loadCommittedUnits(
+    offering,
+    earliestDate,
+    horizonEndDate,
+    offering.pickupLocation.state,
+  );
+
+  const computed = computeMtoEligiblePickupDates({
+    now,
+    leadTimeDays,
+    maxPickupDaysAhead,
+    maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
+    availableQuantity: offering.availableQuantity,
+    pickupHours,
+    usState: offering.pickupLocation.state,
+    quantity,
+    committedUnitsByDate,
+  });
+
+  return {
+    kind: "ok",
+    data: {
+      offeringBatchId: offering.id,
+      quantity,
+      maxPickupDaysAhead,
+      ...computed,
+    },
+  };
+}
+
+export async function loadMtoEligiblePickupDatesByOfferingId(
+  offeringBatchId: string,
+  quantity: number,
+  now: Date = new Date(),
+): Promise<MtoEligiblePickupDatesResult> {
+  const offering = await prisma.batch.findUnique({
+    where: { id: offeringBatchId },
+    include: offeringInclude,
+  });
+
+  if (!assertMtoOffering(offering)) {
+    return { kind: "not_found" };
+  }
+
+  return computeForOffering(offering, quantity, now);
+}
+
+export async function loadMtoEligiblePickupDatesByProduct(
+  productId: string,
+  pickupLocationId: string,
+  quantity: number,
+  now: Date = new Date(),
+): Promise<MtoEligiblePickupDatesResult> {
+  const offering = await prisma.batch.findFirst({
+    where: {
+      productId,
+      pickupLocationId,
+      mode: "made_to_order",
+      sourceOfferingBatchId: null,
+      archivedAt: null,
+      status: "open",
+    },
+    orderBy: { openAt: "desc" },
+    include: offeringInclude,
+  });
+
+  if (!assertMtoOffering(offering)) {
+    return { kind: "not_found" };
+  }
+
+  return computeForOffering(offering, quantity, now);
+}
