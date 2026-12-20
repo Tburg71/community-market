@@ -1,6 +1,7 @@
 import type { OrderStatus, PaymentPref, PaymentQrPlatform } from "@prisma/client";
 
 import { isBatchCloseDue } from "@/lib/batch/transitions";
+import { formatPrice } from "@/lib/member/product-detail-service";
 
 import type { OrderTimelineEvent } from "./order-detail-types";
 
@@ -77,6 +78,28 @@ export function formatTimelineWhen(iso: string): string {
 /** List/card copy for when the member placed the order (matches M9/P14 timeline). */
 export function formatOrderPlacedLine(requestedAtIso: string): string {
   return `Placed ${formatTimelineWhen(requestedAtIso)}`;
+}
+
+/** Member order summary: quantity + unit size (e.g. Quantity: 2 × 1 gal). */
+export function formatOrderItemQuantityLine(
+  quantity: number,
+  sizeLine: string,
+): string {
+  return `Quantity: ${quantity} × ${sizeLine}`;
+}
+
+/** Member order summary line total label. */
+export function formatOrderItemTotalLine(lineTotalCents: number): string {
+  return formatOrderItemTotalLineFromLabel(
+    formatPrice(lineTotalCents) ?? "$0.00",
+  );
+}
+
+/** Same as {@link formatOrderItemTotalLine} when the amount is already formatted. */
+export function formatOrderItemTotalLineFromLabel(
+  formattedTotal: string,
+): string {
+  return `Total: ${formattedTotal}`;
 }
 
 export function buildOrderTimeline(input: {

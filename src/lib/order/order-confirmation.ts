@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { formatPrice, formatSizeLine } from "@/lib/member/product-detail-service";
+import { formatSizeLine } from "@/lib/member/product-detail-service";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 
 function formatPickupLabel(start: Date | null): string {
@@ -42,7 +42,7 @@ export type OrderConfirmationDto = {
   productName: string;
   sizeLine: string;
   quantity: number;
-  linePrice: string;
+  lineTotalCents: number;
   fulfillmentMethod: string;
   pickupLabel: string;
   pickupTime: string;
@@ -112,7 +112,7 @@ export async function loadOrderConfirmation(
       item.product.sizeUnitNote,
     ),
     quantity: item.quantity,
-    linePrice: formatPrice(item.unitPriceCents) ?? "",
+    lineTotalCents: item.quantity * item.unitPriceCents,
     fulfillmentMethod: order.fulfillmentMethod,
     pickupLabel: formatPickupLabel(start),
     pickupTime: formatPickupTime(start, end),
