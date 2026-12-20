@@ -13,6 +13,7 @@ import { minimumBidCents } from "@/lib/bid/minimum";
 import { productDetailDeliveryLines } from "@/lib/member/delivery-eligibility";
 import { formatPaymentAcceptsLine } from "@/lib/payment-qr/display";
 import { batchIdsWithActiveBids } from "@/lib/order/batch-active-bid-flags";
+import { resolveMtoOfferingCapacityView } from "@/lib/batch/mto-offering-capacity";
 import { evaluateQueueJoinEligibility } from "@/lib/queue/eligibility";
 
 const DETAIL_BATCH_STATUSES: BatchStatus[] = ["open", "scheduled"];
@@ -313,40 +314,41 @@ export async function loadMemberProductDetail(
       return ta - tb;
     });
 
-  const mtoOffering: ProductDetailMtoOffering | null = mtoOfferingRow
-    ? (() => {
-        const batch = mtoOfferingRow;
-        const acceptingOrders = isBatchAcceptingOrders({
-          status: batch.status,
-          paused: batch.paused,
-          closeAt: batch.closeAt,
-          openAt: batch.openAt,
-          now: detailNow,
-        });
-        const orderingClosed =
-          batch.status === "open" &&
-          isBatchCloseDue(batch.closeAt, detailNow);
-        const soldOut =
-          acceptingOrders &&
-          batch.availableQuantity != null &&
-          batch.availableQuantity <= 0;
-        return {
-          id: batch.id,
-          leadTimeDays: batch.leadTimeDays ?? 0,
-          locationLabel:
-            batch.pickupLocation.label ??
-            batch.pickupLocation.streetAddress,
-          city: batch.pickupLocation.city,
-          postalCode: batch.pickupLocation.postalCode,
-          state: batch.pickupLocation.state,
-          availableQuantity: batch.availableQuantity,
-          acceptingOrders,
-          orderingClosed,
-          soldOut,
-          closeAt: batch.closeAt.toISOString(),
-        };
-      })()
-    : null;
+  let mtoOffering: ProductDetailMtoOffering | null = null;
+  if (mtoOfferingRow) {
+    const batch = mtoOfferingRow;
+    const acceptingOrders = isBatchAcceptingOrders({
+      status: batch.status,
+      paused: batch.paused,
+      closeAt: batch.closeAt,
+      openAt: batch.openAt,
+      now: detailNow,
+    });
+    const orderingClosed =
+      batch.status === "open" && isBatchCloseDue(batch.closeAt, detailNow);
+    const capacityView = await resolveMtoOfferingCapacityView(batch, {
+      now: detailNow,
+      acceptingOrders,
+      orderingClosed,
+    });
+    const soldOut = capacityView?.soldOut ?? false;
+    const availableQuantity =
+      capacityView?.availableQuantity ?? batch.availableQuantity;
+    mtoOffering = {
+      id: batch.id,
+      leadTimeDays: batch.leadTimeDays ?? 0,
+      locationLabel:
+        batch.pickupLocation.label ?? batch.pickupLocation.streetAddress,
+      city: batch.pickupLocation.city,
+      postalCode: batch.pickupLocation.postalCode,
+      state: batch.pickupLocation.state,
+      availableQuantity,
+      acceptingOrders,
+      orderingClosed,
+      soldOut,
+      closeAt: batch.closeAt.toISOString(),
+    };
+  }
 
   const openBatchesForQueue = listingBatches
     .filter((b) => b.status === "open" && !b.paused)

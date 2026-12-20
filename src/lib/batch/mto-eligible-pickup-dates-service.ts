@@ -11,6 +11,7 @@ import {
   type MtoEligiblePickupDatesComputed,
 } from "./mto-eligible-pickup-dates";
 import { mergeCommittedUnitsByDate } from "./mto-day-cap";
+import { resolveMtoOfferingStockForEligibility } from "./mto-dynamic-listing-capacity";
 import { addCalendarDaysYmd } from "./multi-batch-dates";
 import { timezoneForUsState } from "./state-timezone";
 
@@ -152,7 +153,7 @@ async function computeForOffering(
     leadTimeDays,
     maxPickupDaysAhead,
     maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
-    availableQuantity: offering.availableQuantity,
+    availableQuantity: resolveMtoOfferingStockForEligibility(offering),
     pickupHours,
     usState: offering.pickupLocation.state,
     quantity,

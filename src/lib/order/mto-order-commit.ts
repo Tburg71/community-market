@@ -8,6 +8,10 @@ import {
 } from "@/lib/batch/mto-eligible-pickup-dates";
 import { addCalendarDaysYmd } from "@/lib/batch/multi-batch-dates";
 import { mergeCommittedUnitsByDate } from "@/lib/batch/mto-day-cap";
+import {
+  resolveMtoOfferingStockForEligibility,
+  shouldReserveMtoOfferingLifetimeStock,
+} from "@/lib/batch/mto-dynamic-listing-capacity";
 import { findOrCreateMtoSliceBatch, isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import {
   lockBatchRowForUpdate,
@@ -132,7 +136,7 @@ export async function assertMtoPickupDateEligible(input: {
     leadTimeDays,
     maxPickupDaysAhead,
     maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
-    availableQuantity: offering.availableQuantity,
+    availableQuantity: resolveMtoOfferingStockForEligibility(offering),
     pickupHours,
     usState: offering.pickupLocation.state,
     quantity,
@@ -253,11 +257,13 @@ export async function materializeMtoSliceAndReserve(
     offering.maxUnitsPerPickupDay,
   );
 
-  await reserveBatchStock(tx, {
-    batchId: offering.id,
-    quantity,
-    now,
-  });
+  if (shouldReserveMtoOfferingLifetimeStock(offering)) {
+    await reserveBatchStock(tx, {
+      batchId: offering.id,
+      quantity,
+      now,
+    });
+  }
 
   const sliceBatchId = await findOrCreateMtoSliceBatch(
     tx,

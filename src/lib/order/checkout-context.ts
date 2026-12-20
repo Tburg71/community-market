@@ -1,4 +1,5 @@
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
+import { resolveMtoOfferingCapacityView } from "@/lib/batch/mto-offering-capacity";
 import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { isBatchCloseDue } from "@/lib/batch/transitions";
@@ -132,16 +133,28 @@ export async function loadCheckoutContext(
 
   const start = pickupWindowStart(batch.effectivePickupWindow);
   const end = pickupEndTs(batch.effectivePickupWindow);
-  const soldOut = isMtoOffering
-    ? batch.availableQuantity != null && batch.availableQuantity <= 0
-    : batch.mode === "batch" && (batch.availableQuantity ?? 0) <= 0;
   const orderingClosed =
     batch.status === "open" && isBatchCloseDue(batch.closeAt, checkoutNow);
 
+  const mtoCapacityView = isMtoOffering
+    ? await resolveMtoOfferingCapacityView(batch, {
+        now: checkoutNow,
+        acceptingOrders: true,
+        orderingClosed,
+      })
+    : null;
+
+  const mtoAvailableQuantity =
+    mtoCapacityView?.availableQuantity ?? batch.availableQuantity;
+
+  const soldOut = isMtoOffering
+    ? (mtoCapacityView?.soldOut ?? false)
+    : batch.mode === "batch" && (batch.availableQuantity ?? 0) <= 0;
+
   const maxQuantity = isMtoOffering
-    ? batch.availableQuantity == null
+    ? mtoAvailableQuantity == null
       ? 99
-      : batch.availableQuantity
+      : mtoAvailableQuantity
     : batch.availableQuantity;
 
   const hasActiveBid = await batchHasActiveBids(prisma, batch.id);
@@ -173,7 +186,9 @@ export async function loadCheckoutContext(
       id: batch.id,
       status: batch.status,
       mode: batch.mode,
-      availableQuantity: batch.availableQuantity,
+      availableQuantity: isMtoOffering
+        ? mtoAvailableQuantity
+        : batch.availableQuantity,
       pickupStart: start?.toISOString() ?? null,
       pickupEnd: end?.toISOString() ?? null,
       pickupLabel: isMtoOffering

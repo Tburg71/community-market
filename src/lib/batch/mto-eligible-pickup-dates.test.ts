@@ -139,6 +139,26 @@ describe("computeMtoEligiblePickupDates", () => {
     expect(shortHorizon.horizonEndDate).toBe("2026-06-13");
   });
 
+  it("does not treat offering stock as sold out when per-day cap only (auto listing capacity)", () => {
+    const firstSunday = "2026-06-14";
+    const committed = new Map<string, number>([[firstSunday, 2]]);
+
+    const result = computeMtoEligiblePickupDates({
+      now: baseNow,
+      leadTimeDays: 0,
+      maxPickupDaysAhead: 14,
+      maxUnitsPerPickupDay: 2,
+      availableQuantity: null,
+      pickupHours: sundayOnlyHours,
+      usState: "IL",
+      quantity: 1,
+      committedUnitsByDate: committed,
+    });
+
+    expect(result.eligibleDates.length).toBeGreaterThan(0);
+    expect(result.disabledReasons[firstSunday]).toBe(MTO_DISABLED_DAY_CAP_FULL);
+  });
+
   it("includes remainingUnits per eligible day when day cap is set", () => {
     const secondSunday = "2026-06-21";
     const committed = new Map<string, number>([[secondSunday, 2]]);

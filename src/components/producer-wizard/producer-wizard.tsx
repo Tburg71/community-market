@@ -94,7 +94,7 @@ export function ProducerWizard({
 
   const [batch, setBatch] = useState<BatchStepValues>({
     mode: "batch",
-    productionQuantity: "10",
+    productionQuantity: "",
     pickupDate: defaultPickupDate(),
     leadTimeDays: "3",
     maxUnitsPerPickupDay: "",
