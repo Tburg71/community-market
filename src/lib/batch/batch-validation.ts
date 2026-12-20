@@ -117,6 +117,14 @@ const batchCreateBodySchema = z
           path: ["pickupWindowOverride"],
         });
       }
+      if (data.productionQuantity != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Made-to-order offerings use per-day caps; listing capacity is computed from the listing window.",
+          path: ["productionQuantity"],
+        });
+      }
     }
   });
 

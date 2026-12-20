@@ -10,6 +10,7 @@ import {
   validateBatchCreateScheduleClient,
   validateMtoOfferingListingClient,
 } from "@/lib/batch/batch-schedule";
+import { computeMtoListingWindowTotalCapacity } from "@/lib/batch/mto-dynamic-capacity";
 import type {
   MtoListingClosePattern,
   PickupDerivedClosePattern,
@@ -77,6 +78,55 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
   );
 
   const isMto = mode === "made_to_order";
+
+  const listingCapacityPreview = useMemo(() => {
+    if (!isMto || !selectedLocation) return null;
+    if (maxUnitsPerPickupDay.trim() === "") return null;
+    const perDay = Number.parseInt(maxUnitsPerPickupDay, 10);
+    if (!Number.isFinite(perDay) || perDay < 1) return null;
+    if (closePattern === "explicit" && !explicitCloseLocal.trim()) {
+      return null;
+    }
+    try {
+      const schedule = computeMtoOfferingListingSchedule({
+        usState: selectedLocation.usState,
+        closePattern: closePattern as MtoClosePattern,
+        explicitCloseAt:
+          closePattern === "explicit" && explicitCloseLocal
+            ? new Date(explicitCloseLocal)
+            : null,
+        openAt: openAtLocal.trim() ? new Date(openAtLocal) : null,
+        now: new Date(),
+      });
+      const lead = Number.parseInt(leadTimeDays, 10);
+      if (!Number.isFinite(lead) || lead < 0) return null;
+      const horizon =
+        maxPickupDaysAhead.trim() !== ""
+          ? Number.parseInt(maxPickupDaysAhead, 10)
+          : null;
+      return computeMtoListingWindowTotalCapacity({
+        usState: selectedLocation.usState,
+        listingOpenAt: schedule.openAt,
+        listingCloseAt: schedule.closeAt,
+        maxUnitsPerPickupDay: perDay,
+        pickupHours: selectedLocation.pickupHours,
+        leadTimeDays: lead,
+        maxPickupDaysAhead: horizon,
+        systemMtoMaxPickupDaysAhead: 60,
+      });
+    } catch {
+      return null;
+    }
+  }, [
+    isMto,
+    selectedLocation,
+    closePattern,
+    explicitCloseLocal,
+    openAtLocal,
+    maxUnitsPerPickupDay,
+    leadTimeDays,
+    maxPickupDaysAhead,
+  ]);
 
   const listingClosePreview = useMemo(() => {
     if (!isMto || !selectedLocation) return null;
@@ -186,9 +236,6 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
       body.pickupDate = pickupDate;
     } else {
       body.leadTimeDays = Number.parseInt(leadTimeDays, 10);
-      if (productionQuantity.trim() !== "") {
-        body.productionQuantity = Number(productionQuantity);
-      }
       if (maxUnitsPerPickupDay.trim() !== "") {
         body.maxUnitsPerPickupDay = Number.parseInt(maxUnitsPerPickupDay, 10);
       }
@@ -324,14 +371,6 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
             order.
           </p>
           <TextField
-            label="Safety cap (optional)"
-            name="productionQuantity"
-            inputMode="numeric"
-            value={productionQuantity}
-            onChange={(e) => setProductionQuantity(e.target.value)}
-            error={fieldErrors.productionQuantity}
-          />
-          <TextField
             label="Max units per pickup day (optional)"
             name="maxUnitsPerPickupDay"
             inputMode="numeric"
@@ -351,6 +390,15 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
             Leave blank to use the community default (60 days). Per-order pickup
             slices still use pickup-relative cutoffs when members commit.
           </p>
+          {listingCapacityPreview != null ? (
+            <p className="text-sm text-neutral-600">
+              Estimated schedulable units for this listing window (eligible
+              pickup days × daily max):{" "}
+              <span className="font-semibold text-neutral-900">
+                {listingCapacityPreview}
+              </span>
+            </p>
+          ) : null}
         </>
       )}
 

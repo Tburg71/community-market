@@ -9,10 +9,7 @@ import {
 import { addCalendarDaysYmd } from "@/lib/batch/multi-batch-dates";
 import { mergeCommittedUnitsByDate } from "@/lib/batch/mto-day-cap";
 import { findOrCreateMtoSliceBatch, isMtoOfferingBatch } from "@/lib/batch/mto-slice";
-import {
-  lockBatchRowForUpdate,
-  reserveBatchStock,
-} from "@/lib/batch/stock-reservation";
+import { lockBatchRowForUpdate } from "@/lib/batch/stock-reservation";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { prisma } from "@/lib/db";
@@ -132,7 +129,7 @@ export async function assertMtoPickupDateEligible(input: {
     leadTimeDays,
     maxPickupDaysAhead,
     maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
-    availableQuantity: offering.availableQuantity,
+    availableQuantity: null,
     pickupHours,
     usState: offering.pickupLocation.state,
     quantity,
@@ -252,12 +249,6 @@ export async function materializeMtoSliceAndReserve(
     quantity,
     offering.maxUnitsPerPickupDay,
   );
-
-  await reserveBatchStock(tx, {
-    batchId: offering.id,
-    quantity,
-    now,
-  });
 
   const sliceBatchId = await findOrCreateMtoSliceBatch(
     tx,

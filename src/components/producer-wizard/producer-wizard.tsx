@@ -240,9 +240,7 @@ export function ProducerWizard({
     const quantity =
       batch.mode === "batch"
         ? Number.parseInt(batch.productionQuantity, 10)
-        : batch.productionQuantity.trim() !== ""
-          ? Number.parseInt(batch.productionQuantity, 10)
-          : null;
+        : null;
     const leadTimeDays =
       batch.mode === "made_to_order"
         ? Number.parseInt(batch.leadTimeDays, 10)
@@ -262,7 +260,9 @@ export function ProducerWizard({
         productId: batch.productId,
         pickupLocationId: batch.pickupLocationId,
         mode: batch.mode,
-        productionQuantity: quantity,
+        ...(batch.mode === "batch"
+          ? { productionQuantity: quantity }
+          : {}),
         ...(batch.mode === "batch"
           ? { pickupDate: batch.pickupDate }
           : {
