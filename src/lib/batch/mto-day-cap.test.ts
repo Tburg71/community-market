@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   aggregateCommittedUnitsFromSlices,
   dayCapRemaining,
+  effectiveCommittedUnitsForPickupDate,
   mergeCommittedUnitsByDate,
+  sumOrderQuantitiesForPickupLocalDate,
 } from "./mto-day-cap";
 
 describe("dayCapRemaining", () => {
@@ -13,6 +15,38 @@ describe("dayCapRemaining", () => {
 
   it("never returns negative remaining", () => {
     expect(dayCapRemaining(5, 8)).toBe(0);
+  });
+});
+
+describe("sumOrderQuantitiesForPickupLocalDate", () => {
+  it("sums quantities on non-cancelled orders for the pickup local date", () => {
+    const total = sumOrderQuantitiesForPickupLocalDate(
+      [
+        {
+          effectivePickupWindow: {
+            start_ts: "2026-12-22T15:00:00.000Z",
+            end_ts: "2026-12-22T17:00:00.000Z",
+            day_of_week: "tuesday",
+          },
+          orders: [
+            {
+              status: "ordered",
+              items: [{ quantity: 1 }],
+            },
+          ],
+        },
+      ],
+      "2026-12-22",
+      "IL",
+    );
+    expect(total).toBe(1);
+  });
+});
+
+describe("effectiveCommittedUnitsForPickupDate", () => {
+  it("uses the higher of cap row and live order sum", () => {
+    expect(effectiveCommittedUnitsForPickupDate(0, 3)).toBe(3);
+    expect(effectiveCommittedUnitsForPickupDate(4, 3)).toBe(4);
   });
 });
 

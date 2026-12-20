@@ -1,13 +1,20 @@
 import type { Prisma } from "@prisma/client";
 
-import { incrementMtoDayCapCommittedUnits } from "@/lib/batch/mto-day-cap-reservation";
+import {
+  effectiveCommittedUnitsForPickupDate,
+  mergeCommittedUnitsByDate,
+  sumOrderQuantitiesForPickupLocalDate,
+} from "@/lib/batch/mto-day-cap";
+import {
+  incrementMtoDayCapCommittedUnits,
+  lockMtoOfferingDayCapForUpdate,
+} from "@/lib/batch/mto-day-cap-reservation";
 import {
   computeMtoEarliestPickupDate,
   evaluateMtoPickupDate,
   resolveMaxPickupDaysAhead,
 } from "@/lib/batch/mto-eligible-pickup-dates";
 import { addCalendarDaysYmd } from "@/lib/batch/multi-batch-dates";
-import { mergeCommittedUnitsByDate } from "@/lib/batch/mto-day-cap";
 import { findOrCreateMtoSliceBatch, isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { lockBatchRowForUpdate } from "@/lib/batch/stock-reservation";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
@@ -57,7 +64,16 @@ async function loadCommittedUnitsForOfferingInTx(
   offering: MtoOfferingWithRelations,
   earliestDate: string,
   horizonEndDate: string,
-): Promise<Map<string, number>> {
+): Promise<{
+  committedUnitsByDate: Map<string, number>;
+  slices: Array<{
+    effectivePickupWindow: unknown;
+    orders: Array<{
+      status: string;
+      items: Array<{ quantity: number }>;
+    }>;
+  }>;
+}> {
   const usState = offering.pickupLocation.state;
   const [capRows, slices] = await Promise.all([
     tx.mtoOfferingDayCap.findMany({
@@ -84,11 +100,14 @@ async function loadCommittedUnitsForOfferingInTx(
     }),
   ]);
 
-  return mergeCommittedUnitsByDate({
-    capRows,
-    materializedSlices: slices,
-    usState,
-  });
+  return {
+    committedUnitsByDate: mergeCommittedUnitsByDate({
+      capRows,
+      materializedSlices: slices,
+      usState,
+    }),
+    slices,
+  };
 }
 
 export async function assertMtoPickupDateEligible(input: {
@@ -214,12 +233,34 @@ export async function lockAndValidateMtoOfferingInTx(
   );
   const horizonEndDate = addCalendarDaysYmd(earliestDate, maxPickupDaysAhead);
 
-  const committedUnitsByDate = await loadCommittedUnitsForOfferingInTx(
-    tx,
-    offering,
-    earliestDate,
-    horizonEndDate,
-  );
+  const { committedUnitsByDate, slices } =
+    await loadCommittedUnitsForOfferingInTx(
+      tx,
+      offering,
+      earliestDate,
+      horizonEndDate,
+    );
+
+  if (offering.maxUnitsPerPickupDay != null) {
+    const pickupLocalDateDb = new Date(`${pickupLocalDate}T00:00:00.000Z`);
+    const lockedCap = await lockMtoOfferingDayCapForUpdate(
+      tx,
+      offering.id,
+      pickupLocalDateDb,
+    );
+    const orderSum = sumOrderQuantitiesForPickupLocalDate(
+      slices,
+      pickupLocalDate,
+      offering.pickupLocation.state,
+    );
+    committedUnitsByDate.set(
+      pickupLocalDate,
+      effectiveCommittedUnitsForPickupDate(
+        lockedCap.committedUnits,
+        orderSum,
+      ),
+    );
+  }
 
   await assertMtoPickupDateEligible({
     offering,
@@ -248,6 +289,7 @@ export async function materializeMtoSliceAndReserve(
     pickupLocalDateDb,
     quantity,
     offering.maxUnitsPerPickupDay,
+    offering.pickupLocation.state,
   );
 
   const sliceBatchId = await findOrCreateMtoSliceBatch(

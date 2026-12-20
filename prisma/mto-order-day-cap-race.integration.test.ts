@@ -219,5 +219,48 @@ describe.skipIf(!hasDatabase)(
       });
       expect(capRow?.committedUnits).toBe(1);
     });
+
+    it("rejects a second order when remaining day capacity is less than requested qty", async () => {
+      await resetDayCap();
+      await prisma.batch.update({
+        where: { id: offeringId },
+        data: { maxUnitsPerPickupDay: 2 },
+      });
+
+      const baseBody = {
+        batchId: offeringId,
+        productId,
+        offeringBatchId: offeringId,
+        pickupLocalDate,
+        fulfillmentMethod: FulfillmentKind.pickup,
+        paymentPreference: PaymentPref.cash,
+        saleChannel: SaleChannel.buy_now,
+      } as const;
+
+      await createMemberProductOrder(memberAId, {
+        ...baseBody,
+        quantity: 1,
+      });
+
+      await expect(
+        createMemberProductOrder(memberBId, {
+          ...baseBody,
+          quantity: 2,
+        }),
+      ).rejects.toMatchObject({
+        status: 422,
+        details: expect.objectContaining({
+          code: MTO_PICKUP_DAY_CAPACITY_EXCEEDED_CODE,
+        }),
+      });
+
+      const capRow = await prisma.mtoOfferingDayCap.findFirst({
+        where: {
+          offeringBatchId: offeringId,
+          pickupLocalDate: new Date(`${pickupLocalDate}T00:00:00.000Z`),
+        },
+      });
+      expect(capRow?.committedUnits).toBe(1);
+    });
   },
 );

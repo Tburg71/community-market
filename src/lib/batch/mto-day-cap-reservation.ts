@@ -1,10 +1,24 @@
 import type { Prisma } from "@prisma/client";
 
+import {
+  sumOrderQuantitiesForPickupLocalDate,
+  effectiveCommittedUnitsForPickupDate,
+} from "@/lib/batch/mto-day-cap";
 import { OrderServiceError } from "@/lib/order/order-errors";
 import {
   MTO_PICKUP_DAY_CAPACITY_EXCEEDED_CODE,
   MTO_PICKUP_DAY_CAPACITY_EXCEEDED_MESSAGE,
 } from "@/lib/order/mto-errors";
+
+const offeringSliceOrdersSelect = {
+  effectivePickupWindow: true,
+  orders: {
+    select: {
+      status: true,
+      items: { select: { quantity: true } },
+    },
+  },
+} as const;
 
 type LockedDayCapRow = {
   committed_units: number;
@@ -52,10 +66,13 @@ export async function incrementMtoDayCapCommittedUnits(
   pickupLocalDate: Date,
   quantity: number,
   maxUnitsPerPickupDay: number | null,
+  usState: string,
 ): Promise<void> {
   if (maxUnitsPerPickupDay == null) {
     return;
   }
+
+  const pickupLocalDateKey = pickupLocalDate.toISOString().slice(0, 10);
 
   const locked = await lockMtoOfferingDayCapForUpdate(
     tx,
@@ -63,10 +80,24 @@ export async function incrementMtoDayCapCommittedUnits(
     pickupLocalDate,
   );
 
-  if (locked.committedUnits + quantity > maxUnitsPerPickupDay) {
+  const slices = await tx.batch.findMany({
+    where: { sourceOfferingBatchId: offeringBatchId },
+    select: offeringSliceOrdersSelect,
+  });
+  const orderQuantitySum = sumOrderQuantitiesForPickupLocalDate(
+    slices,
+    pickupLocalDateKey,
+    usState,
+  );
+  const committedBefore = effectiveCommittedUnitsForPickupDate(
+    locked.committedUnits,
+    orderQuantitySum,
+  );
+
+  if (committedBefore + quantity > maxUnitsPerPickupDay) {
     throw new OrderServiceError(MTO_PICKUP_DAY_CAPACITY_EXCEEDED_MESSAGE, 422, {
       code: MTO_PICKUP_DAY_CAPACITY_EXCEEDED_CODE,
-      pickupLocalDate: pickupLocalDate.toISOString().slice(0, 10),
+      pickupLocalDate: pickupLocalDateKey,
     });
   }
 
