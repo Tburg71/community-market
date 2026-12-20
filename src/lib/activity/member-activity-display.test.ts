@@ -26,7 +26,7 @@ describe("formatOrderDetailLine", () => {
       formatOrderDetailLine([
         { quantity: 1, unitPriceCents: 800, sizeLine: "gallon" },
       ]),
-    ).toBe("1 gallon · $8.00");
+    ).toBe("Quantity: 1 × gallon · Total: $8.00");
   });
 
   it("summarizes multiple items", () => {
@@ -35,7 +35,7 @@ describe("formatOrderDetailLine", () => {
         { quantity: 1, unitPriceCents: 800, sizeLine: "gallon" },
         { quantity: 2, unitPriceCents: 600, sizeLine: "lb" },
       ]),
-    ).toBe("2 items · $20.00");
+    ).toBe("2 items · Total: $20.00");
   });
 });
 

@@ -41,15 +41,49 @@ export function aggregateCommittedUnitsFromSlices(
   return totals;
 }
 
+export function sumOrderQuantitiesForPickupLocalDate(
+  materializedSlices: MtoCommittedUnitsSource["materializedSlices"],
+  pickupLocalDate: string,
+  usState: string,
+): number {
+  const timeZone = timezoneForUsState(usState);
+  let total = 0;
+
+  for (const slice of materializedSlices) {
+    const start = pickupWindowStart(slice.effectivePickupWindow);
+    if (!start) continue;
+    if (localDateKeyInTimeZone(timeZone, start) !== pickupLocalDate) {
+      continue;
+    }
+    for (const order of slice.orders) {
+      if (order.status === "cancelled") continue;
+      for (const item of order.items) {
+        total += item.quantity;
+      }
+    }
+  }
+
+  return total;
+}
+
+export function effectiveCommittedUnitsForPickupDate(
+  capCommittedUnits: number,
+  orderQuantitySum: number,
+): number {
+  return Math.max(capCommittedUnits, orderQuantitySum);
+}
+
 export function mergeCommittedUnitsByDate(
   input: MtoCommittedUnitsSource,
 ): Map<string, number> {
   const merged = aggregateCommittedUnitsFromSlices(input);
   for (const row of input.capRows) {
     const dateKey = row.pickupLocalDate.toISOString().slice(0, 10);
-    const fromCaps = row.committedUnits;
     const fromOrders = merged.get(dateKey) ?? 0;
-    merged.set(dateKey, Math.max(fromCaps, fromOrders));
+    merged.set(
+      dateKey,
+      effectiveCommittedUnitsForPickupDate(row.committedUnits, fromOrders),
+    );
   }
   return merged;
 }
