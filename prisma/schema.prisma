@@ -525,10 +525,14 @@ model Batch {
   mode                    BatchMode
   productionQuantity      Int?        @map("production_quantity")
   availableQuantity       Int?        @map("available_quantity")
+  leadTimeDays            Int?        @map("lead_time_days")
+  maxUnitsPerPickupDay    Int?        @map("max_units_per_pickup_day")
+  maxPickupDaysAhead      Int?        @map("max_pickup_days_ahead")
+  sourceOfferingBatchId   String?     @map("source_offering_batch_id")
   openAt                  DateTime    @map("open_ts")
   closeAt                 DateTime    @map("close_ts")
   readyAt                 DateTime    @map("ready_ts")
-  effectivePickupWindow   Json        @map("effective_pickup_window")
+  effectivePickupWindow   Json?       @map("effective_pickup_window")
   pickupWindowOverride    Json?       @map("pickup_window_override")
   paused                  Boolean     @default(false)
   notes                   String?
@@ -538,16 +542,32 @@ model Batch {
   pickedUpAt              DateTime?   @map("picked_up_ts")
   archivedAt              DateTime?   @map("archived_at")
 
-  product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
-  pickupLocation PickupLocation @relation(fields: [pickupLocationId], references: [id], onDelete: Restrict)
-  auctions       Auction[]
-  orders         Order[]
-  queueEntries   QueueEntry[]
+  product               Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pickupLocation        PickupLocation      @relation(fields: [pickupLocationId], references: [id], onDelete: Restrict)
+  sourceOfferingBatch   Batch?              @relation("MtoOfferingSlices", fields: [sourceOfferingBatchId], references: [id], onDelete: Restrict)
+  materializedSlices    Batch[]             @relation("MtoOfferingSlices")
+  mtoOfferingDayCaps    MtoOfferingDayCap[]
+  auctions              Auction[]
+  orders                Order[]
+  queueEntries          QueueEntry[]
 
   @@index([productId])
   @@index([creationEventId])
   @@index([status, openAt])
+  @@index([sourceOfferingBatchId])
+  @@index([productId, pickupLocationId, mode])
   @@map("batch")
+}
+
+model MtoOfferingDayCap {
+  offeringBatchId String   @map("offering_batch_id")
+  pickupLocalDate DateTime @map("pickup_local_date") @db.Date
+  committedUnits  Int      @default(0) @map("committed_units")
+
+  offeringBatch Batch @relation(fields: [offeringBatchId], references: [id], onDelete: Cascade)
+
+  @@id([offeringBatchId, pickupLocalDate])
+  @@map("mto_offering_day_cap")
 }
 
 model Auction {
@@ -856,6 +876,7 @@ model SystemConfig {
   producerPaidMaxActiveProducts      Int      @default(50) @map("producer_paid_max_active_products")
   producerFreeMaxBatchesPerProduct   Int      @default(5) @map("producer_free_max_batches_per_product")
   producerPaidMaxBatchesPerProduct   Int      @default(10) @map("producer_paid_max_batches_per_product")
+  mtoMaxPickupDaysAhead              Int      @default(60) @map("mto_max_pickup_days_ahead")
   updatedAt                          DateTime @updatedAt @map("updated_ts")
 
   @@map("system_config")
