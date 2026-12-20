@@ -17,6 +17,7 @@ const EXPECTED_TABLES = [
   "product_media",
   "product_channel",
   "batch",
+  "mto_offering_day_cap",
   "auction",
   "bid",
   "order",
@@ -166,7 +167,7 @@ describe("prisma schema (static)", () => {
     for (const table of EXPECTED_TABLES) {
       expect(schema).toMatch(new RegExp(`@@map\\("${table}"\\)`));
     }
-    expect(EXPECTED_TABLES).toHaveLength(32);
+    expect(EXPECTED_TABLES).toHaveLength(33);
     expect(schema).not.toMatch(/ProductCapacity/);
     expect(schema).not.toMatch(/product_capacity/);
   });
