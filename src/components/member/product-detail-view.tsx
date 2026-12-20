@@ -17,6 +17,7 @@ import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import type {
   ProductDetailBatch,
   ProductDetailDto,
+  ProductDetailMtoOffering,
   ProductDetailOpenAuction,
 } from "@/lib/member/product-detail-service";
 import {
@@ -56,6 +57,20 @@ function defaultBuyableBatchId(
 ): string | null {
   const candidate = batches.find((b) => isBatchBuyable(b));
   return candidate?.id ?? null;
+}
+
+function isMtoOfferingBuyable(offering: ProductDetailMtoOffering): boolean {
+  return (
+    offering.acceptingOrders && !offering.soldOut && !offering.orderingClosed
+  );
+}
+
+function formatLocalPickupDate(dateStr: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${dateStr}T12:00:00.000Z`));
 }
 
 function formatAuctionCountdown(endsAt: string): string | null {
@@ -243,6 +258,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const [expandedBidBatchId, setExpandedBidBatchId] = useState<string | null>(
     null,
   );
+  const [buyMode, setBuyMode] = useState<"mto" | "batch">("batch");
+  const [mtoEarliestPickup, setMtoEarliestPickup] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/member/products/${productId}`);
@@ -258,7 +277,13 @@ export function ProductDetailView({ productId }: { productId: string }) {
         if (cancelled) return;
         setDetail(data);
         setSubscribed(data.subscribed);
-        setSelectedBatchId(defaultBuyableBatchId(data.batches));
+        const defaultBatchId = defaultBuyableBatchId(data.batches);
+        setSelectedBatchId(defaultBatchId);
+        if (data.mtoOffering && isMtoOfferingBuyable(data.mtoOffering)) {
+          setBuyMode("mto");
+        } else {
+          setBuyMode("batch");
+        }
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -271,6 +296,28 @@ export function ProductDetailView({ productId }: { productId: string }) {
       cancelled = true;
     };
   }, [load]);
+
+  useEffect(() => {
+    const offering = detail?.mtoOffering;
+    if (!offering || !isMtoOfferingBuyable(offering)) {
+      setMtoEarliestPickup(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(
+        `/api/mto/eligible-pickup-dates?offeringBatchId=${encodeURIComponent(offering.id)}&quantity=1`,
+      );
+      if (!res.ok || cancelled) return;
+      const payload = (await res.json()) as { defaultDate?: string | null };
+      if (!cancelled) {
+        setMtoEarliestPickup(payload.defaultDate ?? null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [detail?.mtoOffering]);
 
   const media = useMemo(() => detail?.media ?? [], [detail]);
 
@@ -309,28 +356,49 @@ export function ProductDetailView({ productId }: { productId: string }) {
     product.sizeUnitNote,
   );
   const priceLine = formatPrice(product.priceCents);
+  const priceCents = product.priceCents;
+  const mtoOffering = detail.mtoOffering;
+  const mtoBuyable =
+    mtoOffering != null && isMtoOfferingBuyable(mtoOffering) && priceCents != null;
+
   const hasOpenBatches = detail.batches.some(
     (b) => b.acceptingOrders || b.status === "scheduled",
   );
+  const hasOpenListing =
+    hasOpenBatches || (mtoOffering?.acceptingOrders ?? false);
   const showExpand = detail.batches.length > 5;
-  const pickupState = detail.batches[0]?.state ?? "IL";
+  const pickupState =
+    detail.batches[0]?.state ?? mtoOffering?.state ?? "IL";
 
   const selectedBatch = detail.batches.find((b) => b.id === selectedBatchId);
-  const priceCents = product.priceCents;
   const batchAvailable =
-    selectedBatch != null && isBatchBuyable(selectedBatch);
-  const canBuyNow = batchAvailable && priceCents != null;
-  const canTrade = batchAvailable && product.acceptTrade;
-  const blockedByActiveBid = selectedBatch?.hasActiveBid === true;
+    buyMode === "batch" &&
+    selectedBatch != null &&
+    isBatchBuyable(selectedBatch);
+  const canBuyNow =
+    priceCents != null && (mtoBuyable && buyMode === "mto" ? true : batchAvailable);
+  const canTrade =
+    product.acceptTrade &&
+    (mtoBuyable && buyMode === "mto" ? true : batchAvailable);
+  const blockedByActiveBid =
+    buyMode === "batch" && selectedBatch?.hasActiveBid === true;
   const selectedOpenAuction = selectedBatch?.openAuction ?? null;
 
-  const buyNowLabel = selectedBatch
-    ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
-    : `Buy now — ${formatPrice(priceCents)}`;
+  const buyNowLabel =
+    buyMode === "mto" && mtoOffering
+      ? mtoEarliestPickup
+        ? `Buy now — earliest pickup ${formatLocalPickupDate(mtoEarliestPickup)} · ${formatPrice(priceCents)}`
+        : `Buy now — made to order · ${formatPrice(priceCents)}`
+      : selectedBatch
+        ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
+        : `Buy now — ${formatPrice(priceCents)}`;
 
-  const tradeLabel = selectedBatch
-    ? `Trade — ${selectedBatch.pickupLabel}`
-    : "Trade";
+  const tradeLabel =
+    buyMode === "mto"
+      ? "Trade — made to order"
+      : selectedBatch
+        ? `Trade — ${selectedBatch.pickupLabel}`
+        : "Trade";
 
   const stickyCtaRowHeightsRem: number[] = [];
   if (priceCents != null) {
@@ -481,11 +549,58 @@ export function ProductDetailView({ productId }: { productId: string }) {
         ) : null}
       </section>
 
+      {mtoOffering ? (
+        <section>
+          <h2 className="text-xs font-bold tracking-wide text-neutral-500">
+            MADE TO ORDER
+          </h2>
+          <div
+            className={`mt-2 rounded-md border bg-white p-3 text-sm ${
+              buyMode === "mto"
+                ? "border-primary ring-1 ring-primary"
+                : "border-neutral-200"
+            }`}
+          >
+            <button
+              type="button"
+              className="w-full text-left"
+              onClick={() => setBuyMode("mto")}
+            >
+              <p className="font-semibold text-neutral-900">
+                Lead time: {mtoOffering.leadTimeDays} day
+                {mtoOffering.leadTimeDays === 1 ? "" : "s"}
+              </p>
+              <p className="mt-1 text-neutral-700">
+                {mtoOffering.locationLabel} · {mtoOffering.city},{" "}
+                {mtoOffering.postalCode}
+              </p>
+              {mtoOffering.availableQuantity != null ? (
+                <p className="mt-1 text-neutral-700">
+                  {mtoOffering.soldOut
+                    ? "Sold out"
+                    : `${mtoOffering.availableQuantity} remaining`}
+                </p>
+              ) : null}
+              {mtoEarliestPickup && mtoBuyable ? (
+                <p className="mt-2 text-xs font-medium text-neutral-600">
+                  Earliest pickup {formatLocalPickupDate(mtoEarliestPickup)}
+                </p>
+              ) : null}
+              {mtoOffering.orderingClosed ? (
+                <p className="mt-2 text-xs font-semibold text-neutral-600">
+                  Ordering has closed for this offering.
+                </p>
+              ) : null}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
           AVAILABLE DATES
         </h2>
-        {!hasOpenBatches && detail.batches.length === 0 ? (
+        {!hasOpenListing && detail.batches.length === 0 && !mtoOffering ? (
           <div className="mt-2 rounded-md border border-neutral-200 bg-white p-3 text-sm text-neutral-700">
             <p>No batches open right now.</p>
             <h3 id="join-queue" className="sr-only">
@@ -508,6 +623,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
               {subscribed ? "You’ll be notified" : "Notify me when available"}
             </button>
           </div>
+        ) : detail.batches.length === 0 ? (
+          <p className="mt-2 text-sm text-neutral-700">
+            No dated batches scheduled.
+          </p>
         ) : (
           <ul className="mt-2 flex flex-col gap-2">
             {batchSlice.map((batch) => (
@@ -523,7 +642,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 <button
                   type="button"
                   className="w-full text-left"
-                  onClick={() => setSelectedBatchId(batch.id)}
+                  onClick={() => {
+                    setSelectedBatchId(batch.id);
+                    setBuyMode("batch");
+                  }}
                 >
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-semibold text-neutral-900">
@@ -668,9 +790,13 @@ export function ProductDetailView({ productId }: { productId: string }) {
               type="button"
               disabled={!canBuyNow}
               onClick={() => {
-                if (!selectedBatchId) return;
+                const checkoutBatchId =
+                  buyMode === "mto" && mtoOffering
+                    ? mtoOffering.id
+                    : selectedBatchId;
+                if (!checkoutBatchId) return;
                 router.push(
-                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}`,
+                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(checkoutBatchId)}`,
                 );
               }}
               className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-50"
@@ -679,7 +805,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 ? buyNowLabel
                 : blockedByActiveBid
                   ? "Buy now unavailable — bid in progress"
-                  : "Select an open date to buy"}
+                  : mtoBuyable
+                    ? "Select made to order or a date"
+                    : "Select an open date to buy"}
             </button>
           ) : !product.acceptTrade ? (
             <p className="text-center text-sm text-neutral-700">
@@ -691,9 +819,13 @@ export function ProductDetailView({ productId }: { productId: string }) {
               type="button"
               disabled={!canTrade}
               onClick={() => {
-                if (!selectedBatchId) return;
+                const checkoutBatchId =
+                  buyMode === "mto" && mtoOffering
+                    ? mtoOffering.id
+                    : selectedBatchId;
+                if (!checkoutBatchId) return;
                 router.push(
-                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}&saleChannel=trade`,
+                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(checkoutBatchId)}&saleChannel=trade`,
                 );
               }}
               className="flex h-12 w-full items-center justify-center rounded-md border border-primary bg-white text-sm font-semibold text-primary disabled:opacity-50"

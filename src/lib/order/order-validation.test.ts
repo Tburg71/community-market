@@ -93,6 +93,31 @@ describe("parseCreateOrderBody", () => {
     }
   });
 
+  it("accepts MTO offering fields with pickupLocalDate", () => {
+    const parsed = parseCreateOrderBody({
+      batchId: "offering-1",
+      offeringBatchId: "offering-1",
+      pickupLocalDate: "2026-12-25",
+      productId: "p1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "cash",
+    });
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("rejects invalid pickupLocalDate format", () => {
+    const parsed = parseCreateOrderBody({
+      batchId: "offering-1",
+      pickupLocalDate: "12/25/2026",
+      productId: "p1",
+      quantity: 1,
+      fulfillmentMethod: "pickup",
+      paymentPreference: "cash",
+    });
+    expect(parsed.ok).toBe(false);
+  });
+
   it("rejects invalid fulfillment", () => {
     const parsed = parseCreateOrderBody({
       batchId: "b1",

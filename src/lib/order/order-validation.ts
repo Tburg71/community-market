@@ -14,11 +14,17 @@ const paymentSchema = z.enum([
   PaymentPref.either,
 ]);
 
+const pickupLocalDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "pickupLocalDate must be YYYY-MM-DD");
+
 const orderCoreSchema = z.object({
   batchId: z.string().min(1),
   productId: z.string().min(1),
   quantity: z.number().int().min(1).max(999),
   fulfillmentMethod: fulfillmentSchema,
+  offeringBatchId: z.string().min(1).optional().nullable(),
+  pickupLocalDate: pickupLocalDateSchema.optional().nullable(),
   memberNote: z
     .string()
     .trim()
