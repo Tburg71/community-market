@@ -15,8 +15,10 @@ vi.mock("@/lib/db", () => ({
     batch: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
+      findUnique: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      deleteMany: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -27,7 +29,7 @@ import { prisma } from "@/lib/db";
 describe("deleteProducerBatch", () => {
   beforeEach(() => {
     vi.mocked(prisma.batch.findFirst).mockReset();
-    vi.mocked(prisma.batch.delete).mockReset();
+    vi.mocked(prisma.$transaction).mockReset();
   });
 
   it("deletes open batch with zero orders", async () => {
@@ -35,13 +37,82 @@ describe("deleteProducerBatch", () => {
       id: "b1",
       status: "open",
       archivedAt: null,
+      mode: "batch",
+      sourceOfferingBatchId: null,
       product: { producerId: "prod1" },
       _count: { orders: 0 },
     } as never);
 
+    const txDelete = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
+      if (typeof fn !== "function") return fn;
+      return fn({
+        batch: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "b1",
+            status: "open",
+            archivedAt: null,
+            mode: "batch",
+            sourceOfferingBatchId: null,
+            _count: { orders: 0 },
+          }),
+          findMany: vi.fn(),
+          deleteMany: vi.fn(),
+          delete: txDelete,
+        },
+      });
+    });
+
     await deleteProducerBatch("prod1", "b1");
 
-    expect(prisma.batch.delete).toHaveBeenCalledWith({ where: { id: "b1" } });
+    expect(txDelete).toHaveBeenCalledWith({ where: { id: "b1" } });
+  });
+
+  it("deletes MTO offering and deletable materialized slices", async () => {
+    vi.mocked(prisma.batch.findFirst).mockResolvedValue({
+      id: "offering",
+      status: "open",
+      archivedAt: null,
+      mode: "made_to_order",
+      sourceOfferingBatchId: null,
+      product: { producerId: "prod1" },
+      _count: { orders: 0 },
+    } as never);
+
+    const txDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
+    const txDelete = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
+      if (typeof fn !== "function") return fn;
+      return fn({
+        batch: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "offering",
+            status: "open",
+            archivedAt: null,
+            mode: "made_to_order",
+            sourceOfferingBatchId: null,
+            _count: { orders: 0 },
+          }),
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: "slice1",
+              status: "open",
+              archivedAt: null,
+              _count: { orders: 0 },
+            },
+          ]),
+          deleteMany: txDeleteMany,
+          delete: txDelete,
+        },
+      });
+    });
+
+    await deleteProducerBatch("prod1", "offering");
+
+    expect(txDeleteMany).toHaveBeenCalledWith({
+      where: { sourceOfferingBatchId: "offering" },
+    });
+    expect(txDelete).toHaveBeenCalledWith({ where: { id: "offering" } });
   });
 
   it("rejects delete when orders exist", async () => {
@@ -49,6 +120,8 @@ describe("deleteProducerBatch", () => {
       id: "b1",
       status: "open",
       archivedAt: null,
+      mode: "batch",
+      sourceOfferingBatchId: null,
       product: { producerId: "prod1" },
       _count: { orders: 1 },
     } as never);
@@ -56,7 +129,7 @@ describe("deleteProducerBatch", () => {
     await expect(deleteProducerBatch("prod1", "b1")).rejects.toMatchObject({
       status: 422,
     } satisfies Partial<BatchServiceError>);
-    expect(prisma.batch.delete).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
 
@@ -151,16 +224,28 @@ describe("deleteProducerBatchGroup", () => {
         id: "b1",
         status: "open",
         archivedAt: null,
+        sourceOfferingBatchId: null,
         _count: { orders: 0 },
       },
       {
         id: "b2",
         status: "cancelled",
         archivedAt: null,
+        sourceOfferingBatchId: null,
         _count: { orders: 0 },
       },
     ] as never);
-    vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
+      if (typeof fn !== "function") return fn;
+      return fn({
+        batch: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          findMany: vi.fn().mockResolvedValue([]),
+          deleteMany: vi.fn(),
+          delete: vi.fn(),
+        },
+      });
+    });
 
     const result = await deleteProducerBatchGroup("prod1", "evt");
 

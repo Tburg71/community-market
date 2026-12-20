@@ -9,8 +9,14 @@ import {
 } from "@/lib/batch/producer-batch-retention";
 import { isBatchPauseVisible } from "@/lib/batch/producer-status-label";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
+import {
+  formatProducerBatchPickupDetailLine,
+  formatProducerMtoOfferingAvailableLine,
+  formatProducerMtoOfferingQuantityLine,
+} from "@/lib/batch/producer-batch-display";
+import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
+import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { getProducerBatch } from "@/lib/batch/service";
-import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { countWaitingQueueEntriesForProduct } from "@/lib/queue/producer-summary";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { prisma } from "@/lib/db";
@@ -31,10 +37,14 @@ export default async function ProducerBatchDetailPage({
   const batch = await getProducerBatch(userId, id);
   if (!batch) notFound();
 
-  const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
   const usState = batch.pickupLocation?.state ?? "IL";
   const formatWhen = (date: Date | null) =>
     formatProducerBatchWhen(date, usState);
+  const mtoOffering = isMtoOfferingBatch(batch);
+  const mtoDynamicCapacity = mtoOffering
+    ? await loadMtoOfferingDynamicCapacity(batch.id)
+    : null;
+  const mtoQuantityLine = formatProducerMtoOfferingQuantityLine(batch);
 
   const [
     orderCount,
@@ -118,20 +128,30 @@ export default async function ProducerBatchDetailPage({
           Mode:{" "}
           {batch.mode === "batch" ? "Batch" : "Made to order"}
         </p>
-        <p>
-          Quantity: {batch.productionQuantity ?? "—"} · Available:{" "}
-          {batch.availableQuantity == null
-            ? "Unlimited"
-            : batch.availableQuantity}
-        </p>
+        {mtoOffering ? (
+          <>
+            {mtoQuantityLine ? <p>{mtoQuantityLine}</p> : null}
+            <p>
+              Available:{" "}
+              {formatProducerMtoOfferingAvailableLine(batch, mtoDynamicCapacity)}
+            </p>
+          </>
+        ) : (
+          <p>
+            Quantity: {batch.productionQuantity ?? "—"} · Available:{" "}
+            {formatProducerMtoOfferingAvailableLine(batch, null)}
+          </p>
+        )}
         <p>
           Ordering opens: {formatWhen(new Date(batch.openAt))}
         </p>
         <p>
           Ordering closes: {formatWhen(new Date(batch.closeAt))}
         </p>
-        <p>Ready (target): {formatWhen(new Date(batch.readyAt))}</p>
-        <p>Pickup: {formatWhen(pickupStart)}</p>
+        {!mtoOffering ? (
+          <p>Ready (target): {formatWhen(new Date(batch.readyAt))}</p>
+        ) : null}
+        <p>Pickup: {formatProducerBatchPickupDetailLine(batch, usState)}</p>
         {batch.pickupLocation ? (
           <p className="text-neutral-600">
             {batch.pickupLocation.label ?? batch.pickupLocation.city},{" "}
