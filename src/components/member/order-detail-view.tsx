@@ -13,7 +13,11 @@ import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-d
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
 import type { OrderDetailDto } from "@/lib/order/order-detail-types";
-import { formatTimelineWhen } from "@/lib/order/order-member-display";
+import {
+  formatOrderItemQuantityLine,
+  formatOrderItemTotalLineFromLabel,
+  formatTimelineWhen,
+} from "@/lib/order/order-member-display";
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -169,7 +173,10 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-neutral-900">{item.name}</p>
                 <p className="text-sm text-neutral-700">
-                  {item.quantity} {item.sizeLine} · {item.linePriceLabel}
+                  {formatOrderItemQuantityLine(item.quantity, item.sizeLine)}
+                </p>
+                <p className="text-sm font-medium text-neutral-900">
+                  {formatOrderItemTotalLineFromLabel(item.linePriceLabel)}
                 </p>
               </div>
             </div>

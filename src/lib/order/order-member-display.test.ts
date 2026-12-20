@@ -3,8 +3,27 @@ import { describe, expect, it } from "vitest";
 import {
   canMemberCancelOrder,
   canMemberConfirmReceipt,
+  formatOrderItemQuantityLine,
+  formatOrderItemTotalLine,
   formatPickupAddressLine,
 } from "./order-member-display";
+
+describe("formatOrderItemQuantityLine", () => {
+  it("labels quantity and size for readable multi-unit orders", () => {
+    expect(formatOrderItemQuantityLine(2, "1 gal")).toBe(
+      "Quantity: 2 × 1 gal",
+    );
+    expect(formatOrderItemQuantityLine(1, "1 gallon")).toBe(
+      "Quantity: 1 × 1 gallon",
+    );
+  });
+});
+
+describe("formatOrderItemTotalLine", () => {
+  it("prefixes formatted line total with Total", () => {
+    expect(formatOrderItemTotalLine(1000)).toBe("Total: $10.00");
+  });
+});
 
 describe("formatPickupAddressLine", () => {
   it("formats a single-line US address", () => {
