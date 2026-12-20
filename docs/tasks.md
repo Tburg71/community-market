@@ -324,6 +324,115 @@ Work tasks **in order** for net-new scope. Do not start a task until the previou
 
 ---
 
+### T3.x-MTO-1 — MTO spec (approved design / use cases / UI)
+
+**Use case:** UC-P-05 (MTO paths), UC-B-41, UC-B-42, UC-SC-134–137
+**Goal:** Founder-approved MTO offering + member pickup date spec merged into `docs/design.md`, `docs/use-cases.md`, `docs/ui.md`, and this task chain.
+
+**Acceptance criteria:**
+- [ ] §5.3 / §5.20 document offering vs materialized slice, `lead_time_days`, `max_units_per_pickup_day`, `max_pickup_days_ahead` + `SystemConfig.mto_max_pickup_days_ahead` (default 60), eligible-date algorithm and horizon.
+- [ ] UC-P-05 MTO alternates; UC-B-41/42; UC-SC-134–137 constraint cases.
+- [ ] P9 / M5 / M6 MTO fields and pickup picker documented.
+- [ ] Delta archived/superseded in Project store (`mto-spec-delta-for-approval.md` → APPROVED).
+
+**Spec sections:** §5.3, §5.20, §6.2, §6.5, §7.2–7.3, §17, `docs/use-cases.md`, `docs/ui.md` P9, M5, M6
+**Depends on:** Founder approval (complete)
+**Blocks:** T3.x-MTO-2
+
+---
+
+### T3.x-MTO-2 — Schema (human-approved migration)
+
+**Use case:** §5.20, UC-SC-134–137
+**Goal:** Prisma migration: `Batch.lead_time_days`, `max_units_per_pickup_day`, `max_pickup_days_ahead`, `source_offering_batch_id`; `SystemConfig.mto_max_pickup_days_ahead`; optional `MtoOfferingDayCap` (or equivalent lock target). **No application logic until migration approved.**
+
+**Acceptance criteria:**
+- [ ] Migration SQL reviewed; rollback noted.
+- [ ] `npm run build` passes with new schema types only (stubs OK).
+
+**Depends on:** T3.x-MTO-1
+**Blocks:** T3.x-MTO-3
+
+---
+
+### T3.x-MTO-3 — Offering batch create (producer API + P9 + wizard)
+
+**Use case:** UC-P-05 (MTO paths), UC-SC-* validation from batch create
+**Goal:** MTO offering create without `pickupDate`; `batch` mode unchanged.
+
+**Acceptance criteria:**
+- [ ] MTO create requires `lead_time_days`; rejects `pickupDate` on offering.
+- [ ] `max_units_per_pickup_day` optional, validated `> 0` when set; `max_pickup_days_ahead` optional, validated `> 0` when set.
+- [ ] Listing `open_ts`/`close_ts` validation split from pickup-derived schedule.
+- [ ] Producer UI P9 + wizard step 3 MTO field split.
+- [ ] Tests: MTO validation errors A5–A7; `batch` mode regression.
+
+**Depends on:** T3.x-MTO-2
+**Blocks:** T3.x-MTO-4
+
+---
+
+### T3.x-MTO-4 — Eligible pickup dates API
+
+**Use case:** UC-B-41 (read path), UC-SC-135, UC-SC-136
+**Goal:** Server default + eligible dates for MTO checkout.
+
+**Acceptance criteria:**
+- [ ] `GET …/eligible-pickup-dates?offeringBatchId=&quantity=` returns `{ defaultDate, eligibleDates[], disabledReasons? }`.
+- [ ] Default = earliest eligible within horizon; skips cap-full days.
+- [ ] DST + producer TZ tests (AGENTS.md §1).
+- [ ] Horizon uses offering override or `SystemConfig.mto_max_pickup_days_ahead`.
+
+**Depends on:** T3.x-MTO-3
+**Blocks:** T3.x-MTO-5
+
+---
+
+### T3.x-MTO-5 — Member M5/M6 MTO UX
+
+**Use case:** UC-B-42, UC-B-41
+**Goal:** Product detail offering section; checkout date picker.
+
+**Acceptance criteria:**
+- [ ] M5 MTO section + mixed product UX; M6 pickup date control.
+- [ ] Disabled cap-full / horizon days match API.
+- [ ] Sticky CTA updates with selected date; mobile-first per `docs/ui.md`.
+
+**Depends on:** T3.x-MTO-4
+**Blocks:** T3.x-MTO-6
+
+---
+
+### T3.x-MTO-6 — Order create: materialize slice + dual reservation
+
+**Use case:** UC-B-41, UC-SC-134, UC-SC-137
+**Goal:** Transactional find-or-create slice, stock + day-cap lock.
+
+**Acceptance criteria:**
+- [ ] `POST /api/orders` accepts `offeringBatchId` + `pickupLocalDate`; materializes slice; attaches order.
+- [ ] Specific errors for day cap vs sold out vs ineligible vs beyond horizon.
+- [ ] Concurrency test: two commits, one slot on day `d` — one success, one failure.
+- [ ] Producer P11/P13 and reminders work on slice batches (smoke/regression).
+
+**Depends on:** T3.x-MTO-5
+**Blocks:** T3.x-MTO-7
+
+---
+
+### T3.x-MTO-7 — Pause/close offering + keyword/subscription hooks
+
+**Use case:** UC-P-08, §5.20
+**Goal:** Offering lifecycle blocks checkout; alerts on offering open.
+
+**Acceptance criteria:**
+- [ ] Paused/closed offering blocks checkout (`isBatchAcceptingOrders`).
+- [ ] Keyword alert + product subscription fire on offering `open` (test or checklist).
+- [ ] Verification gate on all MTO implementation tasks.
+
+**Depends on:** T3.x-MTO-6
+
+---
+
 ## Phase 4: Order model and checkout
 
 ### T4.1 — Order creation and checkout flow

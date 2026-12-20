@@ -57,6 +57,8 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-38 | Member | Profile | View member profile | §7.23, §5.19 | Approved |
 | UC-B-39 | Member | Trust | Rate producer after transaction | §7.24, §5.19 | Approved |
 | UC-B-40 | Member | Support | Report a problem (bug) | §7.25, §5.21 | Approved |
+| UC-B-41 | Member | Buy now | Select MTO pickup date at checkout | §7.3, §5.3 | Approved |
+| UC-B-42 | Member | Browse | View MTO offering on product detail | §7.2, §5.3 | Approved |
 | UC-P-01 | Producer | Setup | Complete getting-started wizard | §6.2 | Approved |
 | UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
@@ -628,6 +630,29 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Private report visible to admins only; not listed on `/feedback`.
 - **Traces to:** §7.25, §5.21
 
+### UC-B-41 — Select MTO pickup date at checkout
+- **Actor:** Member
+- **Preconditions:** Open MTO **offering** for product; member authenticated; offering not paused; listing `close_ts` in future.
+- **Main flow:**
+  1. Opens checkout from MTO offering (`offeringBatchId` or product + offering resolution).
+  2. Sees **default pickup date** = earliest eligible within horizon (server; §5.3).
+  3. May open date picker and select **any enabled** future eligible date (not beyond `max_pickup_days_ahead` / system default).
+  4. Confirms quantity, fulfillment, payment → order created on **materialized** slice `batch_id`.
+- **Alternates:**
+  - A1: Selected date ineligible (past lead, wrong DOW, cap full, beyond horizon) → 422 specific error (distinct codes for cap vs horizon vs other).
+  - A2: No eligible date in horizon → empty state; cannot place order.
+  - A3: Offering paused/closed → checkout blocked (existing acceptance rules).
+- **Postconditions:** Order exists; slice batch exists or reused; stock + day cap reserved.
+- **Traces to:** §7.3, §5.3
+
+### UC-B-42 — View MTO offering on product detail
+- **Actor:** Member
+- **Preconditions:** Product has open MTO offering.
+- **Main flow:** Product detail shows **Made to order** section (lead time, location, buy CTA) instead of or alongside **AVAILABLE DATES** for `batch` mode rows; navigates to checkout with offering id.
+- **Alternates:** A1: Product also has dated `batch` mode batches → show both sections.
+- **Postconditions:** Member can start MTO checkout.
+- **Traces to:** §7.2, `docs/ui.md` M5
+
 ### UC-B-34 — Manage my ZIP code
 - **Actor:** Member
 - **Preconditions:** Logged in.
@@ -786,14 +811,17 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Product active.
 - **Main flow:**
   1. Opens "New batch."
-  2. Selects product, mode (Batch / Made to order), quantity, pickup location, pickup date, close-time pattern.
-  3. Derived close shown; pickup window inherited from location.
-  4. Save → batch created; if `open_ts ≤ now`, batch is `open`; keyword alerts fire.
+  2. Selects product, mode (**Batch** / **Made to order**), quantity, pickup location, close-time pattern (and **`batch` mode:** pickup date; **`made_to_order` offering:** **lead time (days)**, optional **`max_units_per_pickup_day`**, optional **`max_pickup_days_ahead`**, listing open/close — **no pickup date**).
+  3. **`batch` mode:** derived close from pickup shown; pickup window inherited from location. **`made_to_order`:** derived **listing** close shown.
+  4. Save → batch created (**`batch` mode** row or MTO **offering**); if `open_ts ≤ now`, batch is `open`; keyword alerts and product subscriptions fire on open (§5.20).
 - **Alternates:**
   - A1: Mode change attempted after open → blocked (immutable).
   - A2: Derived close in past → validation error.
-  - A3: Pickup date in past → validation error.
-  - A4: `ready_ts ≥ pickup_window_start` → validation error.
+  - A3: **`batch` mode:** pickup date in past → validation error.
+  - A4: **`batch` mode:** `ready_ts ≥ pickup_window_start` → validation error.
+  - A5: **`made_to_order`:** pickup date provided at create → validation error (offering must not fix pickup at create).
+  - A6: **`made_to_order`:** `lead_time_days` missing → validation error.
+  - A7: **`made_to_order`:** listing `close_ts` not after `open_ts` → validation error.
 - **Postconditions:** Batch created.
 - **Traces to:** §6.5, §5.3
 
@@ -802,7 +830,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Product active.
 - **Main flow:**
   1. Opens "Create batches for the week."
-  2. Enters date range, frequency (Daily / Weekdays / Specific days), mode, quantity, pickup location, close-time pattern.
+  2. Selects **`batch` mode** (date-range multi-create does not apply to MTO offerings — use P9 single offering). Enters date range, frequency (Daily / Weekdays / Specific days), mode, quantity, pickup location, close-time pattern.
   3. Live preview shows each batch validated individually.
   4. Valid batches created; grouped under one `creation_event_id`.
   5. Navigate to batch group management.
@@ -829,9 +857,9 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Actor:** Producer
 - **Preconditions:** Batch exists.
 - **Main flow:**
-  - **Pause:** new orders blocked; existing orders unaffected; if bid open, bid cancelled.
-  - **Close early:** new orders blocked; existing orders unaffected.
-  - **Cancel:** orders cancelled, queue entries cancelled, bids cancelled, stock released, all affected members notified.
+  - **Pause:** new orders blocked; existing orders unaffected; if bid open, bid cancelled. On MTO **offerings**, blocks new checkout; materialized **slices** follow same pause on that batch row if paused individually.
+  - **Close early:** new orders blocked; existing orders unaffected. On MTO **offerings**, ends listing acceptance; in-flight orders on slices continue.
+  - **Cancel:** orders cancelled, queue entries cancelled, bids cancelled, stock released, all affected members notified. Applies to offerings and slices per existing cascade rules.
 - **Alternates:**
   - A1: Batch already closed/ready/picked up → some actions unavailable.
 - **Postconditions:** Batch status updated.
@@ -2568,9 +2596,37 @@ Each constraint use case describes what the system must **prevent**. These becom
 ### UC-SC-133 — Reject per-product batch cap violation
 - **Actor:** System
 - **Trigger:** `POST /api/batches` or `POST /api/batches/multi` when non-terminal batch count for the product is already at limit
-- **Rule:** Count `scheduled`, `open`, `closed`, `ready` toward cap; `picked_up` and `cancelled` do not count (§5.12.1).
+- **Rule:** Count `scheduled`, `open`, `closed`, `ready` toward cap; `picked_up` and `cancelled` do not count (§5.12.1). MTO **materialized slices** do not count; only **offering** rows count (§5.3).
 - **Expected behavior:** 422 with `code = producer_batch_cap`, `limit`, `count`, `elevated`; multi-create skips capped rows or 422 when no valid rows remain.
 - **Traces to:** §5.12.1
+
+### UC-SC-134 — Reject order when MTO pickup day cap exceeded
+- **Actor:** System
+- **Trigger:** `POST /orders` (or checkout commit) with pickup local date where `requested_qty > dayCapRemaining(offering, d)`
+- **Rule:** Specific error (e.g. `mto_pickup_day_capacity_exceeded`); no partial reservation.
+- **Expected behavior:** 422; stock and day cap unchanged.
+- **Traces to:** §5.3
+
+### UC-SC-135 — Reject order when MTO pickup date ineligible
+- **Actor:** System
+- **Trigger:** Order for offering with pickup date before earliest eligible, non-pickup day, or offering paused/closed
+- **Rule:** Distinct error from day-cap and horizon cases.
+- **Expected behavior:** 422 with field-level guidance.
+- **Traces to:** §5.3, UC-B-41
+
+### UC-SC-136 — Reject order when MTO pickup date beyond horizon
+- **Actor:** System
+- **Trigger:** `POST /orders` with `pickupLocalDate` where `d > earliest + resolveMaxPickupDaysAhead(offering)` calendar days
+- **Rule:** Horizon = offering `max_pickup_days_ahead` when set, else `SystemConfig.mto_max_pickup_days_ahead` (default 60).
+- **Expected behavior:** 422 (e.g. `mto_pickup_date_beyond_horizon`); distinct from UC-SC-135.
+- **Traces to:** §5.3, §17
+
+### UC-SC-137 — Concurrent last unit on MTO pickup day
+- **Actor:** System
+- **Trigger:** Two simultaneous order commits for last `dayCapRemaining` on date `d` (or last offering stock)
+- **Rule:** Exactly one succeeds; other fails with day-cap or sold-out error; no oversell (row lock in one transaction).
+- **Expected behavior:** Integration test per AGENTS.md concurrency gate.
+- **Traces to:** §5.3, UC-SC-134
 
 ---
 
@@ -2589,7 +2645,8 @@ Each constraint use case describes what the system must **prevent**. These becom
 | Transaction trust | UC-SC-121 to UC-SC-128 | 8 |
 | Batch retention | UC-SC-129 to UC-SC-130 | 2 |
 | Producer capacity | UC-SC-132 to UC-SC-133 | 2 |
-| **Total** | | **132** |
+| MTO pickup scheduling | UC-SC-134 to UC-SC-137 | 4 |
+| **Total** | | **136** |
 
 ---
 
@@ -2605,4 +2662,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.16: Part 1 (**105** actor use cases) + Part 2 (**132** constraint use cases, incl. UC-SC-121–128 transaction trust and UC-SC-132–133 producer capacity) = **237 total use cases**.
+`docs/use-cases.md` v1.16: Part 1 (**107** actor use cases, incl. UC-B-41–42 MTO) + Part 2 (**136** constraint use cases, incl. UC-SC-121–128 transaction trust, UC-SC-132–133 producer capacity, UC-SC-134–137 MTO) = **243 total use cases**.

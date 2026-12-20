@@ -2,7 +2,7 @@
 
 **Version:** 1.16
 **Status:** Approved for build
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-19
 **This file is the source of truth for system behavior. Do not modify without approval.**
 
 **Changes in v1.16 (approved 2026-11-19):**
@@ -13,6 +13,7 @@
 - **Order `picked_up` clarifies delivery:** there is no separate `delivered` status; `picked_up` means handoff complete for pickup **and** delivery (§5.7). All `sale_channel` values use `ordered → ready → picked_up`.
 - **Doc consistency (2026-11-20):** amends v1.16 approved **2026-11-19** — triage/admin trust moderation (no product reviews), badge tier defaults (§5.19, §17), trust SMS template, admin void ratings (§9.14).
 - **Sponsor producers directory (2026-12-17):** `ProducerPlan.sponsor_through_ts`, member route `/sponsors`, admin sponsor-through on A14. Does not include browse/home sponsored product placement (still §19 deferred).
+- **MTO offering + member pickup date (2026-12-19):** `made_to_order` uses an **offering** batch (lead time, listing window, no pickup date at create) and **materialized pickup slices** per member-chosen local date; optional `max_units_per_pickup_day` and `max_pickup_days_ahead` on offering (horizon default from `SystemConfig.mto_max_pickup_days_ahead`, default **60**). See §5.3 (MTO), §5.20, §6.5, §7.2–7.3.
 
 **Changes in v1.15:**
 - **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
@@ -137,7 +138,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`draft \| active \| paused`), created_ts |
 | **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
 | **ProductChannel** | product_id, channel (`buy_now \| auction \| trade`), enabled, config (JSON) |
-| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), open_ts, close_ts, ready_ts, effective_pickup_window (JSON, snapshot at creation), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
+| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), **lead_time_days** (nullable; required on MTO **offering** rows; null on `batch` mode and on materialized MTO slices), **max_units_per_pickup_day** (nullable; MTO offering only; per local pickup calendar day throughput cap), **max_pickup_days_ahead** (nullable; MTO offering only; max calendar days from earliest eligible date for member date picker — when null, use `SystemConfig.mto_max_pickup_days_ahead`), **source_offering_batch_id** (nullable FK → Batch; set on materialized MTO slices only), open_ts, close_ts, ready_ts, effective_pickup_window (JSON; null on MTO offering at create; snapshot on `batch` mode and materialized slices), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
 | **Auction** (internal name; user-facing "Bid") | id, batch_id, quantity (integer ≥ 1), reserve_cents (nullable), starts_ts, ends_ts, confirm_window_hours (integer, default 24), status (`open \| closed \| cancelled`), winning_bid_id (nullable), created_ts, closed_ts |
 | **Bid** | id, auction_id, member_id, amount_cents, placed_ts, status (`active \| won \| lost \| withdrawn \| provisional`) |
 | **Order** | id, member_id, producer_id, batch_id, status (`ordered \| ready \| picked_up \| cancelled`), payment_preference (`cash \| trade \| either \| qr`), member_note (nullable), sale_channel (`buy_now \| auction \| trade \| queue`), winning_bid_id (nullable), fulfillment_method (`pickup \| delivery`), pickup_location_snapshot (JSON), delivery_fee_cents (nullable), settled_amount_cents (nullable), settled_notes (nullable), picked_up_source (`producer \| buyer \| auto`, nullable), requested_ts, ready_ts, picked_up_ts |
@@ -152,7 +153,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable, visible to members), created_ts, updated_ts |
 | **FeedbackVote** | id, feedback_id, person_id, created_ts — unique (feedback_id, person_id) |
 | **ProblemReport** | id, person_id, title (short text), description (required — steps to reproduce), page_url (nullable), user_agent (nullable, captured server-side from request), status (`open \| investigating \| resolved \| closed`), admin_note (nullable, admin-only), created_ts, updated_ts |
-| **SystemConfig** | single row: … (see §17), including media caps, **producer capacity caps** (active products and non-terminal batches per product), `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
+| **SystemConfig** | single row: … (see §17), including media caps, **producer capacity caps** (active products and non-terminal batches per product), **`mto_max_pickup_days_ahead`** (default **60**; eligible-date horizon when offering `max_pickup_days_ahead` is null), `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
 | **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| problem_report \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
 
 ### 5.2 Rules
@@ -163,6 +164,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - A **Batch** belongs to one product, references one pickup location, has a `creation_event_id` (unique per creation event; single-batch = one per event, multi-batch = shared across the group).
 - A **Batch** in `batch` mode requires `production_quantity`; `available_quantity` starts at that value and decrements on orders, queue promotions, and auction reservations.
 - A **Batch** in `made_to_order` mode: `production_quantity` is optional (safety cap); `available_quantity = null` if no cap, else starts at the cap.
+- A **Batch** in `made_to_order` mode is either an **offering** (`source_offering_batch_id` null) or a **materialized pickup slice** (`source_offering_batch_id` → offering). Offering rows hold `lead_time_days`, optional `max_units_per_pickup_day`, optional `max_pickup_days_ahead`, and a **listing** `open_ts`/`close_ts` (no pickup calendar date at create). Slice rows hold a full schedule and `effective_pickup_window` for one local pickup date (see §5.3).
 - A **Batch** `mode` is **immutable after open**. To change, cancel and recreate.
 - A **Batch** `status` transitions: `scheduled → open → closed → ready → picked_up`, with `cancelled` reachable from any state.
 - A **Batch** cancel cascade: cancels `ordered` and `ready` orders, cancels queue entries targeting it, cancels open bids on it (notifies bidders), releases reserved stock, notifies members.
@@ -207,6 +209,14 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - Releases on: order cancellation, auction cancellation (or no-winner close), queue entry cancellation.
 - Sold out when `available_quantity = 0` (for capped batches).
 - Uncapped made_to_order: `available_quantity = null` (always available until producer pauses or batch closes).
+
+**Made-to-order offering vs materialized slice:**
+- **Offering** (`mode = made_to_order`, `source_offering_batch_id` null): producer-defined **lead time (calendar days in producer timezone)**, pickup **location**, optional **`production_quantity`** (lifetime cap on the offering), optional **`max_units_per_pickup_day`**, optional **`max_pickup_days_ahead`** (eligible-date horizon; when null, `SystemConfig.mto_max_pickup_days_ahead`), and **listing** `open_ts`/`close_ts` (when new orders are accepted — not derived from a create-time pickup date). **`effective_pickup_window` is null** at create. Pause, close early, and cancel use existing batch controls; pause blocks new orders on the offering; close early ends acceptance without cancelling in-flight orders.
+- **Materialized slice** (`mode = made_to_order`, `source_offering_batch_id` → offering): one row per `(offering, pickup_location, pickup_local_date)`; created or found at order commit; lifecycle (`scheduled`/`open`/`closed`/`ready`/`picked_up`) unchanged for producer ops, reminders, and jobs. Schedule (`close_ts`, `ready_ts`, `effective_pickup_window`) computed at materialization from location `pickup_hours` on the member-selected local date `d` via existing batch schedule math; slice `close_ts = min(offering.close_ts, pattern-before-pickup on d)` so the member cannot select a day past order cutoff.
+- **Member pickup date** is chosen at order time on an open offering; **default** = earliest eligible local date; member may pick **any later eligible** date within the horizon. **Eligible date `d`:** (1) day-of-week in `pickup_location.pickup_hours`; (2) `d >= startOfDay(order_ts, producer TZ) + lead_time_days` (calendar days; DST-tested); (3) offering-level stock headroom if `production_quantity` set; (4) **`dayCapRemaining(offering, d) >= requested_qty`** when `max_units_per_pickup_day` set. **Horizon:** search default and picker from `earliest` forward at most `resolveMaxPickupDaysAhead(offering)` calendar days (`offering.max_pickup_days_ahead ?? SystemConfig.mto_max_pickup_days_ahead`). Dates beyond the horizon are ineligible (UC-SC-136).
+- **Per-pickup-day cap:** when `max_units_per_pickup_day` is set, sum of line **quantities** on orders fulfilled on local date `d` for that offering cannot exceed the cap; order create rejects with a **specific** error (`mto_pickup_day_capacity_exceeded`); reservation in the **same transaction** as stock lock (AGENTS.md concurrency).
+- **Producer batch cap (§5.12.1):** only MTO **offering** rows count toward per-product non-terminal batch cap; **materialized slices** do not increment the cap.
+- **`batch` mode** is unchanged: producer sets pickup date at create; member selects among pre-created batch rows. Auction not allowed on `made_to_order` (offering or slice).
 
 **Delete (hard remove):**
 - Producer may delete a batch (`DELETE /api/batches/{id}`) only when it has **zero orders** and status is **`scheduled`**, **`open`**, or **`cancelled`**.
@@ -588,7 +598,10 @@ When a producer **stops** being elevated — i.e. immediately after a transition
 ### 5.20 Data model notes
 
 - **No `ProductCapacity`** — dropped; batch creation replaces it.
-- **No `Product.lead_time_days`** — dropped; batch `close_ts`/`ready_ts` define lead time.
+- **No `Product.lead_time_days`** — dropped. **Batch `lead_time_days`** applies to MTO **offering** rows only (integer ≥ 0 calendar days in producer timezone before earliest member pickup). **`batch` mode** and materialized MTO slices keep `lead_time_days` null; slice `close_ts`/`ready_ts` define fulfillment timing per pickup date.
+- **MTO fields (offering only):** `max_units_per_pickup_day` (optional throughput per local pickup date), `max_pickup_days_ahead` (optional horizon override; default from **`SystemConfig.mto_max_pickup_days_ahead`**, seed **60**), `source_offering_batch_id` null on offerings and on all `batch` mode rows.
+- **MTO listing vs slice timing:** offering `open_ts`/`close_ts` = **listing window** (when new orders accepted). Slice `close_ts`/`ready_ts`/`effective_pickup_window` = per chosen pickup date via schedule math.
+- **Keyword alerts / product subscriptions:** **offering `open`** (when `open_ts` is reached and status becomes `open`) fires keyword alerts and product subscriptions for that product, same as a dated batch opening. Materialized slices may open on first order for a date; they do not re-fire product subscriptions (one notification per offering open).
 - **`Product.batch_size`** → `Product.default_batch_quantity` (nullable; pre-fills batch creation).
 - **`Order.skill_wanted_id`** removed; replaced by `OrderSkillWanted` join table (multi-skill).
 - **`Order.delivery_address`** removed; address never stored.
@@ -622,7 +635,7 @@ Shown on first login as a producer if the producer hasn't completed setup. Skipp
 **Steps:**
 1. **Pickup location** — label (optional), structured address, pickup hours (weekly recurring).
 2. **First product** — name, description, grouping (Food/Livestock), size, price and/or trade acceptance, one photo.
-3. **First batch** — mode (batch / made_to_order), quantity, close time (explicit or pattern), pickup date, pickup location.
+3. **First batch** — mode (batch / made_to_order), quantity, close time (explicit or pattern), pickup location. **`batch` mode:** pickup date required. **`made_to_order` (offering):** **lead time (days)** required; pickup date hidden; optional `max_units_per_pickup_day` and `max_pickup_days_ahead`; listing close (not pickup-derived).
 
 After step 3, navigate to producer dashboard with success toast.
 
@@ -686,18 +699,17 @@ Products are created in two layers, presented as a single form with an expandabl
 **Creating a single batch (P9):**
 - Product select (from producer's active products).
 - Mode radio (Batch / Made to order). Warning: mode cannot be changed after open.
-- Quantity — required for `batch` mode; optional for `made_to_order` (safety cap).
+- Quantity — required for `batch` mode; optional for `made_to_order` (safety cap on the offering).
 - Pickup location — select from producer's active locations.
-- Pickup date — date picker.
-- Pickup hours — inherited from location; override option (`"arrange_directly"` or specific `{start, end}`).
-- Close-time pattern — 24h before pickup (default), 12h before pickup, or explicit.
-- Derived close time shown live.
+- **`batch` mode:** Pickup date — date picker. Pickup hours — inherited from location; override option (`"arrange_directly"` or specific `{start, end}`). Close-time pattern — 24h before pickup (default), 12h before pickup, or explicit. Derived close time shown live (relative to pickup).
+- **`made_to_order` (offering):** **Lead time (days)** — required (calendar days in producer timezone). **Max units per pickup day** — optional. **Max pickup days ahead** — optional (blank → `SystemConfig.mto_max_pickup_days_ahead`). **No pickup date** at create. **Listing closes** — explicit datetime or approved pattern relative to listing open (not primary “24h before pickup”). Derived **listing** `close_ts` preview shown live.
 - **Ordering opens** — optional datetime for `open_ts`. Blank → batch opens about one minute from creation. When set, must be in the future and before derived `close_ts`.
 - Batch notes — v1.16; greyed in v1.15.
 - Save → validates, creates batch, navigates to batch management (P11) with success toast.
 - **Per-product batch cap (§5.12.1):** rejected when non-terminal batch count is already at limit.
 
 **Creating multiple batches (P10):**
+- Applies to **`batch` mode** only (fixed pickup dates per row). **MTO offerings** are created singly on P9 (one offering per product/location combination; multiple locations → multiple offerings).
 - Same fields, but with a **date range** (From / To) and **frequency** (Daily / Weekdays / Specific days).
 - Live preview shows all batches that will be created, each validated individually.
 - Batches with derived close in the past (or pickup in the past) show warnings and are skipped on creation.
@@ -855,16 +867,19 @@ At-a-glance operational view:
   - No ZIP set: "Set your ZIP in settings to check delivery. [Update ZIP]"
   - ZIP set, doesn't match: "✗ Pickup only — no delivery to your ZIP [zip]. [Update ZIP]"
   - ZIP set, matches: "✓ Delivery available — $X.XX" (or "Free")
-- Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch."
-- No open batches: "No batches open right now. [Notify me when available]" (creates ProductSubscription).
+- **Open MTO offering** (`made_to_order`, offering row): **Made to order** section — lead time summary, pickup location/hours summary, optional capped quantity remaining; sticky CTA **Buy now** → checkout with `offeringBatchId` (earliest eligible pickup preview when API available). **Notify me** unchanged. Queue only if offering is capped and sold out (existing uncapped MTO queue rules).
+- **`batch` mode dated batches:** Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch."
+- Product may show **both** MTO offering section and dated `batch` mode list when both exist.
+- No open batches or offerings: "No batches open right now. [Notify me when available]" (creates ProductSubscription).
 - "No date works? [Notify me instead]" link below the batch list.
 - About producer section: name, description, top 3 skills wanted + "See all" link (opens M12 filtered to producer).
 - Sticky CTA: "Buy now — [selected batch date] · [price]" with quantity stepper.
 
 ### 7.3 Buy now
 
-- Taps "Buy now." Disabled if the batch's bid has active bids (§5.4).
+- Taps "Buy now." Disabled if the batch's bid has active bids (§5.4). **MTO offering:** checkout uses `offeringBatchId`; no pre-selected dated `batchId` until the server materializes a slice on commit.
 - Checkout flow (M6):
+  - **MTO offering:** **Pickup date** — default earliest eligible (server); member may choose a later eligible date within horizon (`max_pickup_days_ahead` / system default). Disabled days: before earliest, non-pickup weekdays, cap-full, beyond horizon.
   - Quantity selector (bounded by available quantity).
   - Fulfillment: Pickup or Delivery.
     - If Delivery selected, fee shown next to the radio ("Delivery — $5.00" or "Delivery — Free"). Order total updates live.
@@ -872,7 +887,7 @@ At-a-glance operational view:
   - Payment preference: Cash / Trade / Either. Trade-only products show Trade only.
   - Note (optional; required for trade).
   - Total display (items + delivery fee).
-- Confirm → order created with `sale_channel = buy_now`, `batch_id` set, stock reserved, producer notified.
+- Confirm → order created with `sale_channel = buy_now`, `batch_id` set (materialized slice id for MTO), stock and day-cap reserved in one transaction, producer notified.
 - Order confirmation screen (M7) shows what happens next.
 
 ### 7.4 Place a bid
@@ -1296,6 +1311,7 @@ Revokes **only** the `producer` role. The person remains a **member** (and keeps
    - Keyword alert rate limit (default 5/day) + digest threshold.
    - Media caps: free tier (images, videos, duration); paid tier (images, videos, duration).
    - Producer capacity caps: free / elevated active products and non-terminal batches per product (§5.12.1 defaults).
+   - MTO default pickup horizon: `mto_max_pickup_days_ahead` (default **60**).
    - Auction confirm window default (24h) and minimum (1h).
    - Minimum bid increment ($1.00).
    - Cart hold duration (30 min).
@@ -1592,6 +1608,7 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - Queue cancel flag thresholds (3 in 30 days)
 - OTP rate limits (5/hour/phone; 10 attempts/code)
 - Trust rating window (`trust_rating_window_days`, default **14**)
+- MTO eligible-date horizon (`mto_max_pickup_days_ahead`, default **60** calendar days from earliest eligible pickup when offering `max_pickup_days_ahead` is null)
 - Trust badge thresholds (seed defaults; founder-editable):
   - `trust_badge_established_min_weighted` — min weighted rating count for **established**, default **3**
   - `trust_badge_trusted_min_weighted` — min weighted count for **trusted**, default **10**
