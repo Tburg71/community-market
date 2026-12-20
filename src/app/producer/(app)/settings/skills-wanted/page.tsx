@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { producerBottomNavScrollPaddingClassName } from "@/lib/layout/producer-bottom-nav-layout";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { listProducerSkillWanted } from "@/lib/skill-wanted/service";
 
@@ -11,7 +12,9 @@ export default async function ProducerSkillsWantedPage() {
   const removed = entries.filter((row) => row.status === "removed");
 
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4 pb-8">
+    <main
+      className={`flex flex-1 flex-col gap-4 p-4 ${producerBottomNavScrollPaddingClassName}`}
+    >
       <div className="flex items-center gap-2">
         <Link
           href="/producer/settings"

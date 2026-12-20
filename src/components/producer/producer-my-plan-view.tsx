@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { producerBottomNavScrollPaddingClassName } from "@/lib/layout/producer-bottom-nav-layout";
+
 import type { ProducerMyPlanView } from "@/lib/producer/my-plan";
 
 function formatDate(value: Date | null): string {
@@ -15,7 +17,9 @@ export function ProducerMyPlanView({ plan }: { plan: ProducerMyPlanView }) {
   const elevated = plan.elevated;
 
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4 pb-8">
+    <main
+      className={`flex flex-1 flex-col gap-4 p-4 ${producerBottomNavScrollPaddingClassName}`}
+    >
       <Link
         href="/producer/settings"
         className="text-sm font-semibold text-primary"
