@@ -79,14 +79,6 @@ export function isPickupHoursDay(
   return pickupHours.some((w) => w.day_of_week === dow);
 }
 
-function offeringStockAllows(
-  availableQuantity: number | null,
-  quantity: number,
-): boolean {
-  if (availableQuantity == null) return true;
-  return availableQuantity >= quantity;
-}
-
 export type DateEligibility = {
   eligible: boolean;
   reason?: string;
@@ -118,13 +110,6 @@ export function evaluateMtoPickupDate(
   }
   if (!isPickupHoursDay(dateStr, input.pickupHours, timeZone)) {
     return { eligible: false, reason: MTO_DISABLED_NOT_PICKUP_DAY, remainingUnits };
-  }
-  if (!offeringStockAllows(input.availableQuantity, input.quantity)) {
-    return {
-      eligible: false,
-      reason: MTO_DISABLED_OFFERING_STOCK,
-      remainingUnits,
-    };
   }
   if (
     remainingUnits != null &&

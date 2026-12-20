@@ -144,16 +144,6 @@ export function StepFirstBatch({
             order.
           </p>
           <TextField
-            label="Safety cap (optional)"
-            name="productionQuantity"
-            inputMode="numeric"
-            value={values.productionQuantity}
-            onChange={(e) =>
-              onChange({ ...values, productionQuantity: e.target.value })
-            }
-            error={fieldErrors.productionQuantity}
-          />
-          <TextField
             label="Max units per pickup day (optional)"
             name="maxUnitsPerPickupDay"
             inputMode="numeric"

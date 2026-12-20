@@ -82,7 +82,7 @@ There is no `delivered` order status: **`picked_up` means handoff complete** for
 
 `Batch.mode` is `batch` or `made_to_order`:
 - **`batch`**: `production_quantity` is the cap; `available_quantity` decrements as orders come in; sold out at 0.
-- **`made_to_order`**: `available_quantity = null` (unlimited) unless `production_quantity` is set as a safety cap. Orders accepted until `close_ts`. Auction not allowed on this batch. Queue allowed only if capped.
+- **`made_to_order`**: MTO **offerings** keep `production_quantity` / `available_quantity` null; schedulable capacity is dynamic (per-day caps × eligible pickup days in the listing window). Orders accepted until `close_ts`. Auction not allowed on this batch. Queue allowed only if capped.
 
 **Mode is immutable after the batch opens.** Producer must cancel and recreate to change mode.
 

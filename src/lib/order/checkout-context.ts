@@ -1,3 +1,4 @@
+import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
@@ -130,18 +131,26 @@ export async function loadCheckoutContext(
 
   const isMtoOffering = isMtoOfferingBatch(batch);
 
+  const mtoDynamicCapacity = isMtoOffering
+    ? await loadMtoOfferingDynamicCapacity(batch.id, checkoutNow)
+    : null;
+
   const start = pickupWindowStart(batch.effectivePickupWindow);
   const end = pickupEndTs(batch.effectivePickupWindow);
   const soldOut = isMtoOffering
-    ? batch.availableQuantity != null && batch.availableQuantity <= 0
+    ? mtoDynamicCapacity != null &&
+      !mtoDynamicCapacity.hasCapacityForQuantity(1)
     : batch.mode === "batch" && (batch.availableQuantity ?? 0) <= 0;
   const orderingClosed =
     batch.status === "open" && isBatchCloseDue(batch.closeAt, checkoutNow);
 
-  const maxQuantity = isMtoOffering
-    ? batch.availableQuantity == null
-      ? 99
-      : batch.availableQuantity
+  const mtoMaxQty =
+    mtoDynamicCapacity?.maxSingleDayRemaining != null
+      ? Math.min(99, mtoDynamicCapacity.maxSingleDayRemaining)
+      : 99;
+  const maxQuantity = isMtoOffering ? mtoMaxQty : batch.availableQuantity;
+  const displayAvailableQuantity = isMtoOffering
+    ? (mtoDynamicCapacity?.totalRemaining ?? null)
     : batch.availableQuantity;
 
   const hasActiveBid = await batchHasActiveBids(prisma, batch.id);
@@ -173,7 +182,7 @@ export async function loadCheckoutContext(
       id: batch.id,
       status: batch.status,
       mode: batch.mode,
-      availableQuantity: batch.availableQuantity,
+      availableQuantity: displayAvailableQuantity,
       pickupStart: start?.toISOString() ?? null,
       pickupEnd: end?.toISOString() ?? null,
       pickupLabel: isMtoOffering

@@ -78,8 +78,8 @@ function initialAvailableQuantity(
   mode: BatchCreateBody["mode"],
   productionQuantity: number | null | undefined,
 ): number | null {
-  if (mode === "batch") {
-    return productionQuantity ?? null;
+  if (mode === "made_to_order") {
+    return null;
   }
   return productionQuantity ?? null;
 }
@@ -234,9 +234,7 @@ export async function createBatch(
       pickupLocationId: location.id,
       mode: body.mode,
       productionQuantity:
-        body.mode === "batch"
-          ? body.productionQuantity!
-          : body.productionQuantity ?? null,
+        body.mode === "batch" ? body.productionQuantity! : null,
       availableQuantity,
       leadTimeDays: schedule.leadTimeDays,
       maxUnitsPerPickupDay: schedule.maxUnitsPerPickupDay,
@@ -725,9 +723,11 @@ export async function patchProducerBatch(
       if (existing.status === "scheduled") {
         data.availableQuantity = body.productionQuantity;
       }
-    } else {
-      data.productionQuantity = body.productionQuantity;
-      data.availableQuantity = body.productionQuantity;
+    } else if (existing.sourceOfferingBatchId == null) {
+      throw new BatchServiceError(
+        "Made-to-order offering capacity is derived from the listing window and per-day cap.",
+        422,
+      );
     }
   }
 

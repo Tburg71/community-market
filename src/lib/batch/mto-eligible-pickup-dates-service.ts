@@ -11,6 +11,10 @@ import {
   type MtoEligiblePickupDatesComputed,
 } from "./mto-eligible-pickup-dates";
 import { mergeCommittedUnitsByDate } from "./mto-day-cap";
+import {
+  computeMtoDynamicSchedulableCapacity,
+  type MtoDynamicSchedulableCapacity,
+} from "./mto-dynamic-capacity";
 import { addCalendarDaysYmd } from "./multi-batch-dates";
 import { timezoneForUsState } from "./state-timezone";
 
@@ -152,7 +156,7 @@ async function computeForOffering(
     leadTimeDays,
     maxPickupDaysAhead,
     maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
-    availableQuantity: offering.availableQuantity,
+    availableQuantity: null,
     pickupHours,
     usState: offering.pickupLocation.state,
     quantity,
@@ -211,4 +215,59 @@ export async function loadMtoEligiblePickupDatesByProduct(
   }
 
   return computeForOffering(offering, quantity, now);
+}
+
+export async function loadMtoOfferingDynamicCapacity(
+  offeringBatchId: string,
+  now: Date = new Date(),
+): Promise<MtoDynamicSchedulableCapacity | null> {
+  const offering = await prisma.batch.findUnique({
+    where: { id: offeringBatchId },
+    include: offeringInclude,
+  });
+  if (!assertMtoOffering(offering)) {
+    return null;
+  }
+
+  const pickupHours = parsePickupHoursJson(offering.pickupLocation.pickupHours);
+  if (!pickupHours?.length) {
+    return null;
+  }
+
+  const systemConfig = await prisma.systemConfig.findUnique({
+    where: { id: 1 },
+    select: { mtoMaxPickupDaysAhead: true },
+  });
+  const systemHorizon = systemConfig?.mtoMaxPickupDaysAhead ?? 60;
+  const maxPickupDaysAhead = resolveMaxPickupDaysAhead(
+    offering.maxPickupDaysAhead,
+    systemHorizon,
+  );
+  const leadTimeDays = offering.leadTimeDays;
+  if (leadTimeDays == null) {
+    return null;
+  }
+
+  const timeZone = timezoneForUsState(offering.pickupLocation.state);
+  const earliestDate = computeMtoEarliestPickupDate(now, leadTimeDays, timeZone);
+  const horizonEndDate = addCalendarDaysYmd(earliestDate, maxPickupDaysAhead);
+
+  const committedUnitsByDate = await loadCommittedUnits(
+    offering,
+    earliestDate,
+    horizonEndDate,
+    offering.pickupLocation.state,
+  );
+
+  return computeMtoDynamicSchedulableCapacity({
+    now,
+    leadTimeDays,
+    maxPickupDaysAhead,
+    maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
+    pickupHours,
+    usState: offering.pickupLocation.state,
+    listingOpenAt: offering.openAt,
+    listingCloseAt: offering.closeAt,
+    committedUnitsByDate,
+  });
 }

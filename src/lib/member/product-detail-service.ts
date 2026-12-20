@@ -1,5 +1,6 @@
 import type { BatchStatus } from "@prisma/client";
 
+import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { isBatchCloseDue } from "@/lib/batch/transitions";
@@ -260,6 +261,10 @@ export async function loadMemberProductDetail(
     (b) => b.mode === "made_to_order" && b.leadTimeDays != null,
   );
 
+  const mtoDynamicCapacity = mtoOfferingRow
+    ? await loadMtoOfferingDynamicCapacity(mtoOfferingRow.id, detailNow)
+    : null;
+
   const batches: ProductDetailBatch[] = listingBatches
     .filter((batch) => batch.mode === "batch")
     .map((batch) => {
@@ -328,8 +333,9 @@ export async function loadMemberProductDetail(
           isBatchCloseDue(batch.closeAt, detailNow);
         const soldOut =
           acceptingOrders &&
-          batch.availableQuantity != null &&
-          batch.availableQuantity <= 0;
+          mtoDynamicCapacity != null &&
+          !mtoDynamicCapacity.hasCapacityForQuantity(1);
+        const availableQuantity = mtoDynamicCapacity?.totalRemaining ?? null;
         return {
           id: batch.id,
           leadTimeDays: batch.leadTimeDays ?? 0,
@@ -339,7 +345,7 @@ export async function loadMemberProductDetail(
           city: batch.pickupLocation.city,
           postalCode: batch.pickupLocation.postalCode,
           state: batch.pickupLocation.state,
-          availableQuantity: batch.availableQuantity,
+          availableQuantity,
           acceptingOrders,
           orderingClosed,
           soldOut,

@@ -99,7 +99,7 @@ export async function reserveBatchStock(
       throw new BatchStockError(message, 409);
     }
 
-    if (row.mode === "made_to_order" && row.available_quantity == null) {
+    if (row.mode === "made_to_order") {
       committed = true;
       return;
     }
@@ -164,7 +164,7 @@ export async function reserveBatchStockForAuctionOpen(
       throw new BatchStockError(message, 409);
     }
 
-    if (row.mode === "made_to_order" && row.available_quantity == null) {
+    if (row.mode === "made_to_order") {
       committed = true;
       return;
     }
@@ -199,7 +199,7 @@ export async function releaseBatchStock(
   const row = await lockBatchRowForUpdate(tx, batchId);
   if (!row) return;
 
-  if (row.mode === "made_to_order" && row.available_quantity == null) {
+  if (row.mode === "made_to_order") {
     return;
   }
 
