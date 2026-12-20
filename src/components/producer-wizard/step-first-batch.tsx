@@ -3,12 +3,16 @@
 import { BatchMode } from "@prisma/client";
 
 import { TextField } from "@/components/ui/text-field";
+import type { MtoListingClosePattern } from "@/lib/batch/types";
 
 export type BatchStepValues = {
   mode: BatchMode;
   productionQuantity: string;
   pickupDate: string;
-  closePattern: "24h_before" | "12h_before";
+  leadTimeDays: string;
+  maxUnitsPerPickupDay: string;
+  maxPickupDaysAhead: string;
+  closePattern: "24h_before" | "12h_before" | MtoListingClosePattern;
   productId: string;
   pickupLocationId: string;
 };
@@ -33,6 +37,8 @@ export function StepFirstBatch({
   products,
   locations,
 }: Props) {
+  const isMto = values.mode === "made_to_order";
+
   return (
     <>
       <p className="text-sm text-neutral-700">
@@ -82,7 +88,13 @@ export function StepFirstBatch({
             type="radio"
             name="batchMode"
             checked={values.mode === "batch"}
-            onChange={() => onChange({ ...values, mode: "batch" })}
+            onChange={() =>
+              onChange({
+                ...values,
+                mode: "batch",
+                closePattern: "24h_before",
+              })
+            }
           />
           <span className="text-sm">Batch (fixed quantity)</span>
         </label>
@@ -91,7 +103,13 @@ export function StepFirstBatch({
             type="radio"
             name="batchMode"
             checked={values.mode === "made_to_order"}
-            onChange={() => onChange({ ...values, mode: "made_to_order" })}
+            onChange={() =>
+              onChange({
+                ...values,
+                mode: "made_to_order",
+                closePattern: "60d_after_open",
+              })
+            }
           />
           <span className="text-sm">Made to order</span>
         </label>
@@ -108,19 +126,72 @@ export function StepFirstBatch({
           }
           error={fieldErrors.productionQuantity}
         />
+      ) : (
+        <>
+          <TextField
+            label="Lead time (days)"
+            name="leadTimeDays"
+            required
+            inputMode="numeric"
+            value={values.leadTimeDays}
+            onChange={(e) =>
+              onChange({ ...values, leadTimeDays: e.target.value })
+            }
+            error={fieldErrors.leadTimeDays}
+          />
+          <p className="text-sm text-neutral-600">
+            Members can pick up earliest this many calendar days after they
+            order.
+          </p>
+          <TextField
+            label="Safety cap (optional)"
+            name="productionQuantity"
+            inputMode="numeric"
+            value={values.productionQuantity}
+            onChange={(e) =>
+              onChange({ ...values, productionQuantity: e.target.value })
+            }
+            error={fieldErrors.productionQuantity}
+          />
+          <TextField
+            label="Max units per pickup day (optional)"
+            name="maxUnitsPerPickupDay"
+            inputMode="numeric"
+            value={values.maxUnitsPerPickupDay}
+            onChange={(e) =>
+              onChange({ ...values, maxUnitsPerPickupDay: e.target.value })
+            }
+            error={fieldErrors.maxUnitsPerPickupDay}
+          />
+          <TextField
+            label="Max pickup days ahead (optional)"
+            name="maxPickupDaysAhead"
+            inputMode="numeric"
+            value={values.maxPickupDaysAhead}
+            onChange={(e) =>
+              onChange({ ...values, maxPickupDaysAhead: e.target.value })
+            }
+            error={fieldErrors.maxPickupDaysAhead}
+          />
+          <p className="text-sm text-neutral-600">
+            Leave blank to use the community default (60 days).
+          </p>
+        </>
+      )}
+      {!isMto ? (
+        <TextField
+          label="Pickup date"
+          name="pickupDate"
+          type="date"
+          required
+          value={values.pickupDate}
+          onChange={(e) => onChange({ ...values, pickupDate: e.target.value })}
+          error={fieldErrors.pickupDate}
+        />
       ) : null}
-      <TextField
-        label="Pickup date"
-        name="pickupDate"
-        type="date"
-        required
-        value={values.pickupDate}
-        onChange={(e) => onChange({ ...values, pickupDate: e.target.value })}
-        error={fieldErrors.pickupDate}
-      />
       <div className="flex flex-col gap-2">
         <label htmlFor="closePattern" className="text-sm font-semibold">
-          Orders close
+          {isMto ? "Listing closes" : "Orders close"}
         </label>
         <select
           id="closePattern"
@@ -133,8 +204,18 @@ export function StepFirstBatch({
             })
           }
         >
-          <option value="24h_before">24 hours before pickup</option>
-          <option value="12h_before">12 hours before pickup</option>
+          {isMto ? (
+            <>
+              <option value="30d_after_open">30 days after listing opens</option>
+              <option value="60d_after_open">60 days after listing opens</option>
+              <option value="90d_after_open">90 days after listing opens</option>
+            </>
+          ) : (
+            <>
+              <option value="24h_before">24 hours before pickup</option>
+              <option value="12h_before">12 hours before pickup</option>
+            </>
+          )}
         </select>
       </div>
     </>

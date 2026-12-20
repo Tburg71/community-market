@@ -6,9 +6,15 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import {
+  computeMtoOfferingListingSchedule,
   validateBatchCreateScheduleClient,
+  validateMtoOfferingListingClient,
 } from "@/lib/batch/batch-schedule";
-import type { PickupWindowOverride } from "@/lib/batch/types";
+import type {
+  MtoListingClosePattern,
+  PickupDerivedClosePattern,
+  PickupWindowOverride,
+} from "@/lib/batch/types";
 import type { PickupDayOfWeek } from "@/lib/pickup-location/types";
 import { TextField } from "@/components/ui/text-field";
 
@@ -26,7 +32,8 @@ type LocationOption = {
   }[];
 };
 
-type ClosePattern = "24h_before" | "12h_before" | "explicit";
+type BatchClosePattern = PickupDerivedClosePattern;
+type MtoClosePattern = MtoListingClosePattern;
 
 type Props = {
   products: ProductOption[];
@@ -47,7 +54,12 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
   const [mode, setMode] = useState<BatchMode>("batch");
   const [productionQuantity, setProductionQuantity] = useState("3");
   const [pickupDate, setPickupDate] = useState("");
-  const [closePattern, setClosePattern] = useState<ClosePattern>("24h_before");
+  const [leadTimeDays, setLeadTimeDays] = useState("3");
+  const [maxUnitsPerPickupDay, setMaxUnitsPerPickupDay] = useState("");
+  const [maxPickupDaysAhead, setMaxPickupDaysAhead] = useState("");
+  const [closePattern, setClosePattern] = useState<
+    BatchClosePattern | MtoClosePattern
+  >("24h_before");
   const [explicitCloseLocal, setExplicitCloseLocal] = useState("");
   const [openAtLocal, setOpenAtLocal] = useState("");
   const [overrideMode, setOverrideMode] = useState<"inherit" | "arrange" | "custom">(
@@ -64,36 +76,100 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
     [locations, pickupLocationId],
   );
 
+  const isMto = mode === "made_to_order";
+
+  const listingClosePreview = useMemo(() => {
+    if (!isMto || !selectedLocation) return null;
+    if (closePattern === "explicit" && !explicitCloseLocal.trim()) {
+      return null;
+    }
+    try {
+      const schedule = computeMtoOfferingListingSchedule({
+        usState: selectedLocation.usState,
+        closePattern: closePattern as MtoClosePattern,
+        explicitCloseAt:
+          closePattern === "explicit" && explicitCloseLocal
+            ? new Date(explicitCloseLocal)
+            : null,
+        openAt: openAtLocal.trim() ? new Date(openAtLocal) : null,
+        now: new Date(),
+      });
+      return schedule.closeAt.toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+    } catch {
+      return null;
+    }
+  }, [
+    isMto,
+    selectedLocation,
+    closePattern,
+    explicitCloseLocal,
+    openAtLocal,
+  ]);
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setSubmitError(null);
     setFieldErrors({});
 
+    const localErrors: FieldErrors = {};
+    if (isMto) {
+      const parsedLead = Number.parseInt(leadTimeDays, 10);
+      if (!Number.isFinite(parsedLead) || parsedLead < 0) {
+        localErrors.leadTimeDays = "Enter a valid lead time in days";
+      }
+      if (maxUnitsPerPickupDay.trim() !== "") {
+        const cap = Number.parseInt(maxUnitsPerPickupDay, 10);
+        if (!Number.isFinite(cap) || cap < 1) {
+          localErrors.maxUnitsPerPickupDay = "Must be at least 1 when set";
+        }
+      }
+      if (maxPickupDaysAhead.trim() !== "") {
+        const horizon = Number.parseInt(maxPickupDaysAhead, 10);
+        if (!Number.isFinite(horizon) || horizon < 1) {
+          localErrors.maxPickupDaysAhead = "Must be at least 1 when set";
+        }
+      }
+    }
+
     let pickupWindowOverride: PickupWindowOverride | null = null;
-    if (overrideMode === "arrange") {
-      pickupWindowOverride = { type: "arrange_directly" };
-    } else if (overrideMode === "custom" && overrideStart && overrideEnd) {
-      pickupWindowOverride = {
-        type: "window",
-        start_ts: new Date(overrideStart).toISOString(),
-        end_ts: new Date(overrideEnd).toISOString(),
-      };
+    if (!isMto) {
+      if (overrideMode === "arrange") {
+        pickupWindowOverride = { type: "arrange_directly" };
+      } else if (overrideMode === "custom" && overrideStart && overrideEnd) {
+        pickupWindowOverride = {
+          type: "window",
+          start_ts: new Date(overrideStart).toISOString(),
+          end_ts: new Date(overrideEnd).toISOString(),
+        };
+      }
     }
 
     if (selectedLocation) {
-      const clientErrors = validateBatchCreateScheduleClient({
-        pickupDate,
-        pickupHours: selectedLocation.pickupHours,
-        usState: selectedLocation.usState,
-        closePattern,
-        explicitCloseLocal,
-        openAtLocal,
-        pickupWindowOverride,
-      });
-      if (Object.keys(clientErrors).length > 0) {
-        setFieldErrors(clientErrors);
-        return;
-      }
+      const scheduleErrors = isMto
+        ? validateMtoOfferingListingClient({
+            usState: selectedLocation.usState,
+            closePattern: closePattern as MtoClosePattern,
+            explicitCloseLocal,
+            openAtLocal,
+          })
+        : validateBatchCreateScheduleClient({
+            pickupDate,
+            pickupHours: selectedLocation.pickupHours,
+            usState: selectedLocation.usState,
+            closePattern: closePattern as BatchClosePattern,
+            explicitCloseLocal,
+            openAtLocal,
+            pickupWindowOverride,
+          });
+      Object.assign(localErrors, scheduleErrors);
+    }
+
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      return;
     }
 
     setSubmitting(true);
@@ -102,14 +178,23 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
       productId,
       pickupLocationId,
       mode,
-      pickupDate,
       closePattern,
     };
 
     if (mode === "batch") {
       body.productionQuantity = Number(productionQuantity);
-    } else if (productionQuantity.trim() !== "") {
-      body.productionQuantity = Number(productionQuantity);
+      body.pickupDate = pickupDate;
+    } else {
+      body.leadTimeDays = Number.parseInt(leadTimeDays, 10);
+      if (productionQuantity.trim() !== "") {
+        body.productionQuantity = Number(productionQuantity);
+      }
+      if (maxUnitsPerPickupDay.trim() !== "") {
+        body.maxUnitsPerPickupDay = Number.parseInt(maxUnitsPerPickupDay, 10);
+      }
+      if (maxPickupDaysAhead.trim() !== "") {
+        body.maxPickupDaysAhead = Number.parseInt(maxPickupDaysAhead, 10);
+      }
     }
 
     if (closePattern === "explicit" && explicitCloseLocal) {
@@ -192,7 +277,10 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
             type="radio"
             name="batchMode"
             checked={mode === "batch"}
-            onChange={() => setMode("batch")}
+            onChange={() => {
+              setMode("batch");
+              setClosePattern("24h_before");
+            }}
           />
           <span className="text-sm">Batch (fixed quantity)</span>
         </label>
@@ -201,7 +289,10 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
             type="radio"
             name="batchMode"
             checked={mode === "made_to_order"}
-            onChange={() => setMode("made_to_order")}
+            onChange={() => {
+              setMode("made_to_order");
+              setClosePattern("60d_after_open");
+            }}
           />
           <span className="text-sm">Made to order</span>
         </label>
@@ -218,14 +309,49 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
           error={fieldErrors.productionQuantity}
         />
       ) : (
-        <TextField
-          label="Safety cap (optional)"
-          name="productionQuantity"
-          inputMode="numeric"
-          value={productionQuantity}
-          onChange={(e) => setProductionQuantity(e.target.value)}
-          error={fieldErrors.productionQuantity}
-        />
+        <>
+          <TextField
+            label="Lead time (days)"
+            name="leadTimeDays"
+            required
+            inputMode="numeric"
+            value={leadTimeDays}
+            onChange={(e) => setLeadTimeDays(e.target.value)}
+            error={fieldErrors.leadTimeDays}
+          />
+          <p className="text-sm text-neutral-600">
+            Members can pick up earliest this many calendar days after they
+            order.
+          </p>
+          <TextField
+            label="Safety cap (optional)"
+            name="productionQuantity"
+            inputMode="numeric"
+            value={productionQuantity}
+            onChange={(e) => setProductionQuantity(e.target.value)}
+            error={fieldErrors.productionQuantity}
+          />
+          <TextField
+            label="Max units per pickup day (optional)"
+            name="maxUnitsPerPickupDay"
+            inputMode="numeric"
+            value={maxUnitsPerPickupDay}
+            onChange={(e) => setMaxUnitsPerPickupDay(e.target.value)}
+            error={fieldErrors.maxUnitsPerPickupDay}
+          />
+          <TextField
+            label="Max pickup days ahead (optional)"
+            name="maxPickupDaysAhead"
+            inputMode="numeric"
+            value={maxPickupDaysAhead}
+            onChange={(e) => setMaxPickupDaysAhead(e.target.value)}
+            error={fieldErrors.maxPickupDaysAhead}
+          />
+          <p className="text-sm text-neutral-600">
+            Leave blank to use the community default (60 days). Per-order pickup
+            slices still use pickup-relative cutoffs when members commit.
+          </p>
+        </>
       )}
 
       <div className="flex flex-col gap-2">
@@ -246,15 +372,17 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         </select>
       </div>
 
-      <TextField
-        label="Pickup date"
-        name="pickupDate"
-        type="date"
-        required
-        value={pickupDate}
-        onChange={(e) => setPickupDate(e.target.value)}
-        error={fieldErrors.pickupDate}
-      />
+      {!isMto ? (
+        <TextField
+          label="Pickup date"
+          name="pickupDate"
+          type="date"
+          required
+          value={pickupDate}
+          onChange={(e) => setPickupDate(e.target.value)}
+          error={fieldErrors.pickupDate}
+        />
+      ) : null}
 
       {selectedLocation ? (
         <p className="text-sm text-neutral-600">
@@ -262,6 +390,8 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         </p>
       ) : null}
 
+      {!isMto ? (
+      <>
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-semibold">Pickup window</legend>
         <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
@@ -311,6 +441,8 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
           />
         </>
       ) : null}
+      </>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <TextField
@@ -328,18 +460,37 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
 
       <div className="flex flex-col gap-2">
         <label htmlFor="closePattern" className="text-sm font-semibold">
-          Orders close
+          {isMto ? "Listing closes" : "Orders close"}
         </label>
         <select
           id="closePattern"
           className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
           value={closePattern}
-          onChange={(e) => setClosePattern(e.target.value as ClosePattern)}
+          onChange={(e) =>
+            setClosePattern(e.target.value as BatchClosePattern | MtoClosePattern)
+          }
         >
-          <option value="24h_before">24 hours before pickup</option>
-          <option value="12h_before">12 hours before pickup</option>
-          <option value="explicit">Explicit date and time</option>
+          {isMto ? (
+            <>
+              <option value="7d_after_open">7 days after listing opens</option>
+              <option value="30d_after_open">30 days after listing opens</option>
+              <option value="60d_after_open">60 days after listing opens</option>
+              <option value="90d_after_open">90 days after listing opens</option>
+              <option value="explicit">Explicit date and time</option>
+            </>
+          ) : (
+            <>
+              <option value="24h_before">24 hours before pickup</option>
+              <option value="12h_before">12 hours before pickup</option>
+              <option value="explicit">Explicit date and time</option>
+            </>
+          )}
         </select>
+        {isMto && listingClosePreview ? (
+          <p className="text-sm text-neutral-600">
+            Orders stop about {listingClosePreview}.
+          </p>
+        ) : null}
       </div>
 
       {closePattern === "explicit" ? (
@@ -372,11 +523,13 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         {submitting ? "Creating…" : "Create batch"}
       </button>
 
-      <p className="text-center text-sm text-neutral-600">
-        <Link href="/producer/batches/new-week" className="font-semibold text-primary">
-          Create batches for the week
-        </Link>
-      </p>
+      {!isMto ? (
+        <p className="text-center text-sm text-neutral-600">
+          <Link href="/producer/batches/new-week" className="font-semibold text-primary">
+            Create batches for the week
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }
