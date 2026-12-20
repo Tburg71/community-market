@@ -1,7 +1,7 @@
 import type { BatchStatus } from "@prisma/client";
 
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
-import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
+import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { isBatchCloseDue } from "@/lib/batch/transitions";
 import { prisma } from "@/lib/db";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
@@ -24,6 +24,20 @@ export type ProductDetailOpenAuction = {
   minimumBidCents: number;
   memberHasActiveBid: boolean;
   memberBidRef: string | null;
+};
+
+export type ProductDetailMtoOffering = {
+  id: string;
+  leadTimeDays: number;
+  locationLabel: string;
+  city: string;
+  postalCode: string;
+  state: string;
+  availableQuantity: number | null;
+  acceptingOrders: boolean;
+  orderingClosed: boolean;
+  soldOut: boolean;
+  closeAt: string;
 };
 
 export type ProductDetailBatch = {
@@ -57,6 +71,7 @@ export type ProductDetailDto = {
   }>;
   deliveryLines: ReturnType<typeof productDetailDeliveryLines>;
   batches: ProductDetailBatch[];
+  mtoOffering: ProductDetailMtoOffering | null;
   subscribed: boolean;
   producerSkills: string[];
   producerTagline: string | null;
@@ -124,7 +139,7 @@ export async function loadMemberProductDetail(
           where: {
             status: { in: DETAIL_BATCH_STATUSES },
             paused: false,
-            ...memberListableBatchWhere,
+            ...memberBuyableBatchWhere,
           },
           include: {
             pickupLocation: true,
@@ -235,7 +250,18 @@ export async function loadMemberProductDetail(
     }),
   ]);
 
-  const batches: ProductDetailBatch[] = product.batches
+  const listingBatches = product.batches.filter(
+    (batch) =>
+      batch.mode === "batch" ||
+      (batch.mode === "made_to_order" && batch.sourceOfferingBatchId == null),
+  );
+
+  const mtoOfferingRow = listingBatches.find(
+    (b) => b.mode === "made_to_order" && b.leadTimeDays != null,
+  );
+
+  const batches: ProductDetailBatch[] = listingBatches
+    .filter((batch) => batch.mode === "batch")
     .map((batch) => {
       const start = pickupWindowStart(batch.effectivePickupWindow);
       const end = pickupEndTs(batch.effectivePickupWindow);
@@ -287,7 +313,42 @@ export async function loadMemberProductDetail(
       return ta - tb;
     });
 
-  const openBatchesForQueue = product.batches
+  const mtoOffering: ProductDetailMtoOffering | null = mtoOfferingRow
+    ? (() => {
+        const batch = mtoOfferingRow;
+        const acceptingOrders = isBatchAcceptingOrders({
+          status: batch.status,
+          paused: batch.paused,
+          closeAt: batch.closeAt,
+          openAt: batch.openAt,
+          now: detailNow,
+        });
+        const orderingClosed =
+          batch.status === "open" &&
+          isBatchCloseDue(batch.closeAt, detailNow);
+        const soldOut =
+          acceptingOrders &&
+          batch.availableQuantity != null &&
+          batch.availableQuantity <= 0;
+        return {
+          id: batch.id,
+          leadTimeDays: batch.leadTimeDays ?? 0,
+          locationLabel:
+            batch.pickupLocation.label ??
+            batch.pickupLocation.streetAddress,
+          city: batch.pickupLocation.city,
+          postalCode: batch.pickupLocation.postalCode,
+          state: batch.pickupLocation.state,
+          availableQuantity: batch.availableQuantity,
+          acceptingOrders,
+          orderingClosed,
+          soldOut,
+          closeAt: batch.closeAt.toISOString(),
+        };
+      })()
+    : null;
+
+  const openBatchesForQueue = listingBatches
     .filter((b) => b.status === "open" && !b.paused)
     .map((b) => ({
       status: b.status,
@@ -317,6 +378,7 @@ export async function loadMemberProductDetail(
       person.postalCode,
     ),
     batches,
+    mtoOffering,
     subscribed: Boolean(subscription),
     producerSkills: skills.map((s) => s.skill),
     producerTagline: producer.producerProfile?.tagline ?? null,

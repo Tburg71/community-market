@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { MtoPickupDatePicker } from "@/components/member/mto-pickup-date-picker";
 import {
   MemberStickyCtaBar,
   memberStickyCtaContentPaddingStyle,
@@ -57,6 +58,7 @@ export function CheckoutForm({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pickupLocalDate, setPickupLocalDate] = useState<string | null>(null);
   const noteErrorRef = useRef<HTMLParagraphElement>(null);
   useMemberStickyCtaErrorScroll(noteError, noteErrorRef);
 
@@ -123,6 +125,18 @@ export function CheckoutForm({
       : 0;
   const orderTotal = lineTotal + deliveryFee;
 
+  const pickupSummaryLabel = useMemo(() => {
+    if (checkout?.isMtoOffering && pickupLocalDate) {
+      const d = new Date(`${pickupLocalDate}T12:00:00.000Z`);
+      return new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      }).format(d);
+    }
+    return checkout?.batch.pickupLabel ?? "";
+  }, [checkout, pickupLocalDate]);
+
   const totalSummary = useMemo(() => {
     if (isTradeCheckout) {
       if (fulfillment === "delivery" && deliveryFee > 0) {
@@ -149,6 +163,11 @@ export function CheckoutForm({
       return;
     }
 
+    if (checkout.isMtoOffering && !pickupLocalDate) {
+      setSubmitError("Pick a pickup date to place this order.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
@@ -157,6 +176,8 @@ export function CheckoutForm({
         body: JSON.stringify({
           batchId,
           productId,
+          offeringBatchId: checkout.offeringBatchId ?? undefined,
+          pickupLocalDate: checkout.isMtoOffering ? pickupLocalDate : undefined,
           quantity,
           fulfillmentMethod: fulfillment,
           paymentPreference: payment,
@@ -259,7 +280,7 @@ export function CheckoutForm({
               {checkout.product.sizeLine} · {linePrice}
             </p>
             <p className="mt-1 text-neutral-700">
-              Pickup: {checkout.batch.pickupLabel}
+              Pickup: {pickupSummaryLabel}
             </p>
             <p className="text-neutral-600">
               {formatPickupTime(
@@ -271,6 +292,15 @@ export function CheckoutForm({
           </div>
         </div>
       </section>
+
+      {checkout.isMtoOffering && checkout.offeringBatchId ? (
+        <MtoPickupDatePicker
+          offeringBatchId={checkout.offeringBatchId}
+          quantity={quantity}
+          selectedDate={pickupLocalDate}
+          onSelectedDateChange={setPickupLocalDate}
+        />
+      ) : null}
 
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
@@ -317,7 +347,7 @@ export function CheckoutForm({
             Pickup
           </span>
           <span className="pl-6 text-sm text-neutral-700">
-            {checkout.batch.pickupLabel} · {checkout.batch.locationLabel}
+            {pickupSummaryLabel} · {checkout.batch.locationLabel}
           </span>
         </label>
         {deliveryEligible ? (
@@ -426,7 +456,9 @@ export function CheckoutForm({
               : "Placing order…"
             : isTradeCheckout
               ? "Place trade offer"
-              : "Place order"}
+              : checkout.isMtoOffering && pickupSummaryLabel
+                ? `Place order — pickup ${pickupSummaryLabel}`
+                : "Place order"}
         </button>
       </MemberStickyCtaBar>
     </div>
