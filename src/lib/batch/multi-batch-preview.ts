@@ -6,7 +6,7 @@ import {
   type MultiBatchFrequency,
 } from "./multi-batch-dates";
 import { timezoneForUsState } from "./state-timezone";
-import type { CloseTimePattern } from "./types";
+import type { PickupDerivedClosePattern } from "./types";
 import {
   BATCH_CLOSE_IN_PAST_MESSAGE,
   BATCH_PICKUP_IN_PAST_MESSAGE,
@@ -34,7 +34,7 @@ export type MultiBatchPreviewInput = {
   pickupDates: string[];
   pickupHours: PickupHoursWindow[];
   usState: string;
-  closePattern: CloseTimePattern;
+  closePattern: PickupDerivedClosePattern;
   openAt?: Date | null;
   now: Date;
 };
@@ -140,7 +140,7 @@ export type BuildMultiBatchPreviewInput = {
   toDate: string;
   frequency: MultiBatchFrequency;
   specificDays?: PickupDayOfWeek[] | null;
-  closePattern: CloseTimePattern;
+  closePattern: PickupDerivedClosePattern;
   pickupHours: PickupHoursWindow[];
   usState: string;
   openAt?: Date | null;

@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { BatchStatus, Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@/lib/db";
@@ -11,11 +11,16 @@ import {
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { parsePickupHoursJson } from "@/lib/pickup-location/validation";
 
-import { computeBatchSchedule } from "./batch-schedule";
+import {
+  computeBatchSchedule,
+  computeMtoOfferingListingSchedule,
+} from "./batch-schedule";
+import type { MtoListingClosePattern } from "./types";
 import type {
   BatchCreateBody,
   BatchPatchBody,
   MultiBatchBody,
+  WizardBatchBody,
 } from "./batch-validation";
 import {
   BATCH_CAP_SKIP_WARNING,
@@ -150,28 +155,77 @@ export async function createBatch(
   );
 
   const now = new Date();
-  let schedule;
-  try {
-    schedule = computeBatchSchedule({
-      pickupDate: body.pickupDate,
-      pickupHours,
-      usState: location.state,
-      closePattern: body.closePattern,
-      explicitCloseAt: body.closeAt ? new Date(body.closeAt) : null,
-      pickupWindowOverride: body.pickupWindowOverride ?? null,
-      openAt: body.openAt ? new Date(body.openAt) : null,
-      now,
-    });
-  } catch (error) {
-    mapScheduleError(error);
-  }
-
   const availableQuantity = initialAvailableQuantity(
     body.mode,
     body.productionQuantity,
   );
 
   await assertCanAddBatchForProduct(producerId, product.id);
+
+  let schedule: {
+    openAt: Date;
+    closeAt: Date;
+    readyAt: Date;
+    effectivePickupWindow: Prisma.InputJsonValue | typeof Prisma.DbNull;
+    pickupWindowOverride?: Prisma.InputJsonValue;
+    status: BatchStatus;
+    leadTimeDays: number | null;
+    maxUnitsPerPickupDay: number | null;
+    maxPickupDaysAhead: number | null;
+  };
+
+  if (body.mode === "made_to_order") {
+    try {
+      const listing = computeMtoOfferingListingSchedule({
+        usState: location.state,
+        closePattern: body.closePattern as MtoListingClosePattern,
+        explicitCloseAt: body.closeAt ? new Date(body.closeAt) : null,
+        openAt: body.openAt ? new Date(body.openAt) : null,
+        now,
+      });
+      schedule = {
+        openAt: listing.openAt,
+        closeAt: listing.closeAt,
+        readyAt: listing.readyAt,
+        effectivePickupWindow: Prisma.DbNull,
+        status: listing.status,
+        leadTimeDays: body.leadTimeDays!,
+        maxUnitsPerPickupDay: body.maxUnitsPerPickupDay ?? null,
+        maxPickupDaysAhead: body.maxPickupDaysAhead ?? null,
+      };
+    } catch (error) {
+      mapScheduleError(error);
+    }
+  } else {
+    try {
+      const dated = computeBatchSchedule({
+        pickupDate: body.pickupDate!,
+        pickupHours,
+        usState: location.state,
+        closePattern: body.closePattern as "24h_before" | "12h_before" | "explicit",
+        explicitCloseAt: body.closeAt ? new Date(body.closeAt) : null,
+        pickupWindowOverride: body.pickupWindowOverride ?? null,
+        openAt: body.openAt ? new Date(body.openAt) : null,
+        now,
+      });
+      schedule = {
+        openAt: dated.openAt,
+        closeAt: dated.closeAt,
+        readyAt: dated.readyAt,
+        effectivePickupWindow:
+          dated.effectivePickupWindow as Prisma.InputJsonValue,
+        pickupWindowOverride: dated.pickupWindowOverride
+          ? (dated.pickupWindowOverride as Prisma.InputJsonValue)
+          : undefined,
+        status: dated.status,
+        leadTimeDays: null,
+        maxUnitsPerPickupDay: null,
+        maxPickupDaysAhead: null,
+      };
+    } catch (error) {
+      mapScheduleError(error);
+    }
+  }
 
   const batch = await prisma.batch.create({
     data: {
@@ -184,14 +238,15 @@ export async function createBatch(
           ? body.productionQuantity!
           : body.productionQuantity ?? null,
       availableQuantity,
+      leadTimeDays: schedule.leadTimeDays,
+      maxUnitsPerPickupDay: schedule.maxUnitsPerPickupDay,
+      maxPickupDaysAhead: schedule.maxPickupDaysAhead,
+      sourceOfferingBatchId: null,
       openAt: schedule.openAt,
       closeAt: schedule.closeAt,
       readyAt: schedule.readyAt,
-      effectivePickupWindow:
-        schedule.effectivePickupWindow as Prisma.InputJsonValue,
-      pickupWindowOverride: schedule.pickupWindowOverride
-        ? (schedule.pickupWindowOverride as Prisma.InputJsonValue)
-        : undefined,
+      effectivePickupWindow: schedule.effectivePickupWindow,
+      pickupWindowOverride: schedule.pickupWindowOverride,
       status: schedule.status,
       notes: body.notes ?? null,
     },
@@ -565,15 +620,19 @@ export async function archiveProducerBatchGroup(
 
 export async function createWizardBatch(
   producerId: string,
-  body: Pick<
-    BatchCreateBody,
-  "productId" | "pickupLocationId" | "mode" | "productionQuantity" | "pickupDate" | "closePattern"
-  >,
+  body: WizardBatchBody,
 ): Promise<SerializedBatch> {
   return createBatch(producerId, {
-    ...body,
+    productId: body.productId,
+    pickupLocationId: body.pickupLocationId,
+    mode: body.mode,
+    productionQuantity: body.productionQuantity,
+    pickupDate: body.pickupDate,
+    leadTimeDays: body.leadTimeDays,
+    maxUnitsPerPickupDay: body.maxUnitsPerPickupDay,
+    maxPickupDaysAhead: body.maxPickupDaysAhead,
     closePattern: body.closePattern,
-    closeAt: null,
+    closeAt: body.closeAt ?? null,
     pickupWindowOverride: null,
     openAt: null,
     notes: null,
