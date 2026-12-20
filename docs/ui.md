@@ -1110,8 +1110,10 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **States**
-- **Default (available batches):** first available batch pre-selected; sticky CTA reflects selected date.
-- **No open batches:** available dates section replaced with empty state "No batches open right now." + [Notify me when available].
+- **Open MTO offering:** **MADE TO ORDER** section — lead time, location/hours summary, optional units remaining if capped; sticky CTA "Buy now" (optional subcopy "Earliest pickup {date}" from preview API). No **AVAILABLE DATES** list for the offering itself.
+- **Default (available `batch` mode batches):** first available batch pre-selected; sticky CTA reflects selected date.
+- **Both MTO offering and dated batches:** show MTO section above **AVAILABLE DATES**.
+- **No open batches or offerings:** available dates section replaced with empty state "No batches open right now." + [Notify me when available].
 - **All batches sold out:** batch list shows sold-out rows with queue actions; sticky CTA hidden.
 - **Delivery available (ZIP match):** "✓ Delivery available — $X.XX" in delivery section.
 - **Delivery unavailable (ZIP mismatch):** "✗ Pickup only — no delivery to your ZIP [zip]. [Update ZIP]"
@@ -1161,6 +1163,12 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  │ 8:00–11:00am · The farm stand     │  │
 │  └───────────────────────────────────┘  │
 │                                         │
+│  PICKUP DATE                            │  MTO offering checkout only
+│  Sat, Dec 21 · 8:00–11:00am             │  Selected date + window
+│  [ Choose a later date ]                │  Opens calendar/list; disabled
+│                                         │  days: before earliest, wrong DOW,
+│                                         │  cap-full, beyond horizon
+│                                         │
 │  QUANTITY                               │
 │  [−]  1  [+]                            │
 │                                         │
@@ -1199,7 +1207,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **States**
-- **Default:** pickup preselected if delivery not eligible; otherwise pickup also default (buyer chooses).
+- **MTO offering checkout:** pickup date section visible; default earliest eligible; picker updates order summary and sticky CTA pickup line.
+- **Default (`batch` mode):** pickup preselected if delivery not eligible; otherwise pickup also default (buyer chooses).
 - **Delivery eligible:** delivery radio available.
 - **Quantity > available:** + stepper disables at max; quantity adjusts automatically if max drops.
 - **Trade-only product:** payment radio shows only "Trade."
@@ -1212,7 +1221,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Fulfillment radio selection (delivery fee updates total live).
 - Payment preference radio.
 - Note textarea (required for trade — validation shows error if trade selected and note empty).
-- Place order → creates order, reserves stock, notifies producer.
+- Place order → creates order, reserves stock (and MTO day cap when applicable), materializes slice batch when needed, notifies producer.
 
 **Copy notes**
 - Delivery fee line shows only when delivery is selected.
@@ -1223,6 +1232,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Radio groups: `<fieldset>` + `<legend>`.
 - Total is a live region (`aria-live="polite"`) so total updates are announced.
 - Stepper: `aria-label` on both buttons.
+- MTO date picker: disabled days `aria-disabled`; selected pickup date announced via sticky CTA / summary `aria-live="polite"`.
 
 ---
 
@@ -2691,7 +2701,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 ### P9 — Batch creation — single
 
-**Purpose:** Create one batch for a product.
+**Purpose:** Create one batch for a product (`batch` mode) or one MTO **offering** (`made_to_order`).
 
 **Layout**
 
@@ -2700,14 +2710,12 @@ Already drafted in the earlier wireframe example (State A). Summary:
 - Batch mode radio (Batch / Made to order) + immutability warning
 - Quantity (with contextual helper per mode)
 - Pickup location select
-- Pickup date picker
-- Pickup hours display (inherited from location) + override link
-- Close-time pattern selector (24h / 12h / explicit)
-- Derived close-time display
+- **`batch` mode:** Pickup date picker; pickup hours display (inherited from location) + override link; close-time pattern selector (24h / 12h / explicit); derived close-time display (relative to pickup).
+- **`made_to_order` (offering):** **Lead time (days)** — required numeric. Helper: "Members can pick up earliest this many calendar days after they order." **Max units per pickup day** — optional numeric. Helper: "Members cannot pick a day once this many units are already scheduled that day." **Max pickup days ahead** — optional numeric. Helper: "How far ahead members may choose a pickup date (blank uses community default, 60 days)." **Pickup date hidden.** **Listing closes** — explicit datetime or pattern (when orders stop); derived **listing** `close_ts` preview (not pickup-derived). Note in UI that per-order materialized slices still use pickup-relative cutoff at commit.
 - **Ordering opens** — optional datetime-local; helper: leave blank to open ~1 minute from now; must be future and before derived close
 - Batch notes (v1.16 — greyed in v1.15)
 - Primary CTA "Create batch"
-- Secondary "Create batches for the week →" link
+- Secondary "Create batches for the week →" link ( **`batch` mode** only; MTO offerings are single-create on P9)
 
 **Actions**
 - "Create batch" → validates, creates, navigates to P11 (batch management) with toast "Batch created."
@@ -2720,13 +2728,13 @@ Already drafted in the earlier wireframe example (State A). Summary:
 
 ### P10 — Batch creation — multi
 
-**Purpose:** Create multiple batches for a week.
+**Purpose:** Create multiple **`batch` mode** batches for a week (not used for MTO offerings).
 
 **Layout**
 
 Already drafted in the earlier wireframe example (State B). Summary:
 - Product select
-- Batch mode radio
+- Batch mode radio (**`batch` mode**; MTO → link to P9)
 - Quantity per batch
 - Date range (From / To)
 - Frequency (Daily / Weekdays / Specific days)
