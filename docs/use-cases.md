@@ -68,6 +68,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-29 | Producer | Batches | Stay within per-product batch capacity limit | §5.12.1, §6.5 | Approved |
 | UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3 | Approved |
 | UC-P-06 | Producer | Batches | Create multiple batches (week or two) | §6.5, §5.3 | Approved |
+| UC-P-06b | Producer | Batches | Create roving capacity group (multi-location shared cap) | §6.5, §5.3 | Approved |
 | UC-P-07 | Producer | Batches | Duplicate a batch | §6.5 | Approved |
 | UC-P-08 | Producer | Batches | Pause, close early, cancel a batch | §6.5, §5.3 | Approved |
 | UC-P-09 | Producer | Batches | Mark a batch ready | §6.5 | Approved |
@@ -841,6 +842,26 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** N batches created.
 - **Traces to:** §6.5, §5.3
 
+### UC-P-06b — Create roving capacity group (shared pool)
+- **Actor:** Producer
+- **Preconditions:** Product active; at least two active pickup locations when using multi-location path.
+- **Main flow (`batch` mode):**
+  1. Opens roving multi-batch create (P10 capacity-sharing path) or equivalent from P9 link.
+  2. Selects **multiple pickup locations**, date range, frequency, **one total quantity**, close-time pattern.
+  3. Preview shows one row per (location × date) with shared cap in header; one shared **`close_ts`** on all rows.
+  4. Save → N batch rows + **`BatchCapacityPool`** under one `creation_event_id` → P12.
+- **Main flow (`made_to_order` offerings):**
+  1. Opens roving MTO create (P9 extension).
+  2. Selects multiple locations; **one** shared `max_units_per_pickup_day` (optional), lead time, listing window, `max_pickup_days_ahead`.
+  3. Save → multiple offering rows + pool with canonical MTO fields → P12.
+- **Alternates:**
+  - A1: Legacy P10 (single location, per-batch quantity) → no pool; unchanged UC-P-06 behavior.
+  - A2: Mixed `batch` + `made_to_order` in one group → validation error at create.
+  - A3: Mismatched MTO listing settings across locations in one roving group → validation error.
+  - A4: Invalid preview rows skipped; zero valid → blocked.
+- **Postconditions:** Capacity group exists; members see separate buyable rows per location/date with shared "N left" when pool active.
+- **Traces to:** §6.5, §5.3
+
 ### UC-P-07 — Duplicate a batch
 - **Actor:** Producer
 - **Preconditions:** Source batch exists.
@@ -882,7 +903,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Batch group exists (from multi-batch creation).
 - **Main flow:**
   1. Opens batch group management (P12).
-  2. Sees all non-archived batches in group with status and order counts, plus group totals.
+  2. Sees all non-archived batches in group with status and order counts, plus group totals. When **`BatchCapacityPool`** exists, shared **quantity on the group header** only (e.g. "32 / 40 remaining") — not repeated on each batch row.
   3. Can tap individual batches to manage on P11.
   4. Can **Cancel all batches** when at least one batch is cancellable — strong confirmation → `POST /api/batches/group/{creation_event_id}/cancel` → eligible batches cancelled (orders, queue, bids cascaded; members notified); ineligible batches skipped; inline result on P12.
   5. Can **Delete all batches** when **every** batch in the group meets UC-P-26 delete rules (zero orders; `scheduled`, `open`, or `cancelled`) — destructive confirmation → `DELETE /api/batches/group/{creation_event_id}` → all batches hard-deleted → product detail (P7).
@@ -2628,6 +2649,34 @@ Each constraint use case describes what the system must **prevent**. These becom
 - **Expected behavior:** Integration test per AGENTS.md concurrency gate.
 - **Traces to:** §5.3, UC-SC-134
 
+### UC-SC-138 — Concurrent last unit on shared batch pool
+- **Actor:** System
+- **Trigger:** Two simultaneous order commits against **different** batch rows in the same **capacity group**, depleting the last pool unit
+- **Rule:** Exactly one succeeds; other fails with sold-out error; pool `FOR UPDATE` in one transaction.
+- **Expected behavior:** Integration test per AGENTS.md concurrency gate.
+- **Traces to:** §5.3 (capacity groups), UC-P-06b
+
+### UC-SC-139 — Auction reserves from shared batch pool
+- **Actor:** Producer / System
+- **Trigger:** Auction opened on one row in a capacity group
+- **Rule:** `quantity` reserved from **`BatchCapacityPool.available_quantity`**; sibling rows show reduced group availability.
+- **Expected behavior:** Other rows not buyable beyond pool; cancel auction restores pool.
+- **Traces to:** §5.3, §5.4
+
+### UC-SC-140 — Concurrent last slot on MTO group day cap (two locations)
+- **Actor:** System
+- **Trigger:** Two simultaneous MTO orders same **local pickup date** at **different** offering locations in one capacity group, one slot remaining on group day cap
+- **Rule:** Group **`MtoCapacityGroupDayCap`** lock; one succeeds; other `mto_pickup_day_capacity_exceeded`.
+- **Expected behavior:** Integration test.
+- **Traces to:** §5.3, UC-SC-134
+
+### UC-SC-141 — Reject roving group create with mixed modes or mismatched MTO settings
+- **Actor:** System
+- **Trigger:** Producer submits one `creation_event_id` group with both `batch` and `made_to_order` rows, or MTO offerings with different `max_units_per_pickup_day` / listing windows when pool-backed
+- **Rule:** Forbidden at API validation (§5.2).
+- **Expected behavior:** 422 with specific error; no partial pool.
+- **Traces to:** §5.2, §6.5, UC-P-06b
+
 ---
 
 ## Summary
@@ -2646,7 +2695,8 @@ Each constraint use case describes what the system must **prevent**. These becom
 | Batch retention | UC-SC-129 to UC-SC-130 | 2 |
 | Producer capacity | UC-SC-132 to UC-SC-133 | 2 |
 | MTO pickup scheduling | UC-SC-134 to UC-SC-137 | 4 |
-| **Total** | | **136** |
+| Shared capacity groups | UC-SC-138 to UC-SC-141 | 4 |
+| **Total** | | **140** |
 
 ---
 
@@ -2662,4 +2712,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.16: Part 1 (**107** actor use cases, incl. UC-B-41–42 MTO) + Part 2 (**136** constraint use cases, incl. UC-SC-121–128 transaction trust, UC-SC-132–133 producer capacity, UC-SC-134–137 MTO) = **243 total use cases**.
+`docs/use-cases.md` v1.16: Part 1 (**108** actor use cases, incl. UC-P-06b roving capacity group) + Part 2 (**140** constraint use cases, incl. UC-SC-138–141 shared capacity groups) = **248 total use cases**.
