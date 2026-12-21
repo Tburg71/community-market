@@ -4,6 +4,7 @@ import { logApiRouteError } from "@/lib/observability/log-api-route-error";
 
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { parseBatchPatchBody } from "@/lib/batch/batch-validation";
+import { mapBatchDbError } from "@/lib/batch/map-batch-db-error";
 import {
   BatchServiceError,
   deleteProducerBatch,
@@ -68,6 +69,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
 function mapBatchError(error: unknown) {
   if (error instanceof BatchServiceError) {
     return NextResponse.json({ error: error.message }, { status: error.status });
+  }
+  const mapped = mapBatchDbError(error);
+  if (mapped) {
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
   }
   logApiRouteError("batches [id] route error", error);
   return NextResponse.json(

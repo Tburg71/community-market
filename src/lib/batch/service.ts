@@ -29,6 +29,10 @@ import {
   type MultiBatchPreviewRow,
 } from "./multi-batch-preview";
 import { serializeBatch, type SerializedBatch } from "./serialize";
+import { isMtoOfferingBatch } from "./mto-slice";
+import {
+  sortProducerBatchGroupList,
+} from "./producer-batch-display";
 import { timezoneForUsState } from "./state-timezone";
 import {
   allProducerBatchesArchivable,
@@ -390,20 +394,21 @@ export async function getProducerBatchGroup(
   producerId: string,
   creationEventId: string,
 ): Promise<BatchGroupSummary | null> {
-  const batches = await prisma.batch.findMany({
+  const batchesUnsorted = await prisma.batch.findMany({
     where: {
       creationEventId,
       product: { producerId },
       ...producerVisibleBatchWhere,
     },
-    orderBy: { openAt: "asc" },
     include: {
       ...batchInclude,
       _count: { select: { orders: true } },
     },
   });
 
-  if (batches.length === 0) return null;
+  if (batchesUnsorted.length === 0) return null;
+
+  const batches = sortProducerBatchGroupList(batchesUnsorted);
 
   const product = batches[0].product;
   if (!product) return null;
@@ -419,13 +424,18 @@ export async function getProducerBatchGroup(
       day: "numeric",
     }).format(instant);
 
-  const firstPickup = pickupWindowStart(batches[0].effectivePickupWindow);
+  const datedBatches = batches.filter(
+    (batch) => !isMtoOfferingBatch(batch),
+  );
+  const firstPickup = pickupWindowStart(
+    datedBatches[0]?.effectivePickupWindow,
+  );
   const lastPickup = pickupWindowStart(
-    batches[batches.length - 1].effectivePickupWindow,
+    datedBatches[datedBatches.length - 1]?.effectivePickupWindow,
   );
 
   const dateRangeLabel =
-    batches.length === 1 && firstPickup
+    datedBatches.length === 1 && firstPickup
       ? formatPickupInstant(firstPickup)
       : firstPickup && lastPickup
         ? `${formatPickupInstant(firstPickup)} – ${formatPickupInstant(lastPickup)}`
@@ -524,6 +534,7 @@ async function loadProducerBatchGroupRetentionRows(
   Array<
     ProducerBatchRetentionInput & {
       id: string;
+      sourceOfferingBatchId: string | null;
     }
   >
 > {
@@ -537,6 +548,7 @@ async function loadProducerBatchGroupRetentionRows(
       id: true,
       status: true,
       archivedAt: true,
+      sourceOfferingBatchId: true,
       _count: { select: { orders: true } },
     },
   });
@@ -549,6 +561,7 @@ async function loadProducerBatchGroupRetentionRows(
     id: row.id,
     status: row.status,
     archivedAt: row.archivedAt,
+    sourceOfferingBatchId: row.sourceOfferingBatchId,
     orderCount: row._count.orders,
   }));
 }
@@ -572,13 +585,17 @@ export async function deleteProducerBatchGroup(
     );
   }
 
-  await prisma.$transaction(
-    rows.map((row) =>
-      prisma.batch.delete({
-        where: { id: row.id },
-      }),
-    ),
-  );
+  const ordered = [...rows].sort((a, b) => {
+    const aSlice = a.sourceOfferingBatchId != null ? 0 : 1;
+    const bSlice = b.sourceOfferingBatchId != null ? 0 : 1;
+    return aSlice - bSlice;
+  });
+
+  await prisma.$transaction(async (tx) => {
+    for (const row of ordered) {
+      await deleteProducerBatchInTransaction(tx, row.id);
+    }
+  });
 
   return { deletedCount: rows.length };
 }
@@ -740,6 +757,60 @@ export async function patchProducerBatch(
   return serializeBatch(batch);
 }
 
+async function deleteProducerBatchInTransaction(
+  tx: import("@prisma/client").Prisma.TransactionClient,
+  batchId: string,
+): Promise<void> {
+  const existing = await tx.batch.findUnique({
+    where: { id: batchId },
+    include: { _count: { select: { orders: true } } },
+  });
+  if (!existing) {
+    return;
+  }
+
+  const retention = {
+    status: existing.status,
+    orderCount: existing._count.orders,
+    archivedAt: existing.archivedAt,
+  };
+  if (!canDeleteProducerBatch(retention)) {
+    throw new BatchServiceError(
+      existing._count.orders > 0
+        ? "Batches with orders cannot be deleted. Archive the batch to hide it from your list."
+        : "This batch cannot be deleted. Cancel or archive it instead.",
+      422,
+    );
+  }
+
+  if (isMtoOfferingBatch(existing)) {
+    const slices = await tx.batch.findMany({
+      where: { sourceOfferingBatchId: batchId },
+      include: { _count: { select: { orders: true } } },
+    });
+    for (const slice of slices) {
+      const sliceRetention = {
+        status: slice.status,
+        orderCount: slice._count.orders,
+        archivedAt: slice.archivedAt,
+      };
+      if (!canDeleteProducerBatch(sliceRetention)) {
+        throw new BatchServiceError(
+          slices.length === 1
+            ? "Cannot delete this listing while a pickup-day batch still has orders or active fulfillment. Cancel or archive that batch first."
+            : `Cannot delete this listing while ${slices.length} pickup-day batches still have orders or active fulfillment. Cancel or archive those batches first.`,
+          422,
+        );
+      }
+    }
+    if (slices.length > 0) {
+      await tx.batch.deleteMany({ where: { sourceOfferingBatchId: batchId } });
+    }
+  }
+
+  await tx.batch.delete({ where: { id: batchId } });
+}
+
 export async function deleteProducerBatch(
   producerId: string,
   batchId: string,
@@ -766,7 +837,9 @@ export async function deleteProducerBatch(
     );
   }
 
-  await prisma.batch.delete({ where: { id: batchId } });
+  await prisma.$transaction(async (tx) => {
+    await deleteProducerBatchInTransaction(tx, batchId);
+  });
 }
 
 export async function archiveProducerBatch(

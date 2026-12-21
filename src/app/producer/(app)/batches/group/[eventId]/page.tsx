@@ -3,13 +3,12 @@ import { notFound } from "next/navigation";
 
 import { BatchGroupActions } from "@/components/batch/batch-group-actions";
 import { BatchStatusInline } from "@/components/batch/batch-status-inline";
-import { pickupWindowStart } from "@/lib/member/browse-catalog";
+import { formatProducerBatchGroupRowLabel } from "@/lib/batch/producer-batch-display";
 import { getProducerBatchGroup } from "@/lib/batch/service";
 import {
   countArchivableProducerBatches,
   countDeletableProducerBatches,
 } from "@/lib/batch/producer-batch-retention";
-import { timezoneForUsState } from "@/lib/batch/state-timezone";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { prisma } from "@/lib/db";
 
@@ -17,21 +16,6 @@ type PageProps = {
   params: Promise<{ eventId: string }>;
   searchParams: Promise<{ created?: string }>;
 };
-
-function formatPickupLine(
-  effectivePickupWindow: unknown,
-  usState: string,
-): string {
-  const start = pickupWindowStart(effectivePickupWindow);
-  if (!start) return "—";
-  const timeZone = timezoneForUsState(usState);
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(start);
-}
 
 export default async function BatchGroupPage({ params, searchParams }: PageProps) {
   const { userId } = await requireProducerPage();
@@ -126,8 +110,8 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
                 className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-neutral-200 bg-white px-3 py-2"
               >
                 <span className="text-sm font-medium text-neutral-900">
-                  {formatPickupLine(
-                    batch.effectivePickupWindow,
+                  {formatProducerBatchGroupRowLabel(
+                    batch,
                     batch.pickupLocation?.state ?? "IL",
                   )}
                 </span>
