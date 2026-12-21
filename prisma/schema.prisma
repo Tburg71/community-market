@@ -570,6 +570,35 @@ model MtoOfferingDayCap {
   @@map("mto_offering_day_cap")
 }
 
+/// Shared listing capacity for a creation group (CMC-169). Row presence = capacity sharing enabled.
+model BatchCapacityPool {
+  creationEventId       String   @id @map("creation_event_id")
+  productionQuantity    Int?     @map("production_quantity")
+  availableQuantity     Int?     @map("available_quantity")
+  maxUnitsPerPickupDay  Int?     @map("max_units_per_pickup_day")
+  leadTimeDays          Int?     @map("lead_time_days")
+  listingOpenAt         DateTime? @map("listing_open_ts")
+  listingCloseAt        DateTime? @map("listing_close_ts")
+  maxPickupDaysAhead    Int?     @map("max_pickup_days_ahead")
+  createdAt             DateTime @default(now()) @map("created_ts")
+
+  groupDayCaps MtoCapacityGroupDayCap[]
+
+  @@map("batch_capacity_pool")
+}
+
+/// MTO per-local-date throughput committed across all offerings in a capacity group.
+model MtoCapacityGroupDayCap {
+  creationEventId String   @map("creation_event_id")
+  pickupLocalDate DateTime @map("pickup_local_date") @db.Date
+  committedUnits  Int      @default(0) @map("committed_units")
+
+  pool BatchCapacityPool @relation(fields: [creationEventId], references: [creationEventId], onDelete: Cascade)
+
+  @@id([creationEventId, pickupLocalDate])
+  @@map("mto_capacity_group_day_cap")
+}
+
 model Auction {
   id                 String        @id @default(cuid())
   batchId            String        @map("batch_id")
