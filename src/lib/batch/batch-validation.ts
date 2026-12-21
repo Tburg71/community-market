@@ -295,47 +295,143 @@ export function parseWizardBatchBody(data: unknown) {
   return { ok: true as const, value: parsed.data };
 }
 
+const multiBatchClosePatternSchema = z.enum([
+  "24h_before",
+  "12h_before",
+  ...MTO_LISTING_CLOSE_PATTERNS,
+]);
+
 const multiBatchBodySchema = z
   .object({
     productId: z.string().trim().min(1),
-    pickupLocationId: z.string().trim().min(1),
+    pickupLocationId: z.string().trim().min(1).optional(),
     mode: z.nativeEnum(BatchMode),
     productionQuantity: z.number().int().positive().optional().nullable(),
-    fromDate: ymdSchema,
-    toDate: ymdSchema,
-    frequency: z.enum(MULTI_BATCH_FREQUENCIES),
+    fromDate: ymdSchema.optional(),
+    toDate: ymdSchema.optional(),
+    frequency: z.enum(MULTI_BATCH_FREQUENCIES).optional(),
     specificDays: z
       .array(z.enum(PICKUP_DAYS_OF_WEEK))
       .optional()
       .nullable(),
-    closePattern: z.enum(["24h_before", "12h_before"]),
+    closePattern: multiBatchClosePatternSchema,
+    closeAt: z.string().datetime().optional().nullable(),
     openAt: z.string().datetime().optional().nullable(),
     previewOnly: z.boolean().optional(),
+    capacitySharing: z.boolean().optional(),
+    locationIds: z.array(z.string().trim().min(1)).optional(),
+    leadTimeDays: z.number().int().min(0).optional(),
+    maxUnitsPerPickupDay: z.number().int().positive().optional().nullable(),
+    maxPickupDaysAhead: z.number().int().positive().optional().nullable(),
   })
   .superRefine((data, ctx) => {
-    if (data.mode === "made_to_order") {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          "Made-to-order offerings are created one at a time, not from a date range.",
-        path: ["mode"],
-      });
+    const sharing = data.capacitySharing === true;
+
+    if (!sharing) {
+      if (!data.pickupLocationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Pickup location is required",
+          path: ["pickupLocationId"],
+        });
+      }
+      if (data.mode === "made_to_order") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Made-to-order offerings are created one at a time, not from a date range.",
+          path: ["mode"],
+        });
+      }
+      if (!data.fromDate || !data.toDate || !data.frequency) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Date range is required",
+          path: ["fromDate"],
+        });
+        return;
+      }
+      if (
+        data.closePattern !== "24h_before" &&
+        data.closePattern !== "12h_before"
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid close pattern for batch mode",
+          path: ["closePattern"],
+        });
+      }
+    } else {
+      if (!data.locationIds || data.locationIds.length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Select at least two pickup locations for shared capacity",
+          path: ["locationIds"],
+        });
+      }
+      if (data.mode === "batch") {
+        if (!data.fromDate || !data.toDate || !data.frequency) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Date range is required",
+            path: ["fromDate"],
+          });
+        }
+        if (
+          data.closePattern !== "24h_before" &&
+          data.closePattern !== "12h_before"
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Invalid close pattern for batch mode",
+            path: ["closePattern"],
+          });
+        }
+      } else {
+        if (data.leadTimeDays == null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: MTO_LEAD_TIME_REQUIRED_MESSAGE,
+            path: ["leadTimeDays"],
+          });
+        }
+        const mtoClose = MTO_LISTING_CLOSE_PATTERNS as readonly string[];
+        if (!mtoClose.includes(data.closePattern)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: MTO_LISTING_CLOSE_PATTERN_INVALID_MESSAGE,
+            path: ["closePattern"],
+          });
+        }
+        if (data.productionQuantity != null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Made-to-order roving groups use per-day caps, not production quantity.",
+            path: ["productionQuantity"],
+          });
+        }
+      }
     }
-    if (data.toDate < data.fromDate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "End date must be on or after start date",
-        path: ["toDate"],
-      });
+
+    if (data.fromDate && data.toDate) {
+      if (data.toDate < data.fromDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "End date must be on or after start date",
+          path: ["toDate"],
+        });
+      }
+      const span = countCalendarDaysInclusive(data.fromDate, data.toDate);
+      if (span > 14) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Date range cannot exceed 14 days",
+          path: ["toDate"],
+        });
+      }
     }
-    const span = countCalendarDaysInclusive(data.fromDate, data.toDate);
-    if (span > 14) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Date range cannot exceed 14 days",
-        path: ["toDate"],
-      });
-    }
+
     if (data.frequency === "specific_days") {
       if (!data.specificDays?.length) {
         ctx.addIssue({
@@ -349,17 +445,43 @@ const multiBatchBodySchema = z
 
 export type MultiBatchBody = z.infer<typeof multiBatchBodySchema>;
 
+export type RovingMultiBatchBody = MultiBatchBody & {
+  capacitySharing: true;
+  locationIds: string[];
+};
+
+export function isRovingMultiBatchBody(
+  body: MultiBatchBody,
+): body is RovingMultiBatchBody {
+  return body.capacitySharing === true && Array.isArray(body.locationIds);
+}
+
 export function parseMultiBatchBody(data: unknown) {
   const parsed = multiBatchBodySchema.safeParse(data);
   if (!parsed.success) {
     return { ok: false as const, error: parsed.error.flatten() };
   }
-  const qtyCheck = validateModeQuantity(
-    parsed.data.mode,
-    parsed.data.productionQuantity,
-  );
-  if (!qtyCheck.ok) {
-    return { ok: false as const, error: { fieldErrors: qtyCheck.fieldErrors } };
+  if (parsed.data.mode === "batch") {
+    const qtyCheck = validateModeQuantity(
+      parsed.data.mode,
+      parsed.data.productionQuantity,
+    );
+    if (!qtyCheck.ok) {
+      return { ok: false as const, error: { fieldErrors: qtyCheck.fieldErrors } };
+    }
+  }
+  if (
+    parsed.data.closePattern === "explicit" &&
+    !parsed.data.closeAt &&
+    parsed.data.capacitySharing &&
+    parsed.data.mode === "made_to_order"
+  ) {
+    return {
+      ok: false as const,
+      error: {
+        fieldErrors: { closeAt: ["Explicit close time is required"] },
+      },
+    };
   }
   return { ok: true as const, value: parsed.data };
 }

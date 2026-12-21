@@ -69,6 +69,12 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
         <h1 className="text-lg font-semibold text-neutral-900">
           {group.dateRangeLabel}
         </h1>
+        {group.capacityPool?.productionQuantity != null ? (
+          <p className="text-sm font-medium text-neutral-800">
+            Shared pool: {group.capacityPool.availableQuantity ?? 0} /{" "}
+            {group.capacityPool.productionQuantity} remaining
+          </p>
+        ) : null}
         <p className="text-sm text-neutral-600">
           {group.batches.length} batches · created{" "}
           {new Intl.DateTimeFormat("en-US", {

@@ -10,62 +10,8 @@ import {
   reserveBatchStock,
   reserveBatchStockForAuctionOpen,
 } from "./stock-reservation";
+import { createStockReservationTestStore as createLockingBatchStore } from "./stock-reservation-test-store";
 import { BATCH_SOLD_OUT_MESSAGE } from "./types";
-
-type LockedRow = {
-  id: string;
-  mode: "batch" | "made_to_order";
-  status: "open" | "scheduled" | "closed";
-  available_quantity: number | null;
-  production_quantity: number | null;
-  paused: boolean;
-  close_ts: Date | string;
-  open_ts: Date | string;
-};
-
-/**
- * In-memory mutex approximating SELECT … FOR UPDATE serialization for tests
- * without requiring a live database (UC-SC-96).
- */
-function createLockingBatchStore(initial: LockedRow) {
-  let row = { ...initial };
-  let held = false;
-  const waiters: Array<() => void> = [];
-
-  const acquire = async () => {
-    while (held) {
-      await new Promise<void>((resolve) => waiters.push(resolve));
-    }
-    held = true;
-  };
-
-  const release = () => {
-    held = false;
-    const next = waiters.shift();
-    next?.();
-  };
-
-  const tx = {
-    __releaseBatchRowLock: release,
-    $queryRaw: vi.fn(async () => {
-      await acquire();
-      return [{ ...row }];
-    }),
-    batch: {
-      update: vi.fn(
-        async ({ data }: { data: { availableQuantity: number } }) => {
-          try {
-            row = { ...row, available_quantity: data.availableQuantity };
-          } finally {
-            release();
-          }
-        },
-      ),
-    },
-  };
-
-  return { tx: tx as never, getRow: () => row };
-}
 
 describe("reserveBatchStock order window", () => {
   it("rejects open batches past close_ts before checking stock", async () => {
@@ -250,6 +196,34 @@ describe("UC-SC-118 — idempotent stock release (releaseBatchStock)", () => {
     ]);
 
     expect(getRow().available_quantity).toBe(3);
+  });
+});
+
+describe("reserveBatchStock capacity pool (UC-SC-138)", () => {
+  const closeFuture = new Date(Date.now() + 86_400_000);
+
+  it("decrements pool when batch rows have null available_quantity", async () => {
+    const { tx, getPool } = createLockingBatchStore(
+      {
+        id: "batch_a",
+        creation_event_id: "evt_pool",
+        mode: "batch",
+        status: "open",
+        available_quantity: null,
+        production_quantity: null,
+        paused: false,
+        close_ts: closeFuture,
+        open_ts: new Date(Date.now() - 86_400_000),
+      },
+      {
+        creation_event_id: "evt_pool",
+        production_quantity: 5,
+        available_quantity: 2,
+      },
+    );
+
+    await reserveBatchStock(tx, { batchId: "batch_a", quantity: 1 });
+    expect(getPool()?.available_quantity).toBe(1);
   });
 });
 

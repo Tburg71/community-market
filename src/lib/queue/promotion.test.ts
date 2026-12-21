@@ -8,7 +8,13 @@ vi.mock("@/lib/queue/notifications", () => ({
 }));
 
 const lockBatchRowForUpdate = vi.fn();
+const lockCapacityPoolForUpdate = vi.fn();
 const reserveBatchStock = vi.fn();
+
+vi.mock("@/lib/batch/capacity-pool", () => ({
+  lockCapacityPoolForUpdate: (...args: unknown[]) =>
+    lockCapacityPoolForUpdate(...args),
+}));
 
 vi.mock("@/lib/batch/stock-reservation", async (importOriginal) => {
   const actual =
@@ -65,6 +71,7 @@ function makeOpenBatch() {
 describe("promoteQueueEntriesForBatch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    lockCapacityPoolForUpdate.mockResolvedValue(null);
     dispatchQueuePromotedNotification.mockResolvedValue(undefined);
     vi.mocked(prisma.batch.findUnique).mockResolvedValue(makeOpenBatch() as never);
     vi.mocked(prisma.queueEntry.findMany).mockResolvedValue([
@@ -90,6 +97,7 @@ describe("promoteQueueEntriesForBatch", () => {
 
     lockBatchRowForUpdate.mockImplementation(async () => ({
       id: "batch_1",
+      creation_event_id: "evt_1",
       mode: "batch",
       status: "open",
       available_quantity: available,

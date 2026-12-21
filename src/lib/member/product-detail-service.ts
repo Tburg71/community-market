@@ -1,5 +1,6 @@
 import type { BatchStatus } from "@prisma/client";
 
+import { loadCapacityPoolsByCreationEventIds } from "@/lib/batch/capacity-pool";
 import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
@@ -265,6 +266,10 @@ export async function loadMemberProductDetail(
     ? await loadMtoOfferingDynamicCapacity(mtoOfferingRow.id, detailNow)
     : null;
 
+  const capacityPools = await loadCapacityPoolsByCreationEventIds([
+    ...new Set(listingBatches.map((b) => b.creationEventId)),
+  ]);
+
   const batches: ProductDetailBatch[] = listingBatches
     .filter((batch) => batch.mode === "batch")
     .map((batch) => {
@@ -280,15 +285,18 @@ export async function loadMemberProductDetail(
       const orderingClosed =
         batch.status === "open" &&
         isBatchCloseDue(batch.closeAt, detailNow);
+      const pool = capacityPools.get(batch.creationEventId);
+      const availableQuantity =
+        pool?.availableQuantity ?? batch.availableQuantity;
       const soldOut =
         acceptingOrders &&
         batch.mode === "batch" &&
-        (batch.availableQuantity ?? 0) <= 0;
+        (availableQuantity ?? 0) <= 0;
       return {
         id: batch.id,
         status: batch.status,
         mode: batch.mode,
-        availableQuantity: batch.availableQuantity,
+        availableQuantity,
         pickupStart: start?.toISOString() ?? null,
         pickupEnd: end?.toISOString() ?? null,
         pickupLabel: start
@@ -356,15 +364,19 @@ export async function loadMemberProductDetail(
 
   const openBatchesForQueue = listingBatches
     .filter((b) => b.status === "open" && !b.paused)
-    .map((b) => ({
-      status: b.status,
-      mode: b.mode,
-      productionQuantity: b.productionQuantity,
-      availableQuantity: b.availableQuantity,
-      paused: b.paused,
-      closeAt: b.closeAt,
-      openAt: b.openAt,
-    }));
+    .map((b) => {
+      const pool = capacityPools.get(b.creationEventId);
+      return {
+        status: b.status,
+        mode: b.mode,
+        productionQuantity:
+          pool?.productionQuantity ?? b.productionQuantity,
+        availableQuantity: pool?.availableQuantity ?? b.availableQuantity,
+        paused: b.paused,
+        closeAt: b.closeAt,
+        openAt: b.openAt,
+      };
+    });
   const queueEligibility = evaluateQueueJoinEligibility(
     openBatchesForQueue,
     detailNow,

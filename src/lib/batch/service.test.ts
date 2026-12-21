@@ -244,6 +244,9 @@ describe("deleteProducerBatchGroup", () => {
           deleteMany: vi.fn(),
           delete: vi.fn(),
         },
+        batchCapacityPool: {
+          delete: vi.fn().mockRejectedValue(new Error("not found")),
+        },
       });
     });
 

@@ -73,6 +73,9 @@ vi.mock("@/lib/db", () => ({
     queueEntry: {
       findFirst: (...args: unknown[]) => queueEntryFindFirst(...args),
     },
+    batchCapacityPool: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
   },
 }));
 

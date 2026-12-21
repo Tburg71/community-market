@@ -89,6 +89,10 @@ export function BatchMultiCreateForm({
   const [productId, setProductId] = useState(
     initialProductId ?? products[0]?.id ?? "",
   );
+  const [capacitySharing, setCapacitySharing] = useState(false);
+  const [locationIds, setLocationIds] = useState<string[]>(() =>
+    locations.slice(0, 2).map((l) => l.id),
+  );
   const [pickupLocationId, setPickupLocationId] = useState(
     locations[0]?.id ?? "",
   );
@@ -122,8 +126,45 @@ export function BatchMultiCreateForm({
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }, [openAtLocal]);
 
+  const rovingLocations = useMemo(
+    () => locations.filter((l) => locationIds.includes(l.id)),
+    [locations, locationIds],
+  );
+
   const preview = useMemo(() => {
-    if (!selectedLocation || !fromDate || !toDate || fromDate > toDate) {
+    if (!fromDate || !toDate || fromDate > toDate) {
+      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+    }
+    if (capacitySharing) {
+      if (rovingLocations.length < 2) {
+        return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+      }
+      let previewRows: MultiBatchPreviewRow[] = [];
+      let validCount = 0;
+      let skippedCount = 0;
+      for (const loc of rovingLocations) {
+        try {
+          const built = buildMultiBatchPreview({
+            fromDate,
+            toDate,
+            frequency,
+            specificDays:
+              frequency === "specific_days" ? specificDays : undefined,
+            closePattern,
+            pickupHours: loc.pickupHours,
+            usState: loc.usState,
+            openAt: sharedOpenAt,
+          });
+          previewRows = previewRows.concat(built.preview);
+          validCount += built.validCount;
+          skippedCount += built.skippedCount;
+        } catch {
+          /* skip location */
+        }
+      }
+      return { preview: previewRows, validCount, skippedCount };
+    }
+    if (!selectedLocation) {
       return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
     }
     try {
@@ -142,6 +183,8 @@ export function BatchMultiCreateForm({
       return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
     }
   }, [
+    capacitySharing,
+    rovingLocations,
     selectedLocation,
     fromDate,
     toDate,
@@ -150,6 +193,12 @@ export function BatchMultiCreateForm({
     closePattern,
     sharedOpenAt,
   ]);
+
+  function toggleRovingLocation(id: string) {
+    setLocationIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
 
   useEffect(() => {
     setSubmitError(null);
@@ -216,13 +265,19 @@ export function BatchMultiCreateForm({
 
     const body: Record<string, unknown> = {
       productId,
-      pickupLocationId,
       mode,
       fromDate,
       toDate,
       frequency,
       closePattern,
     };
+
+    if (capacitySharing) {
+      body.capacitySharing = true;
+      body.locationIds = locationIds;
+    } else {
+      body.pickupLocationId = pickupLocationId;
+    }
 
     if (mode === "batch") {
       body.productionQuantity = Number(productionQuantity);
@@ -305,20 +360,42 @@ export function BatchMultiCreateForm({
           />
           <span className="text-sm">Batch (fixed quantity)</span>
         </label>
-        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+        <label
+          className={`flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3 ${capacitySharing ? "opacity-50" : ""}`}
+        >
           <input
             type="radio"
             name="multiBatchMode"
             checked={mode === "made_to_order"}
+            disabled={capacitySharing}
             onChange={() => setMode("made_to_order")}
           />
           <span className="text-sm">Made to order</span>
         </label>
       </fieldset>
 
+      <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+        <input
+          type="checkbox"
+          checked={capacitySharing}
+          onChange={(e) => {
+            setCapacitySharing(e.target.checked);
+            if (e.target.checked) {
+              setMode("batch");
+            }
+          }}
+          disabled={locations.length < 2}
+        />
+        <span className="text-sm">
+          Multiple locations, shared total quantity (roving pickup)
+        </span>
+      </label>
+
       {mode === "batch" ? (
         <TextField
-          label="Quantity per batch"
+          label={
+            capacitySharing ? "Total quantity (shared pool)" : "Quantity per batch"
+          }
           name="productionQuantity"
           required
           inputMode="numeric"
@@ -404,28 +481,52 @@ export function BatchMultiCreateForm({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor="multiPickupLocation" className="text-sm font-semibold">
-          Pickup location
-        </label>
-        <select
-          id="multiPickupLocation"
-          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
-          value={pickupLocationId}
-          onChange={(e) => setPickupLocationId(e.target.value)}
-        >
+      {capacitySharing ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-semibold">
+            Pickup locations ({locationIds.length} selected)
+          </legend>
           {locations.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label ?? l.city}
-            </option>
+            <label
+              key={l.id}
+              className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3"
+            >
+              <input
+                type="checkbox"
+                checked={locationIds.includes(l.id)}
+                onChange={() => toggleRovingLocation(l.id)}
+              />
+              <span className="text-sm">{l.label ?? l.city}</span>
+            </label>
           ))}
-        </select>
-        {selectedLocation ? (
-          <p className="text-sm text-neutral-600">
-            Pickup hours: {selectedLocation.hoursLabel}
-          </p>
-        ) : null}
-      </div>
+          {locationIds.length < 2 ? (
+            <p className="text-sm text-amber-800">Select at least two locations.</p>
+          ) : null}
+        </fieldset>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="multiPickupLocation" className="text-sm font-semibold">
+            Pickup location
+          </label>
+          <select
+            id="multiPickupLocation"
+            className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+            value={pickupLocationId}
+            onChange={(e) => setPickupLocationId(e.target.value)}
+          >
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label ?? l.city}
+              </option>
+            ))}
+          </select>
+          {selectedLocation ? (
+            <p className="text-sm text-neutral-600">
+              Pickup hours: {selectedLocation.hoursLabel}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       {mismatchDays.length > 0 ? (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -468,7 +569,14 @@ export function BatchMultiCreateForm({
 
       <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-3">
         <h2 className="text-sm font-semibold text-neutral-900">
-          Preview ({preview.validCount} valid
+          Preview
+          {capacitySharing && mode === "batch" ? (
+            <span className="font-normal text-neutral-600">
+              {" "}
+              · {productionQuantity || "?"} units total across pickups
+            </span>
+          ) : null}{" "}
+          ({preview.validCount} valid
           {preview.skippedCount > 0
             ? `, ${preview.skippedCount} skipped`
             : ""}
@@ -538,7 +646,8 @@ export function BatchMultiCreateForm({
           submitting ||
           preview.validCount === 0 ||
           products.length === 0 ||
-          locations.length === 0
+          locations.length === 0 ||
+          (capacitySharing && locationIds.length < 2)
         }
         className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
       >
