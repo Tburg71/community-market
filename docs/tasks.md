@@ -286,6 +286,99 @@ Work tasks **in order** for net-new scope. Do not start a task until the previou
 
 ---
 
+### T3.x-SGC-1 — Spec merge (founder approval, CMC-169)
+
+**Use case:** UC-P-06b, UC-SC-138–141 (planned)
+**Goal:** Merge shared batch-group capacity (roving pickup) spec into `docs/design.md`, `docs/use-cases.md`, `docs/ui.md`.
+
+**Acceptance criteria:**
+- [x] Founder approved `shared-group-caps-spec-delta` (CMC-169, 2026-12-21).
+- [x] Design §5.3 documents capacity pool, batch vs legacy groups, MTO group day caps, one group `close_ts`, confirmation warning.
+- [x] UC-P-06b + constraint cases for shared pool and shared day cap stubbed in use cases.
+- [x] UI notes for roving create, P12 group-header shared quantity, M7 same-day location warning.
+
+**Depends on:** CMC-169 approval
+**Blocks:** T3.x-SGC-2
+**Spec sections:** §5.3, §6.5, `docs/ui.md` P9, P10, P12, M5, M7
+
+---
+
+### T3.x-SGC-2 — Schema: `batch_capacity_pool` + `mto_capacity_group_day_cap`
+
+**Goal:** Human-approved Prisma migration; no app logic until reviewed.
+
+**Acceptance criteria:**
+- [ ] Migration SQL reviewed; down migration noted.
+- [ ] `npm run build` passes.
+
+**Depends on:** T3.x-SGC-1
+**Blocks:** T3.x-SGC-3
+
+---
+
+### T3.x-SGC-3 — Roving group create API + producer UI
+
+**Use case:** UC-P-06b
+**Goal:** Create pool + rows via roving multi-batch / multi-offering API (`capacitySharing: true`, `locationIds[]`).
+
+**Acceptance criteria:**
+- [ ] Batch mode: one `production_quantity`, multiple locations × dates, pool row created, shared `close_ts`.
+- [ ] MTO mode: multiple offerings, shared pool MTO fields, canonical listing close on pool.
+- [ ] Legacy multi-batch unchanged when sharing not requested.
+- [ ] P10 (or successor) UI multi-location + shared cap preview; P9 MTO roving path.
+- [ ] Validation: reject mixed modes, mismatched MTO settings in one group.
+
+**Depends on:** T3.x-SGC-2
+**Blocks:** T3.x-SGC-4
+
+---
+
+### T3.x-SGC-4 — Group stock reservation (batch mode)
+
+**Use case:** UC-SC-138–139
+**Goal:** `reserveBatchStock` uses pool when present; auction + queue + order paths.
+
+**Acceptance criteria:**
+- [ ] Pool `FOR UPDATE` in same transaction as today.
+- [ ] Concurrency test: two rows, last unit — one winner.
+- [ ] Cancel/auction release restores pool.
+- [ ] Member/producer UI shows group remaining.
+
+**Depends on:** T3.x-SGC-3
+**Blocks:** T3.x-SGC-5
+
+---
+
+### T3.x-SGC-5 — MTO group day cap + dynamic capacity
+
+**Use case:** UC-SC-140–141, UC-SC-134–137 (group scope)
+**Goal:** Port MTO day-cap reservation, dynamic capacity, eligible-dates API to group scope when pool exists.
+
+**Acceptance criteria:**
+- [ ] Group day-cap lock + increment; sums slices across offerings in group.
+- [ ] CMC-164 regression test still passes at group scope.
+- [ ] Concurrency test: two locations same date, one slot.
+- [ ] Eligible dates per offering still correct (location hours differ).
+
+**Depends on:** T3.x-SGC-4
+
+---
+
+### T3.x-SGC-6 — P12 + edge-case integration
+
+**Use case:** UC-P-10, UC-P-06b
+**Goal:** Group summary, partial cancel/delete, pause, archive; verification gate.
+
+**Acceptance criteria:**
+- [ ] P12 shows shared cap on group header when pool exists (not per row).
+- [ ] Delete all removes pool; single-row delete rules documented and tested.
+- [ ] M7 same-day sibling-location warning when applicable.
+- [ ] `npm run build`, `npm run lint`, `npm run test` pasted in PR.
+
+**Depends on:** T3.x-SGC-5
+
+---
+
 ### T3.3 — Batch lifecycle jobs (open, close, ready transitions)
 
 **Use case:** UC-S-01, UC-S-02, UC-SC-109, UC-SC-118, UC-SC-120

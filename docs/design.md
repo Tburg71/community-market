@@ -2,7 +2,7 @@
 
 **Version:** 1.16
 **Status:** Approved for build
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-21
 **This file is the source of truth for system behavior. Do not modify without approval.**
 
 **Changes in v1.16 (approved 2026-11-19):**
@@ -14,6 +14,7 @@
 - **Doc consistency (2026-11-20):** amends v1.16 approved **2026-11-19** — triage/admin trust moderation (no product reviews), badge tier defaults (§5.19, §17), trust SMS template, admin void ratings (§9.14).
 - **Sponsor producers directory (2026-12-17):** `ProducerPlan.sponsor_through_ts`, member route `/sponsors`, admin sponsor-through on A14. Does not include browse/home sponsored product placement (still §19 deferred).
 - **MTO offering + member pickup date (2026-12-19):** `made_to_order` uses an **offering** batch (lead time, listing window, no pickup date at create) and **materialized pickup slices** per member-chosen local date; optional `max_units_per_pickup_day` and `max_pickup_days_ahead` on offering (horizon default from `SystemConfig.mto_max_pickup_days_ahead`, default **60**). See §5.3 (MTO), §5.20, §6.5, §7.2–7.3.
+- **Shared batch-group capacity / roving pickup (CMC-169, 2026-12-21):** optional **capacity groups** let a producer share one listing pool across multiple batch rows (`batch` mode) or one per-local-day throughput cap across multiple MTO **offerings** at different locations, keyed by `creation_event_id` via **`BatchCapacityPool`**. Legacy P10 (one location, date range) keeps per-row `available_quantity`. No checkout location picker; members still buy a concrete row. See §5.3 (capacity groups), §6.5, §7.2–7.3.
 
 **Changes in v1.15:**
 - **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
@@ -138,7 +139,9 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`draft \| active \| paused`), created_ts |
 | **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
 | **ProductChannel** | product_id, channel (`buy_now \| auction \| trade`), enabled, config (JSON) |
-| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), **lead_time_days** (nullable; required on MTO **offering** rows; null on `batch` mode and on materialized MTO slices), **max_units_per_pickup_day** (nullable; MTO offering only; per local pickup calendar day throughput cap), **max_pickup_days_ahead** (nullable; MTO offering only; max calendar days from earliest eligible date for member date picker — when null, use `SystemConfig.mto_max_pickup_days_ahead`), **source_offering_batch_id** (nullable FK → Batch; set on materialized MTO slices only), open_ts, close_ts, ready_ts, effective_pickup_window (JSON; null on MTO offering at create; snapshot on `batch` mode and materialized slices), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
+| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch` when no group pool; null on rows when pool active — see §5.3), available_quantity (nullable; null = unlimited or pool-backed), **lead_time_days** (nullable; required on MTO **offering** rows when not pool-canonical; null on `batch` mode and on materialized MTO slices), **max_units_per_pickup_day** (nullable; MTO offering per-row field — **ignored for reservation** when `BatchCapacityPool` exists for the group), **max_pickup_days_ahead** (nullable; MTO offering; pool-canonical when sharing enabled), **source_offering_batch_id** (nullable FK → Batch; set on materialized MTO slices only), open_ts, close_ts, ready_ts, effective_pickup_window (JSON; null on MTO offering at create; snapshot on `batch` mode and materialized slices), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
+| **BatchCapacityPool** | `creation_event_id` (PK, 1:1 with a creation group that opts in), `production_quantity` (nullable — batch-mode group cap), `available_quantity` (nullable — batch-mode pool stock), `max_units_per_pickup_day` (nullable — MTO group daily throughput), `lead_time_days` (nullable — MTO canonical), `listing_open_ts` (nullable), `listing_close_ts` (nullable), `max_pickup_days_ahead` (nullable), `created_ts`. **Presence of a row means capacity sharing enabled**; absence means legacy per-batch / per-offering counters. |
+| **MtoCapacityGroupDayCap** | `creation_event_id`, `pickup_local_date` (DATE, producer timezone calendar date), `committed_units` (integer ≥ 0), PK (`creation_event_id`, `pickup_local_date`), FK → `BatchCapacityPool` ON DELETE CASCADE. Group-scoped lock target for MTO per-day reservation when pool exists. |
 | **Auction** (internal name; user-facing "Bid") | id, batch_id, quantity (integer ≥ 1), reserve_cents (nullable), starts_ts, ends_ts, confirm_window_hours (integer, default 24), status (`open \| closed \| cancelled`), winning_bid_id (nullable), created_ts, closed_ts |
 | **Bid** | id, auction_id, member_id, amount_cents, placed_ts, status (`active \| won \| lost \| withdrawn \| provisional`) |
 | **Order** | id, member_id, producer_id, batch_id, status (`ordered \| ready \| picked_up \| cancelled`), payment_preference (`cash \| trade \| either \| qr`), member_note (nullable), sale_channel (`buy_now \| auction \| trade \| queue`), winning_bid_id (nullable), fulfillment_method (`pickup \| delivery`), pickup_location_snapshot (JSON), delivery_fee_cents (nullable), settled_amount_cents (nullable), settled_notes (nullable), picked_up_source (`producer \| buyer \| auto`, nullable), requested_ts, ready_ts, picked_up_ts |
@@ -162,13 +165,13 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - A **Product** must have at least one channel enabled (buy_now, auction, trade).
 - A **Product** size: `size_unit "each"` for livestock; food uses standard units (`g, kg, oz, lb, ml, l, fl_oz, gal, half_gallon, pint, quart, each, dozen, half_dozen, other`).
 - A **Batch** belongs to one product, references one pickup location, has a `creation_event_id` (unique per creation event; single-batch = one per event, multi-batch = shared across the group).
-- A **Batch** in `batch` mode requires `production_quantity`; `available_quantity` starts at that value and decrements on orders, queue promotions, and auction reservations.
+- A **Batch** in `batch` mode requires `production_quantity` on the row **or** on an active **`BatchCapacityPool`** for its `creation_event_id`; `available_quantity` on the row starts at `production_quantity` and decrements per row **unless** a pool exists (then row counters are null and the pool is authoritative — §5.3).
 - A **Batch** in `made_to_order` mode: `production_quantity` is optional (safety cap); `available_quantity = null` if no cap, else starts at the cap.
 - A **Batch** in `made_to_order` mode is either an **offering** (`source_offering_batch_id` null) or a **materialized pickup slice** (`source_offering_batch_id` → offering). Offering rows hold `lead_time_days`, optional `max_units_per_pickup_day`, optional `max_pickup_days_ahead`, and a **listing** `open_ts`/`close_ts` (no pickup calendar date at create). Slice rows hold a full schedule and `effective_pickup_window` for one local pickup date (see §5.3).
 - A **Batch** `mode` is **immutable after open**. To change, cancel and recreate.
 - A **Batch** `status` transitions: `scheduled → open → closed → ready → picked_up`, with `cancelled` reachable from any state.
 - A **Batch** cancel cascade: cancels `ordered` and `ready` orders, cancels queue entries targeting it, cancels open bids on it (notifies bidders), releases reserved stock, notifies members.
-- An **Auction** (Bid) requires `batch.mode = batch`. `ends_ts + confirm_window_hours ≤ batch.close_ts`. `quantity ≥ 1`. Auction open reserves `quantity` from `available_quantity`.
+- An **Auction** (Bid) requires `batch.mode = batch`. `ends_ts + confirm_window_hours ≤ batch.close_ts`. `quantity ≥ 1`. Auction open reserves `quantity` from row `available_quantity` **or** from **`BatchCapacityPool.available_quantity`** when the batch belongs to a capacity group.
 - A **Bid** must be ≥ `current_high + auction_bid_minimum_cents` ($1.00 default) or, if first bid, ≥ reserve (or any amount if no reserve). Bids after `ends_ts` are rejected at API.
 - A **Bid** is binding; cannot be withdrawn by the bidder.
 - An **Order** is scoped to one member, one producer, **one batch**. Different batches = different orders.
@@ -190,6 +193,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - **Feedback** is up-only, anonymous, 24h edit window while `open`, members-only (improvements and feature requests only — not bugs).
 - **Problem reports** are private, submit-only for members (no member list/history in v1); admin sees submitter identity; never merged into Feedback.
 - **Founder** cannot be demoted; only founder edits `SystemConfig`; only founder transfers the founder role.
+- **Capacity group (shared pool):** all `Batch` rows in a `creation_event_id` either share one optional **`BatchCapacityPool`** or none — never mixed. **Forbidden at create:** `batch` + `made_to_order` in one sharing group; two MTO offerings with different `max_units_per_pickup_day` / listing settings when pool-backed. Capacity sharing is **not** inferred from `count(batch) > 1` (legacy P10 multi-batch at one location keeps per-row quantity).
 
 ### 5.3 Batch lifecycle and stock
 
@@ -210,11 +214,45 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - Sold out when `available_quantity = 0` (for capped batches).
 - Uncapped made_to_order: `available_quantity = null` (always available until producer pauses or batch closes).
 
+**Capacity groups (shared pool — CMC-169):**
+
+| Term | Meaning |
+|------|---------|
+| **Creation group** | All `Batch` rows with the same `creation_event_id` (P10 / P12 UI grouping). |
+| **Capacity group** | Creation group with a **`BatchCapacityPool`** row — listing capacity and MTO per-day caps are **shared** across rows. |
+| **Legacy multi-batch group** | Same `creation_event_id`, **no** pool — current per-row `production_quantity` / `available_quantity` behavior. |
+
+**Batch mode — group listing pool**
+
+- **Creation:** roving multi-batch flow (§6.5) picks **multiple pickup locations** and date range/frequency; producer sets **one** `production_quantity` for the group. System creates N batch rows (each: schedule, `pickup_location_id`, `effective_pickup_window`) plus one **`BatchCapacityPool`** with `production_quantity` and `available_quantity = production_quantity`. Row `production_quantity` / `available_quantity` are **null** when the pool is authoritative (prevents drift).
+- **Close time:** one **`close_ts`** for the entire capacity group — every batch row stores the **same** value (derived once at create from the shared close-time pattern).
+- **Reservation** (order, queue promotion, auction open): in one transaction, `SELECT … FOR UPDATE` on **`BatchCapacityPool`** for the row's `creation_event_id`; decrement `pool.available_quantity`; sold out when pool hits 0. Lock the batch row for status/pause/close acceptance, **not** for quantity.
+- **Release:** order cancel, auction cancel/no-winner, queue cancel — increment pool `available_quantity` (capped at `production_quantity`).
+- **Display:** member and producer UIs show **group** remaining on each buyable row when pool active (same number on all rows). P12 shows shared quantity **only on the group header** (not repeated per row — §6.5).
+
+**MTO — group-scoped day caps and dynamic capacity**
+
+- **Roving MTO create:** multiple **offering** rows (one per location), one `creation_event_id`, one pool with canonical `max_units_per_pickup_day`, `lead_time_days`, `listing_open_ts` / `listing_close_ts`, `max_pickup_days_ahead` (validated identical across offerings at create).
+- **Per-local-date cap:** when pool exists, `dayCapRemaining` and reservation use **`MtoCapacityGroupDayCap`** keyed by `(creation_event_id, pickup_local_date)` in **producer timezone** (same convention as single-offering MTO). `committed(d)` sums quantities across **all** materialized slices / orders in the group with pickup local date `d` at **any** location.
+- **`computeMtoDynamicSchedulableCapacity`:** `committedUnitsByDate` loaded **group-wide**; `maxUnitsPerPickupDay` from pool; pickup-hour eligibility remains **per offering location**. One calendar day filling must **not** close the whole listing while other eligible dates (any location) still have headroom (CMC-164 behavior at group scope).
+- **Eligible pickup dates API:** still scoped per **offering batch id**; cap checks use group committed units for each candidate `d`.
+
+**Queue promotion (capacity group):**
+
+- When promoting to a batch in a sharing group, reserve from the **group pool**. The job may promote to **any** open batch row in the group whose pickup **local calendar date** matches the queue entry's `target_date` (FIFO per product unchanged).
+
+**Member checkout (unchanged scope):**
+
+- No location picker. Member selects a **concrete buyable row** (dated `batch` row or MTO offering + pickup date → slice at that offering's location).
+- **Order confirmation (M7):** when the product has **multiple open capacity-group rows on the same local pickup date** at **different** locations, show a **non-blocking warning** (e.g. "You're ordering for [location A]. Other same-day pickups for this product: [B, C]."). **`member_note`** carries coordination intent. **No v1 member self-service `batch_id` change** (cancel while `ordered` + batch open only — UC-B-14). Optional **v1.17+:** switch among same-local-date sibling rows in the same capacity group before producer marks **`ready`**, without changing pool stock.
+
+**Concurrency:** pool or group day-cap row lock must participate in the same transaction as today; integration tests for two simultaneous commits depleting the last **group** unit on two different batch rows, and two MTO orders same local date at different locations.
+
 **Made-to-order offering vs materialized slice:**
 - **Offering** (`mode = made_to_order`, `source_offering_batch_id` null): producer-defined **lead time (calendar days in producer timezone)**, pickup **location**, optional **`max_units_per_pickup_day`**, optional **`max_pickup_days_ahead`** (eligible-date horizon; when null, `SystemConfig.mto_max_pickup_days_ahead`), and **listing** `open_ts`/`close_ts` (when new orders are accepted — not derived from a create-time pickup date). **`production_quantity` / `available_quantity` are null** on offerings: schedulable capacity is **dynamic** — the sum of per-day headroom on eligible pickup days within `listing open…close ∩ lead-time/horizon`, decreasing as calendar days drop out or a day fills; an offering is sold out only when no eligible day can accept quantity 1, not when one calendar day hits its cap. **`effective_pickup_window` is null** at create. Pause, close early, and cancel use existing batch controls; pause blocks new orders on the offering; close early ends acceptance without cancelling in-flight orders.
 - **Materialized slice** (`mode = made_to_order`, `source_offering_batch_id` → offering): one row per `(offering, pickup_location, pickup_local_date)`; created or found at order commit; lifecycle (`scheduled`/`open`/`closed`/`ready`/`picked_up`) unchanged for producer ops, reminders, and jobs. Schedule (`close_ts`, `ready_ts`, `effective_pickup_window`) computed at materialization from location `pickup_hours` on the member-selected local date `d` via existing batch schedule math; slice `close_ts = min(offering.close_ts, pattern-before-pickup on d)` so the member cannot select a day past order cutoff.
 - **Member pickup date** is chosen at order time on an open offering; **default** = earliest eligible local date; member may pick **any later eligible** date within the horizon. **Eligible date `d`:** (1) day-of-week in `pickup_location.pickup_hours`; (2) `d >= startOfDay(order_ts, producer TZ) + lead_time_days` (calendar days; DST-tested); (3) **`dayCapRemaining(offering, d) >= requested_qty`** when `max_units_per_pickup_day` set. **Horizon:** search default and picker from `earliest` forward at most `resolveMaxPickupDaysAhead(offering)` calendar days (`offering.max_pickup_days_ahead ?? SystemConfig.mto_max_pickup_days_ahead`). Dates beyond the horizon are ineligible (UC-SC-136).
-- **Per-pickup-day cap:** when `max_units_per_pickup_day` is set, sum of line **quantities** on orders fulfilled on local date `d` for that offering cannot exceed the cap; order create rejects with a **specific** error (`mto_pickup_day_capacity_exceeded`); reservation in the **same transaction** as stock lock (AGENTS.md concurrency).
+- **Per-pickup-day cap:** when `max_units_per_pickup_day` is set on the offering **or** on **`BatchCapacityPool`** for a roving offering group, sum of line **quantities** on local date `d` cannot exceed the cap — **per offering** when no pool; **summed across all offerings/slices in the capacity group** when pool exists; order create rejects with `mto_pickup_day_capacity_exceeded`; reservation in the **same transaction** as stock lock (AGENTS.md concurrency).
 - **Producer batch cap (§5.12.1):** only MTO **offering** rows count toward per-product non-terminal batch cap; **materialized slices** do not increment the cap.
 - **`batch` mode** is unchanged: producer sets pickup date at create; member selects among pre-created batch rows. Auction not allowed on `made_to_order` (offering or slice).
 
@@ -253,7 +291,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 2. Position assigned FIFO per product.
 3. When a new batch opens (for that product):
    - Queue entries with no `target_date` promote FIFO up to batch `production_quantity`.
-   - Queue entries with `target_date` matching the batch's pickup date promote FIFO up to `production_quantity`.
+   - Queue entries with `target_date` matching the batch's pickup date promote FIFO up to `production_quantity` (or pool available quantity when capacity group — may target **any** open row in the group with matching **local** pickup date).
 4. Promoted entries become orders (`sale_channel = queue`); stock reserved; member notified (transactional SMS).
 5. Non-promoted entries remain `waiting` and roll to the next batch.
 6. Specific-date entries with no matching batch created within 30 days → `expired`; member notified.
@@ -599,7 +637,8 @@ When a producer **stops** being elevated — i.e. immediately after a transition
 
 - **No `ProductCapacity`** — dropped; batch creation replaces it.
 - **No `Product.lead_time_days`** — dropped. **Batch `lead_time_days`** applies to MTO **offering** rows only (integer ≥ 0 calendar days in producer timezone before earliest member pickup). **`batch` mode** and materialized MTO slices keep `lead_time_days` null; slice `close_ts`/`ready_ts` define fulfillment timing per pickup date.
-- **MTO fields (offering only):** `max_units_per_pickup_day` (optional throughput per local pickup date), `max_pickup_days_ahead` (optional horizon override; default from **`SystemConfig.mto_max_pickup_days_ahead`**, seed **60**), `source_offering_batch_id` null on offerings and on all `batch` mode rows.
+- **MTO fields (offering only):** `max_units_per_pickup_day` (optional throughput per local pickup date), `max_pickup_days_ahead` (optional horizon override; default from **`SystemConfig.mto_max_pickup_days_ahead`**, seed **60**), `source_offering_batch_id` null on offerings and on all `batch` mode rows. **Roving offering groups:** canonical MTO listing fields on **`BatchCapacityPool`**; **`MtoCapacityGroupDayCap`** replaces per-offering day-cap locks when pool exists. Legacy single-location offerings keep existing `mto_offering_day_cap` behavior until implementation unifies paths.
+- **`BatchCapacityPool` / `MtoCapacityGroupDayCap`:** optional 1:1 extension of `creation_event_id`; schema addition in implementation tasks (CMC-169); spec-only until migration approved.
 - **MTO listing vs slice timing:** offering `open_ts`/`close_ts` = **listing window** (when new orders accepted). Slice `close_ts`/`ready_ts`/`effective_pickup_window` = per chosen pickup date via schedule math.
 - **Keyword alerts / product subscriptions:** **offering `open`** (when `open_ts` is reached and status becomes `open`) fires keyword alerts and product subscriptions for that product, same as a dated batch opening. Materialized slices may open on first order for a date; they do not re-fire product subscriptions (one notification per offering open).
 - **`Product.batch_size`** → `Product.default_batch_quantity` (nullable; pre-fills batch creation).
@@ -709,8 +748,9 @@ Products are created in two layers, presented as a single form with an expandabl
 - **Per-product batch cap (§5.12.1):** rejected when non-terminal batch count is already at limit.
 
 **Creating multiple batches (P10):**
-- Applies to **`batch` mode** only (fixed pickup dates per row). **MTO offerings** are created singly on P9 (one offering per product/location combination; multiple locations → multiple offerings).
-- Same fields, but with a **date range** (From / To) and **frequency** (Daily / Weekdays / Specific days).
+- Applies to **`batch` mode** only (fixed pickup dates per row).
+- **Legacy path (default):** single **pickup location**, date range (From / To), frequency (Daily / Weekdays / Specific days), **quantity per batch** — no `BatchCapacityPool`; per-row `production_quantity` / `available_quantity` as today.
+- **Roving capacity-group path:** multi-select **pickup locations**, same date range/frequency, **one shared "Total quantity"** for the group; creates N rows (location × date) plus **`BatchCapacityPool`**; one shared **`close_ts`** on all rows; preview header calls out shared cap (e.g. "40 units total across 6 pickups"). Rows become separate buyable entries on product detail — no member location picker at checkout.
 - Live preview shows all batches that will be created, each validated individually.
 - Batches with derived close in the past (or pickup in the past) show warnings and are skipped on creation.
 - **Ordering opens** — same optional field as single creation. When set, the same `open_ts` applies to every batch in the group (validated against each batch's derived close).
@@ -718,8 +758,13 @@ Products are created in two layers, presented as a single form with an expandabl
 - Save → creates valid batches, groups them under a single `creation_event_id`, navigates to batch group management (P12).
 - Each preview row counts toward the same per-product batch cap; rows that would exceed the cap are marked invalid and skipped (or entire save fails if none valid).
 
+**Creating MTO offerings (P9) — roving (capacity group):**
+- Optional extension: multi-select locations in one flow with **one** shared `max_units_per_pickup_day`, lead time, listing window, and `max_pickup_days_ahead`; creates multiple offering rows + **`BatchCapacityPool`** (canonical MTO fields on pool). Per-location listing windows are **not** supported in v1.
+- Single-location offering create unchanged (no pool unless sharing explicitly requested in a future roving flow).
+
 **Managing a batch group (P12):**
 - Shows non-archived batches in the group with status and order counts; individual batches open P11.
+- When **`BatchCapacityPool`** exists: group header shows shared remaining quantity (e.g. "32 / 40 remaining") beside the **group** badge — **not** repeated on each batch row (rows may show location, date, status, compact "shared pool" hint only).
 - **Cancel all** — cancels each batch in `scheduled`, `open`, `closed`, or `ready` (skips already terminal batches); cascade per cancelling rules above; `POST /api/batches/group/{creation_event_id}/cancel`.
 - **Delete all** / **Archive all** — same eligibility as single-batch delete and archive (§5.3); **all-or-nothing** across the group. Success navigates to product detail (P7). Mixed groups require per-batch actions on P11.
 
@@ -868,7 +913,7 @@ At-a-glance operational view:
   - ZIP set, doesn't match: "✗ Pickup only — no delivery to your ZIP [zip]. [Update ZIP]"
   - ZIP set, matches: "✓ Delivery available — $X.XX" (or "Free")
 - **Open MTO offering** (`made_to_order`, offering row): **Made to order** section — lead time summary, pickup location/hours summary, optional capped quantity remaining; sticky CTA **Buy now** → checkout with `offeringBatchId` (earliest eligible pickup preview when API available). **Notify me** unchanged. Queue only if offering is capped and sold out (existing uncapped MTO queue rules).
-- **`batch` mode dated batches:** Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch."
+- **`batch` mode dated batches:** Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch." When a **capacity pool** is active, multiple rows the same day at different locations each show the **same** group "N left" and distinct pickup window labels; optional same-day multi-location callout when siblings exist.
 - Product may show **both** MTO offering section and dated `batch` mode list when both exist.
 - No open batches or offerings: "No batches open right now. [Notify me when available]" (creates ProductSubscription).
 - "No date works? [Notify me instead]" link below the batch list.
@@ -888,7 +933,7 @@ At-a-glance operational view:
   - Note (optional; required for trade).
   - Total display (items + delivery fee).
 - Confirm → order created with `sale_channel = buy_now`, `batch_id` set (materialized slice id for MTO), stock and day-cap reserved in one transaction, producer notified.
-- Order confirmation screen (M7) shows what happens next.
+- Order confirmation screen (M7) shows what happens next. When same-day sibling locations exist in a capacity group, shows **non-blocking warning** per §5.3 (no v1 post-order row switch).
 
 ### 7.4 Place a bid
 
@@ -1729,6 +1774,7 @@ Roughly **9–12 weeks part-time** with AI assistance.
 
 ### v1.17+
 
+- **Roving pickup — member row switch (optional):** while `order.status = ordered` and batch not `ready`, allow member to change pickup to another **same local calendar date** batch row in the same **capacity group**, re-locking group pool only (no extra stock). Blocked after `ready`; cancel-only path remains in v1.
 - **Discount promotions** — producer-defined discount rules (quantity thresholds "buy 5, save 10%", order-total thresholds "free delivery over $X", item pairing "buy 1 get 1 at 50%"). Requires a discount evaluation engine, order-level price snapshot, and explicit stacking rules. Until then, producers can approximate discounts by creating separate bundle product listings at reduced prices.
 - **Multi-winner bids** — multiple winners per lot, clearing at a uniform price.
 - **CSA shares** — seasonal share subscriptions.

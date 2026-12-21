@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Source spec:** Design Brief v1.16
-**Status:** Approved for build (v1.16; amended 2026-11-20; amended 2026-12-17 — M28 sponsor producers directory)
+**Status:** Approved for build (v1.16; amended 2026-11-20; amended 2026-12-17 — M28 sponsor producers directory; amended 2026-12-21 — CMC-169 shared capacity groups / roving pickup)
 
 **Document structure:**
 - **Part 1 (this document):** Design tokens, layout and navigation, component library.
@@ -1112,6 +1112,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **States**
 - **Open MTO offering:** **MADE TO ORDER** section — lead time, location/hours summary, optional units remaining if capped; sticky CTA "Buy now" (optional subcopy "Earliest pickup {date}" from preview API). No **AVAILABLE DATES** list for the offering itself.
 - **Default (available `batch` mode batches):** first available batch pre-selected; sticky CTA reflects selected date.
+- **Capacity group (shared pool):** each buyable row shows the **same** group "N available" count; rows the same local day at different locations show distinct window/location lines. Optional informational callout when multiple same-day locations exist ("Other pickups this day: …").
 - **Both MTO offering and dated batches:** show MTO section above **AVAILABLE DATES**.
 - **No open batches or offerings:** available dates section replaced with empty state "No batches open right now." + [Notify me when available].
 - **All batches sold out:** batch list shows sold-out rows with queue actions; sticky CTA hidden.
@@ -1272,6 +1273,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **States**
 - **Success:** as shown.
+- **Same-day roving siblings:** when the order's batch belongs to a **capacity group** and other **open** group rows share the same **local pickup date** at different locations, show a **non-blocking warning** below the summary card (e.g. "You're ordering for {location A}. Same day, other pickups for this product: {B, C}."). Not a blocking dialog; **`member_note`** on checkout remains the coordination field. No v1 control to change pickup row after submit.
 - **Edge case (delivery):** "They'll contact you to arrange delivery."
 
 **Actions**
@@ -2716,6 +2718,7 @@ Already drafted in the earlier wireframe example (State A). Summary:
 - Batch notes (v1.16 — greyed in v1.15)
 - Primary CTA "Create batch"
 - Secondary "Create batches for the week →" link ( **`batch` mode** only; MTO offerings are single-create on P9)
+- **Roving MTO (capacity group):** optional "Multiple locations, shared daily cap" path — multi-select locations, one shared max-units-per-day and listing window (see `docs/design.md` §6.5); not the default single-offering P9 flow.
 
 **Actions**
 - "Create batch" → validates, creates, navigates to P11 (batch management) with toast "Batch created."
@@ -2728,17 +2731,17 @@ Already drafted in the earlier wireframe example (State A). Summary:
 
 ### P10 — Batch creation — multi
 
-**Purpose:** Create multiple **`batch` mode** batches for a week (not used for MTO offerings).
+**Purpose:** Create multiple **`batch` mode** batches for a week (not used for MTO offerings). Supports **legacy** single-location (per-batch quantity) and **roving capacity group** (multi-location, one shared total quantity).
 
 **Layout**
 
 Already drafted in the earlier wireframe example (State B). Summary:
 - Product select
 - Batch mode radio (**`batch` mode**; MTO → link to P9)
-- Quantity per batch
+- **Capacity sharing** toggle or mode (when on: multi-select **pickup locations**; **one total quantity** for the group; preview header "N units total across M pickups"). When off: legacy **quantity per batch** + single pickup location.
 - Date range (From / To)
 - Frequency (Daily / Weekdays / Specific days)
-- Pickup location
+- Pickup location(s) — single select (legacy) or multi-select (roving)
 - Pickup hours warning if days don't match
 - Close-time pattern
 - **Ordering opens** — optional shared datetime for all batches in the group; same validation as P9; preview rows show per-batch open time when set
@@ -2834,6 +2837,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 ├─────────────────────────────────────────┤
 │  Raw milk                               │
 │  6 batches created Nov 13 at 3:42pm     │
+│  [Group]  32 / 40 remaining             │  Shared pool only on header when pool exists
 │                                         │
 │  BATCHES                                │
 │  ┌───────────────────────────────────┐  │
@@ -2879,6 +2883,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 
 **Notes**
 - This screen is only reachable from the batch creation success flow (after P10), the **Batch groups** section on P7, or the **Group** chip on a product batch list row.
+- When **`BatchCapacityPool`** exists, show **shared remaining quantity beside the group badge/header only** — do **not** repeat the numeric cap on every batch row (rows show date, location label, status, orders; optional compact "Shared pool" text without duplicating numbers).
 - Lists only non-archived batches in the group.
 - Individual batches are tapped to go to P11.
 - **Group actions** section appears above the batch list (same retention rules as P11 per UC-P-26 / §5.3).
