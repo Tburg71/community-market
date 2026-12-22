@@ -24,6 +24,12 @@ export type ProducerOrderListGroupDto = {
   orders: ProducerOrderListItemDto[];
 };
 
+export type ProducerOrderBatchFilterHeaderDto = {
+  batchId: string;
+  productName: string;
+  subtitleLine: string;
+};
+
 export type ProducerOrderDetailDto = {
   ref: string;
   displayRef: string;
@@ -52,7 +58,9 @@ export type ProducerOrderDetailDto = {
   } | null;
   timeline: OrderTimelineEvent[];
   batchId: string | null;
+  batchLabel: string | null;
   batchStatusLabel: string | null;
+  mtoOfferingBatchId: string | null;
   canMarkPickedUp: boolean;
   canEditSettled: boolean;
   canCancel: boolean;

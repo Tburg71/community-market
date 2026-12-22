@@ -3,10 +3,6 @@ import { notFound } from "next/navigation";
 
 import { BatchManagementActions } from "@/components/batch/batch-management-actions";
 import { BatchStatusInline } from "@/components/batch/batch-status-inline";
-import {
-  canArchiveProducerBatch,
-  canDeleteProducerBatch,
-} from "@/lib/batch/producer-batch-retention";
 import { isBatchPauseVisible } from "@/lib/batch/producer-status-label";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import {
@@ -15,6 +11,7 @@ import {
   formatProducerMtoOfferingQuantityLine,
 } from "@/lib/batch/producer-batch-display";
 import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
+import { resolveProducerBatchRetentionForDetail } from "@/lib/batch/producer-batch-order-scope";
 import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { getProducerBatch } from "@/lib/batch/service";
 import { countWaitingQueueEntriesForProduct } from "@/lib/queue/producer-summary";
@@ -46,19 +43,30 @@ export default async function ProducerBatchDetailPage({
     : null;
   const mtoQuantityLine = formatProducerMtoOfferingQuantityLine(batch);
 
+  const batchMetaPromise = prisma.batch.findUnique({
+    where: { id },
+    select: { archivedAt: true, _count: { select: { orders: true } } },
+  });
+
   const [
-    orderCount,
-    activeOrderCount,
+    ,
+    retention,
     openAuctionCount,
     bidCount,
     productChannels,
-    archivedRow,
     queueWaitingCount,
   ] = await Promise.all([
-    prisma.order.count({ where: { batchId: id } }),
-    prisma.order.count({
-      where: { batchId: id, status: { in: ["ordered", "ready"] } },
-    }),
+    batchMetaPromise,
+    batchMetaPromise.then((row) =>
+      resolveProducerBatchRetentionForDetail(prisma, {
+        id: batch.id,
+        mode: batch.mode,
+        sourceOfferingBatchId: batch.sourceOfferingBatchId,
+        status: batch.status,
+        archivedAt: row?.archivedAt ?? null,
+        directOrderCount: row?._count.orders ?? 0,
+      }),
+    ),
     prisma.auction.count({ where: { batchId: id, status: "open" } }),
     prisma.bid.count({
       where: {
@@ -70,22 +78,12 @@ export default async function ProducerBatchDetailPage({
       where: { productId: batch.productId, channel: { in: ["auction"] } },
       select: { enabled: true },
     }),
-    prisma.batch.findUnique({
-      where: { id },
-      select: { archivedAt: true },
-    }),
     countWaitingQueueEntriesForProduct(batch.productId),
   ]);
 
   const auctionChannelEnabled = productChannels.some((row) => row.enabled);
 
-  const retentionInput = {
-    status: batch.status,
-    orderCount,
-    archivedAt: archivedRow?.archivedAt ?? null,
-  };
-  const canDelete = canDeleteProducerBatch(retentionInput);
-  const canArchive = canArchiveProducerBatch(retentionInput);
+  const { orderCount, activeOrderCount, canDelete, canArchive } = retention;
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-24">

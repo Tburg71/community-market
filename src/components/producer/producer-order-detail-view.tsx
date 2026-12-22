@@ -241,6 +241,36 @@ export function ProducerOrderDetailView({
           </div>
         ) : null}
 
+        {order.batchId ? (
+          <div className="flex flex-col gap-2">
+            <SectionTitle>BATCH</SectionTitle>
+            {order.batchLabel ? (
+              <p className="text-sm font-semibold text-neutral-900">
+                {order.batchLabel}
+              </p>
+            ) : null}
+            {order.batchStatusLabel ? (
+              <p className="text-sm capitalize text-neutral-600">
+                {order.batchStatusLabel}
+              </p>
+            ) : null}
+            <Link
+              href={`/producer/batches/${order.batchId}`}
+              className="min-h-11 text-sm font-semibold text-primary"
+            >
+              View batch
+            </Link>
+            {order.mtoOfferingBatchId ? (
+              <Link
+                href={`/producer/batches/${order.mtoOfferingBatchId}`}
+                className="min-h-11 text-sm font-semibold text-primary"
+              >
+                MTO listing
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="flex flex-col gap-1">
           <SectionTitle>PAYMENT</SectionTitle>
           <p className="text-sm text-neutral-800">{order.paymentLine}</p>
