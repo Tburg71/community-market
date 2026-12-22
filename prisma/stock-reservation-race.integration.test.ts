@@ -159,3 +159,157 @@ describe.skipIf(!hasDatabase)(
     });
   },
 );
+
+describe.skipIf(!hasDatabase)(
+  "reserveBatchStock capacity pool concurrency (UC-SC-138)",
+  () => {
+    const prisma = new PrismaClient();
+    const suffix = randomBytes(4).toString("hex");
+    let batchIdA: string;
+    let batchIdB: string;
+    let creationEventId: string;
+    let producerId: string;
+
+    beforeAll(async () => {
+      const now = Date.now();
+      const openAt = new Date(now - 60 * 60 * 1000);
+      const closeAt = new Date(now + 7 * 24 * 60 * 60 * 1000);
+      const readyAt = new Date(closeAt.getTime() + 2 * 60 * 60 * 1000);
+      const pickupStart = new Date(now + 8 * 24 * 60 * 60 * 1000);
+      pickupStart.setUTCHours(16, 0, 0, 0);
+      const pickupEnd = new Date(pickupStart.getTime() + 2 * 60 * 60 * 1000);
+
+      creationEventId = `pool-race-${suffix}`;
+
+      const producer = await prisma.person.create({
+        data: {
+          email: `pool-race-${suffix}@integration.test`,
+          passwordHash: "integration-test-not-a-real-hash",
+          displayName: "Pool race fixture",
+          phoneE164: `+1555666${suffix.slice(0, 4)}`,
+          roles: {
+            create: [{ role: RoleKind.producer }, { role: RoleKind.member }],
+          },
+          producerPlan: { create: {} },
+        },
+      });
+      producerId = producer.id;
+
+      const pickupA = await prisma.pickupLocation.create({
+        data: {
+          producerId: producer.id,
+          label: "Pool A",
+          streetAddress: "1 Test Ln",
+          city: "Springfield",
+          state: "IL",
+          postalCode: "62704",
+          pickupHours: [{ day: "saturday", start: "09:00", end: "12:00" }],
+        },
+      });
+
+      const pickupB = await prisma.pickupLocation.create({
+        data: {
+          producerId: producer.id,
+          label: "Pool B",
+          streetAddress: "2 Test Ln",
+          city: "Springfield",
+          state: "IL",
+          postalCode: "62705",
+          pickupHours: [{ day: "saturday", start: "09:00", end: "12:00" }],
+        },
+      });
+
+      const product = await prisma.product.create({
+        data: {
+          producerId: producer.id,
+          name: `Pool race product ${suffix}`,
+          grouping: ProductGrouping.food,
+          sizeValue: 1,
+          sizeUnit: SizeUnit.lb,
+          status: ProductStatus.active,
+        },
+      });
+
+      await prisma.batchCapacityPool.create({
+        data: {
+          creationEventId,
+          productionQuantity: 1,
+          availableQuantity: 1,
+        },
+      });
+
+      const window = {
+        start_ts: pickupStart.toISOString(),
+        end_ts: pickupEnd.toISOString(),
+        day_of_week: "saturday",
+      };
+
+      const batchA = await prisma.batch.create({
+        data: {
+          productId: product.id,
+          creationEventId,
+          pickupLocationId: pickupA.id,
+          mode: BatchMode.batch,
+          productionQuantity: null,
+          availableQuantity: null,
+          openAt,
+          closeAt,
+          readyAt,
+          effectivePickupWindow: window,
+          status: BatchStatus.open,
+        },
+      });
+      batchIdA = batchA.id;
+
+      const batchB = await prisma.batch.create({
+        data: {
+          productId: product.id,
+          creationEventId,
+          pickupLocationId: pickupB.id,
+          mode: BatchMode.batch,
+          productionQuantity: null,
+          availableQuantity: null,
+          openAt,
+          closeAt,
+          readyAt,
+          effectivePickupWindow: window,
+          status: BatchStatus.open,
+        },
+      });
+      batchIdB = batchB.id;
+    });
+
+    afterAll(async () => {
+      await prisma.person.delete({ where: { id: producerId } }).catch(() => {});
+      await prisma.$disconnect();
+    });
+
+    async function resetPool() {
+      await prisma.batchCapacityPool.update({
+        where: { creationEventId },
+        data: { availableQuantity: 1 },
+      });
+    }
+
+    it("allows only one reservation across two rows sharing a pool", async () => {
+      await resetPool();
+
+      const results = await Promise.allSettled([
+        prisma.$transaction((tx) =>
+          reserveBatchStock(tx, { batchId: batchIdA, quantity: 1 }),
+        ),
+        prisma.$transaction((tx) =>
+          reserveBatchStock(tx, { batchId: batchIdB, quantity: 1 }),
+        ),
+      ]);
+
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+
+      const pool = await prisma.batchCapacityPool.findUniqueOrThrow({
+        where: { creationEventId },
+      });
+      expect(pool.availableQuantity).toBe(0);
+    });
+  },
+);

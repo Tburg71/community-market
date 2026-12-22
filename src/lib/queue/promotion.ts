@@ -1,5 +1,6 @@
 import type { Prisma, QueueEntry } from "@prisma/client";
 
+import { lockCapacityPoolForUpdate } from "@/lib/batch/capacity-pool";
 import {
   BatchStockError,
   lockBatchRowForUpdate,
@@ -187,7 +188,9 @@ export async function promoteQueueEntriesForBatch(
           });
         }
 
-        const available = row.available_quantity ?? 0;
+        const pool = await lockCapacityPoolForUpdate(tx, row.creation_event_id);
+        const available =
+          pool?.available_quantity ?? row.available_quantity ?? 0;
         if (entry.quantity > available) {
           throw new BatchStockError("insufficient", 409);
         }

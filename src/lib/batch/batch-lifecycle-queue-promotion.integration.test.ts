@@ -29,7 +29,13 @@ vi.mock("@/lib/auction/close-job", () => ({
 }));
 
 const lockBatchRowForUpdate = vi.fn();
+const lockCapacityPoolForUpdate = vi.fn();
 const reserveBatchStock = vi.fn();
+
+vi.mock("@/lib/batch/capacity-pool", () => ({
+  lockCapacityPoolForUpdate: (...args: unknown[]) =>
+    lockCapacityPoolForUpdate(...args),
+}));
 
 vi.mock("@/lib/batch/stock-reservation", async (importOriginal) => {
   const actual =
@@ -91,6 +97,7 @@ function makeOpenBatchRow() {
 describe("batch lifecycle ↔ queue promotion (UC-S-01, UC-S-05)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    lockCapacityPoolForUpdate.mockResolvedValue(null);
     dispatchBatchOpenNotifications.mockResolvedValue({
       keywordAlertsDispatched: 0,
       productSubscriptionsDispatched: 0,
@@ -130,6 +137,7 @@ describe("batch lifecycle ↔ queue promotion (UC-S-01, UC-S-05)", () => {
 
     lockBatchRowForUpdate.mockResolvedValue({
       id: BATCH_TO_OPEN_ID,
+      creation_event_id: "evt_promo",
       mode: "batch",
       status: "open",
       available_quantity: 5,

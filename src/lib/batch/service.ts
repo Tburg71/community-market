@@ -22,6 +22,7 @@ import type {
   MultiBatchBody,
   WizardBatchBody,
 } from "./batch-validation";
+import { isRovingMultiBatchBody } from "./batch-validation";
 import {
   BATCH_CAP_SKIP_WARNING,
   buildMultiBatchPreview,
@@ -262,20 +263,48 @@ export async function createMultiBatches(
   producerId: string,
   body: MultiBatchBody,
 ): Promise<MultiBatchResult> {
+  if (isRovingMultiBatchBody(body)) {
+    const { createRovingMultiBatches } = await import("./roving-capacity-group");
+    const roving = await createRovingMultiBatches(producerId, body);
+    return {
+      creationEventId: roving.creationEventId,
+      preview: roving.preview,
+      validCount: roving.validCount,
+      skippedCount: roving.skippedCount,
+      created: roving.created,
+    };
+  }
+
+  if (!body.pickupLocationId || !body.fromDate || !body.toDate || !body.frequency) {
+    throw new BatchServiceError("Invalid multi-batch request", 422);
+  }
+
+  const legacyBody = {
+    ...body,
+    pickupLocationId: body.pickupLocationId,
+    fromDate: body.fromDate,
+    toDate: body.toDate,
+    frequency: body.frequency,
+    closePattern:
+      body.closePattern === "24h_before" || body.closePattern === "12h_before"
+        ? body.closePattern
+        : ("24h_before" as const),
+  };
+
   const { product, location, pickupHours } = await loadProductAndLocation(
     producerId,
-    body.productId,
-    body.pickupLocationId,
+    legacyBody.productId,
+    legacyBody.pickupLocationId,
   );
 
   const now = new Date();
   const sharedOpenAt = body.openAt ? new Date(body.openAt) : null;
   const built = buildMultiBatchPreview({
-    fromDate: body.fromDate,
-    toDate: body.toDate,
-    frequency: body.frequency,
-    specificDays: body.specificDays,
-    closePattern: body.closePattern,
+    fromDate: legacyBody.fromDate,
+    toDate: legacyBody.toDate,
+    frequency: legacyBody.frequency,
+    specificDays: legacyBody.specificDays,
+    closePattern: legacyBody.closePattern,
     pickupHours,
     usState: location.state,
     openAt: sharedOpenAt,
@@ -290,7 +319,7 @@ export async function createMultiBatches(
   );
   const { validCount, skippedCount } = summarizeMultiBatchPreview(preview);
 
-  if (body.previewOnly) {
+  if (legacyBody.previewOnly) {
     return {
       creationEventId: null,
       preview,
@@ -327,7 +356,7 @@ export async function createMultiBatches(
           pickupDate: row.pickupDate,
           pickupHours,
           usState: location.state,
-          closePattern: body.closePattern,
+          closePattern: legacyBody.closePattern,
           openAt: sharedOpenAt,
           now,
         });
@@ -388,6 +417,11 @@ export type BatchGroupSummary = {
   dateRangeLabel: string;
   batches: (SerializedBatch & { orderCount: number })[];
   totalOrders: number;
+  capacityPool: {
+    productionQuantity: number | null;
+    availableQuantity: number | null;
+    maxUnitsPerPickupDay: number | null;
+  } | null;
 };
 
 export async function getProducerBatchGroup(
@@ -448,6 +482,15 @@ export async function getProducerBatchGroup(
 
   const totalOrders = serialized.reduce((sum, b) => sum + b.orderCount, 0);
 
+  const pool = await prisma.batchCapacityPool.findUnique({
+    where: { creationEventId },
+    select: {
+      productionQuantity: true,
+      availableQuantity: true,
+      maxUnitsPerPickupDay: true,
+    },
+  });
+
   return {
     creationEventId,
     product: { id: product.id, name: product.name },
@@ -455,6 +498,13 @@ export async function getProducerBatchGroup(
     dateRangeLabel,
     batches: serialized,
     totalOrders,
+    capacityPool: pool
+      ? {
+          productionQuantity: pool.productionQuantity,
+          availableQuantity: pool.availableQuantity,
+          maxUnitsPerPickupDay: pool.maxUnitsPerPickupDay,
+        }
+      : null,
   };
 }
 
@@ -595,6 +645,11 @@ export async function deleteProducerBatchGroup(
     for (const row of ordered) {
       await deleteProducerBatchInTransaction(tx, row.id);
     }
+    await tx.batchCapacityPool
+      .delete({ where: { creationEventId } })
+      .catch(() => {
+        /* no pool row */
+      });
   });
 
   return { deletedCount: rows.length };
