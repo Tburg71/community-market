@@ -26,7 +26,8 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const status = parseStatusFilter(url.searchParams.get("status"));
+  const batchId = url.searchParams.get("batchId")?.trim() || undefined;
 
-  const result = await listProducerOrders(auth.userId, status);
+  const result = await listProducerOrders(auth.userId, status, { batchId });
   return NextResponse.json(result);
 }

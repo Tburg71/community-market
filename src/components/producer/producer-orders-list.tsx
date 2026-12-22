@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import type {
+  ProducerOrderBatchFilterHeaderDto,
   ProducerOrderListGroupDto,
   ProducerOrderListItemDto,
 } from "@/lib/order/producer-order-types";
@@ -55,9 +56,13 @@ function OrderRow({ order }: { order: ProducerOrderListItemDto }) {
 export function ProducerOrdersList({
   initialGroups,
   initialFilter,
+  batchFilterHeader,
+  batchId,
 }: {
   initialGroups: ProducerOrderListGroupDto[];
   initialFilter: OrderStatus | "all";
+  batchFilterHeader: ProducerOrderBatchFilterHeaderDto | null;
+  batchId?: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -74,16 +79,21 @@ export function ProducerOrdersList({
     async (next: OrderStatus | "all") => {
       setLoading(true);
       try {
-        const qs = next === "all" ? "" : `?status=${next}`;
-        const res = await fetch(`/api/producer/orders${qs}`);
+        const params = new URLSearchParams();
+        if (next !== "all") params.set("status", next);
+        if (batchId) params.set("batchId", batchId);
+        const qs = params.toString();
+        const res = await fetch(`/api/producer/orders${qs ? `?${qs}` : ""}`);
         if (!res.ok) return;
-        const data = (await res.json()) as { groups: ProducerOrderListGroupDto[] };
+        const data = (await res.json()) as {
+          groups: ProducerOrderListGroupDto[];
+        };
         setGroups(data.groups);
       } finally {
         setLoading(false);
       }
     },
-    [],
+    [batchId],
   );
 
   const onFilter = (next: OrderStatus | "all") => {
@@ -94,6 +104,7 @@ export function ProducerOrdersList({
     } else {
       params.set("status", next);
     }
+    if (batchId) params.set("batchId", batchId);
     const query = params.toString();
     router.replace(query ? `/producer/orders?${query}` : "/producer/orders", {
       scroll: false,
@@ -105,6 +116,33 @@ export function ProducerOrdersList({
 
   return (
     <div className="flex flex-col gap-4">
+      {batchFilterHeader ? (
+        <div className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-neutral-900">
+                {batchFilterHeader.productName}
+              </p>
+              <p className="text-sm text-neutral-600">
+                {batchFilterHeader.subtitleLine}
+              </p>
+            </div>
+            <Link
+              href={`/producer/batches/${batchFilterHeader.batchId}`}
+              className="shrink-0 text-sm font-semibold text-primary"
+            >
+              Batch
+            </Link>
+          </div>
+          <Link
+            href="/producer/orders"
+            className="text-sm font-semibold text-neutral-600"
+          >
+            Show all orders
+          </Link>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <button

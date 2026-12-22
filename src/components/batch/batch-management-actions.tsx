@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -241,6 +242,13 @@ export function BatchManagementActions({
           ? "No orders on this batch yet."
           : `${orderCount} order${orderCount === 1 ? "" : "s"} on this batch (${activeOrderCount} active).`}
       </p>
+
+      <Link
+        href={`/producer/orders?batchId=${batchId}`}
+        className="min-h-11 rounded-md border border-primary px-4 py-2 text-center text-sm font-semibold text-primary"
+      >
+        View orders for this batch
+      </Link>
 
       {message ? (
         <p
