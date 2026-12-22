@@ -30,6 +30,21 @@ export type MultiBatchPreviewRow = {
   pickupEnd: string | null;
 };
 
+export type MultiBatchPreviewRowKeyed = MultiBatchPreviewRow & {
+  pickupLocationId?: string;
+};
+
+/** Stable React list key; include location when multiple previews share a pickup date. */
+export function multiBatchPreviewRowReactKey(
+  row: Pick<MultiBatchPreviewRowKeyed, "pickupDate" | "pickupLocationId">,
+  index?: number,
+): string {
+  const base = row.pickupLocationId
+    ? `${row.pickupDate}-${row.pickupLocationId}`
+    : row.pickupDate;
+  return index === undefined ? base : `${base}-${index}`;
+}
+
 export type MultiBatchPreviewInput = {
   pickupDates: string[];
   pickupHours: PickupHoursWindow[];

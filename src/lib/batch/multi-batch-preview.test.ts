@@ -4,7 +4,11 @@ import {
   BATCH_CLOSE_IN_PAST_MESSAGE,
   BATCH_PICKUP_IN_PAST_MESSAGE,
 } from "./types";
-import { buildMultiBatchPreview, PICKUP_HOURS_MISMATCH_WARNING } from "./multi-batch-preview";
+import {
+  buildMultiBatchPreview,
+  multiBatchPreviewRowReactKey,
+  PICKUP_HOURS_MISMATCH_WARNING,
+} from "./multi-batch-preview";
 
 describe("buildMultiBatchPreview", () => {
   const pickupHours = [
@@ -97,5 +101,30 @@ describe("buildMultiBatchPreview", () => {
     });
 
     expect(preview[0]?.warning).toBe(PICKUP_HOURS_MISMATCH_WARNING);
+  });
+});
+
+describe("multiBatchPreviewRowReactKey", () => {
+  it("keeps keys unique when multiple locations share the same pickup date", () => {
+    const now = new Date("2026-12-01T12:00:00.000Z");
+    const pickupHours = [
+      { day_of_week: "wednesday" as const, start_time: "09:00", end_time: "12:00" },
+    ];
+    const built = buildMultiBatchPreview({
+      fromDate: "2026-12-23",
+      toDate: "2026-12-23",
+      frequency: "daily",
+      closePattern: "24h_before",
+      pickupHours,
+      usState: "IL",
+      now,
+    });
+    const merged = [
+      ...built.preview.map((row) => ({ ...row, pickupLocationId: "loc-a" })),
+      ...built.preview.map((row) => ({ ...row, pickupLocationId: "loc-b" })),
+    ];
+    const keys = merged.map((row) => multiBatchPreviewRowReactKey(row));
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
   });
 });

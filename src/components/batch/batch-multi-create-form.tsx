@@ -8,7 +8,8 @@ import { useEffect, useMemo, useState } from "react";
 import { validateBatchCreateScheduleClient } from "@/lib/batch/batch-schedule";
 import {
   buildMultiBatchPreview,
-  type MultiBatchPreviewRow,
+  multiBatchPreviewRowReactKey,
+  type MultiBatchPreviewRowKeyed,
 } from "@/lib/batch/multi-batch-preview";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
 import type { MultiBatchFrequency } from "@/lib/batch/multi-batch-dates";
@@ -62,7 +63,7 @@ function addDaysYmd(base: string, days: number): string {
 }
 
 function formatPreviewPickup(
-  row: MultiBatchPreviewRow,
+  row: MultiBatchPreviewRowKeyed,
   timeZone: string,
 ): string {
   if (!row.pickupStart) return row.pickupDate;
@@ -133,13 +134,21 @@ export function BatchMultiCreateForm({
 
   const preview = useMemo(() => {
     if (!fromDate || !toDate || fromDate > toDate) {
-      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+      return {
+        preview: [] as MultiBatchPreviewRowKeyed[],
+        validCount: 0,
+        skippedCount: 0,
+      };
     }
     if (capacitySharing) {
       if (rovingLocations.length < 2) {
-        return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+        return {
+          preview: [] as MultiBatchPreviewRowKeyed[],
+          validCount: 0,
+          skippedCount: 0,
+        };
       }
-      let previewRows: MultiBatchPreviewRow[] = [];
+      let previewRows: MultiBatchPreviewRowKeyed[] = [];
       let validCount = 0;
       let skippedCount = 0;
       for (const loc of rovingLocations) {
@@ -155,7 +164,12 @@ export function BatchMultiCreateForm({
             usState: loc.usState,
             openAt: sharedOpenAt,
           });
-          previewRows = previewRows.concat(built.preview);
+          previewRows = previewRows.concat(
+            built.preview.map((row) => ({
+              ...row,
+              pickupLocationId: loc.id,
+            })),
+          );
           validCount += built.validCount;
           skippedCount += built.skippedCount;
         } catch {
@@ -165,7 +179,11 @@ export function BatchMultiCreateForm({
       return { preview: previewRows, validCount, skippedCount };
     }
     if (!selectedLocation) {
-      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+      return {
+        preview: [] as MultiBatchPreviewRowKeyed[],
+        validCount: 0,
+        skippedCount: 0,
+      };
     }
     try {
       return buildMultiBatchPreview({
@@ -180,7 +198,11 @@ export function BatchMultiCreateForm({
         openAt: sharedOpenAt,
       });
     } catch {
-      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+      return {
+        preview: [] as MultiBatchPreviewRowKeyed[],
+        validCount: 0,
+        skippedCount: 0,
+      };
     }
   }, [
     capacitySharing,
@@ -590,7 +612,7 @@ export function BatchMultiCreateForm({
           <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto">
             {preview.preview.map((row) => (
               <li
-                key={row.pickupDate}
+                key={multiBatchPreviewRowReactKey(row)}
                 className={`rounded-md px-2 py-2 text-sm ${
                   row.valid
                     ? "bg-neutral-50 text-neutral-800"
