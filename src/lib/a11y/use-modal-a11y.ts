@@ -18,22 +18,38 @@ type Options = {
 export function useModalA11y({ open, onClose, closeDisabled = false }: Options) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const closeDisabledRef = useRef(closeDisabled);
+  closeDisabledRef.current = closeDisabled;
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (wasOpenRef.current) {
+        previousFocusRef.current?.focus();
+        wasOpenRef.current = false;
+      }
+      return;
+    }
 
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
 
-    const panel = panelRef.current;
-    if (panel) {
-      focusFirstElement(panel);
+    if (justOpened) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+      const panel = panelRef.current;
+      if (panel) {
+        focusFirstElement(panel);
+      }
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !closeDisabled) {
+      if (event.key === "Escape" && !closeDisabledRef.current) {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       const trapRoot = panelRef.current;
@@ -45,9 +61,8 @@ export function useModalA11y({ open, onClose, closeDisabled = false }: Options) 
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      previousFocusRef.current?.focus();
     };
-  }, [open, onClose, closeDisabled]);
+  }, [open, closeDisabled]);
 
   return panelRef;
 }
