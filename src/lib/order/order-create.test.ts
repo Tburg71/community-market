@@ -14,6 +14,14 @@ import {
 const reserveBatchStock = vi.fn();
 const batchHasActiveBids = vi.fn();
 
+const resolveEffectiveBatchAvailableQuantity = vi.fn();
+
+vi.mock("@/lib/batch/capacity-pool", () => ({
+  resolveEffectiveBatchAvailableQuantity: (
+    ...args: unknown[]
+  ) => resolveEffectiveBatchAvailableQuantity(...args),
+}));
+
 vi.mock("@/lib/batch/stock-reservation", () => ({
   BatchStockError: class BatchStockError extends Error {
     status = 409;
@@ -69,6 +77,7 @@ const closeFuture = new Date("2026-12-20T12:00:00.000Z");
 function mockBatch(overrides: Record<string, unknown> = {}) {
   return {
     id: "batch_1",
+    creationEventId: "evt_1",
     productId: "prod_1",
     status: "open",
     paused: false,
@@ -119,6 +128,7 @@ describe("createBuyNowOrder", () => {
     vi.mocked(prisma.batch.findUnique).mockResolvedValue(mockBatch() as never);
     vi.mocked(prisma.order.findFirst).mockResolvedValue(null);
     batchHasActiveBids.mockResolvedValue(false);
+    resolveEffectiveBatchAvailableQuantity.mockResolvedValue(5);
     reserveBatchStock.mockResolvedValue(undefined);
     txCreate.mockResolvedValue({
       id: "order_1",
@@ -218,6 +228,33 @@ describe("createBuyNowOrder", () => {
       message: ORDER_TRADE_NOTE_MESSAGE,
       status: 422,
     });
+  });
+
+  it("rejects quantity above pooled stock before reserving (CMC-177)", async () => {
+    vi.mocked(prisma.batch.findUnique).mockResolvedValue(
+      mockBatch({ availableQuantity: null }) as never,
+    );
+    resolveEffectiveBatchAvailableQuantity.mockResolvedValue(2);
+
+    await expect(
+      createBuyNowOrder("member_1", {
+        batchId: "batch_1",
+        productId: "prod_1",
+        quantity: 3,
+        fulfillmentMethod: "pickup",
+        paymentPreference: "cash",
+        memberNote: null,
+        saleChannel: "buy_now",
+      }),
+    ).rejects.toMatchObject({
+      message: "Only 2 available.",
+      status: 409,
+    });
+    expect(resolveEffectiveBatchAvailableQuantity).toHaveBeenCalledWith(
+      "evt_1",
+      null,
+    );
+    expect(reserveBatchStock).not.toHaveBeenCalled();
   });
 
   it("maps closed-batch errors from reserve when close_ts has passed", async () => {

@@ -33,6 +33,22 @@ export async function findCapacityPoolAvailable(
   return pool?.availableQuantity ?? null;
 }
 
+/** Per-row stock when no pool exists; pool quantity when the group shares a pool. */
+export async function resolveEffectiveBatchAvailableQuantity(
+  creationEventId: string,
+  rowAvailableQuantity: number | null,
+): Promise<number | null> {
+  const { prisma } = await import("@/lib/db");
+  const pool = await prisma.batchCapacityPool.findUnique({
+    where: { creationEventId },
+    select: { availableQuantity: true },
+  });
+  if (pool) {
+    return pool.availableQuantity;
+  }
+  return rowAvailableQuantity;
+}
+
 export async function loadCapacityPoolsByCreationEventIds(
   creationEventIds: string[],
 ): Promise<Map<string, { productionQuantity: number | null; availableQuantity: number | null }>> {

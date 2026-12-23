@@ -67,6 +67,18 @@ const closeFutureIso = new Date(Date.now() + 7 * 86_400_000)
   .replace("T", " ")
   .replace("Z", "");
 
+vi.mock("@/lib/batch/capacity-pool", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/batch/capacity-pool")>();
+  return {
+    ...actual,
+    resolveEffectiveBatchAvailableQuantity: vi
+      .fn()
+      .mockImplementation(
+        async (_creationEventId: string, rowQty: number | null) => rowQty,
+      ),
+  };
+});
+
 vi.mock("@/lib/db", () => ({
   prisma: {
     person: {
@@ -78,6 +90,7 @@ vi.mock("@/lib/db", () => ({
     batch: {
       findUnique: vi.fn().mockResolvedValue({
         id: "batch_1",
+        creationEventId: "evt_1",
         productId: "prod_1",
         status: "open",
         paused: false,
