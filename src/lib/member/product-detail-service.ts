@@ -73,6 +73,9 @@ export type ProductDetailDto = {
   }>;
   deliveryLines: ReturnType<typeof productDetailDeliveryLines>;
   batches: ProductDetailBatch[];
+  /** All open MTO offering batches (e.g. one per roving location). */
+  mtoOfferings: ProductDetailMtoOffering[];
+  /** Primary offering for backward compatibility — first buyable, else first. */
   mtoOffering: ProductDetailMtoOffering | null;
   subscribed: boolean;
   producerSkills: string[];
@@ -258,13 +261,20 @@ export async function loadMemberProductDetail(
       (batch.mode === "made_to_order" && batch.sourceOfferingBatchId == null),
   );
 
-  const mtoOfferingRow = listingBatches.find(
+  const mtoOfferingRows = listingBatches.filter(
     (b) => b.mode === "made_to_order" && b.leadTimeDays != null,
   );
 
-  const mtoDynamicCapacity = mtoOfferingRow
-    ? await loadMtoOfferingDynamicCapacity(mtoOfferingRow.id, detailNow)
-    : null;
+  const mtoDynamicCapacityByBatchId = new Map<
+    string,
+    Awaited<ReturnType<typeof loadMtoOfferingDynamicCapacity>>
+  >();
+  await Promise.all(
+    mtoOfferingRows.map(async (row) => {
+      const capacity = await loadMtoOfferingDynamicCapacity(row.id, detailNow);
+      mtoDynamicCapacityByBatchId.set(row.id, capacity);
+    }),
+  );
 
   const capacityPools = await loadCapacityPoolsByCreationEventIds([
     ...new Set(listingBatches.map((b) => b.creationEventId)),
@@ -326,41 +336,44 @@ export async function loadMemberProductDetail(
       return ta - tb;
     });
 
-  const mtoOffering: ProductDetailMtoOffering | null = mtoOfferingRow
-    ? (() => {
-        const batch = mtoOfferingRow;
-        const acceptingOrders = isBatchAcceptingOrders({
-          status: batch.status,
-          paused: batch.paused,
-          closeAt: batch.closeAt,
-          openAt: batch.openAt,
-          now: detailNow,
-        });
-        const orderingClosed =
-          batch.status === "open" &&
-          isBatchCloseDue(batch.closeAt, detailNow);
-        const soldOut =
-          acceptingOrders &&
-          mtoDynamicCapacity != null &&
-          !mtoDynamicCapacity.hasCapacityForQuantity(1);
-        const availableQuantity = mtoDynamicCapacity?.totalRemaining ?? null;
-        return {
-          id: batch.id,
-          leadTimeDays: batch.leadTimeDays ?? 0,
-          locationLabel:
-            batch.pickupLocation.label ??
-            batch.pickupLocation.streetAddress,
-          city: batch.pickupLocation.city,
-          postalCode: batch.pickupLocation.postalCode,
-          state: batch.pickupLocation.state,
-          availableQuantity,
-          acceptingOrders,
-          orderingClosed,
-          soldOut,
-          closeAt: batch.closeAt.toISOString(),
-        };
-      })()
-    : null;
+  const mtoOfferings: ProductDetailMtoOffering[] = mtoOfferingRows.map(
+    (batch) => {
+      const mtoDynamicCapacity = mtoDynamicCapacityByBatchId.get(batch.id);
+      const acceptingOrders = isBatchAcceptingOrders({
+        status: batch.status,
+        paused: batch.paused,
+        closeAt: batch.closeAt,
+        openAt: batch.openAt,
+        now: detailNow,
+      });
+      const orderingClosed =
+        batch.status === "open" && isBatchCloseDue(batch.closeAt, detailNow);
+      const soldOut =
+        acceptingOrders &&
+        mtoDynamicCapacity != null &&
+        !mtoDynamicCapacity.hasCapacityForQuantity(1);
+      const availableQuantity = mtoDynamicCapacity?.totalRemaining ?? null;
+      return {
+        id: batch.id,
+        leadTimeDays: batch.leadTimeDays ?? 0,
+        locationLabel:
+          batch.pickupLocation.label ?? batch.pickupLocation.streetAddress,
+        city: batch.pickupLocation.city,
+        postalCode: batch.pickupLocation.postalCode,
+        state: batch.pickupLocation.state,
+        availableQuantity,
+        acceptingOrders,
+        orderingClosed,
+        soldOut,
+        closeAt: batch.closeAt.toISOString(),
+      };
+    },
+  );
+
+  const mtoOfferingBuyable = (o: ProductDetailMtoOffering) =>
+    o.acceptingOrders && !o.soldOut && !o.orderingClosed;
+  const mtoOffering =
+    mtoOfferings.find(mtoOfferingBuyable) ?? mtoOfferings[0] ?? null;
 
   const openBatchesForQueue = listingBatches
     .filter((b) => b.status === "open" && !b.paused)
@@ -396,6 +409,7 @@ export async function loadMemberProductDetail(
       person.postalCode,
     ),
     batches,
+    mtoOfferings,
     mtoOffering,
     subscribed: Boolean(subscription),
     producerSkills: skills.map((s) => s.skill),
