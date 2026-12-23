@@ -17,6 +17,7 @@ import {
 } from "@/lib/batch/batch-schedule";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
 import type { MultiBatchFrequency } from "@/lib/batch/multi-batch-dates";
+import { closePatternAfterCapacitySharingToggle } from "@/lib/batch/multi-batch-close-pattern";
 import type {
   MtoListingClosePattern,
   PickupDerivedClosePattern,
@@ -496,17 +497,21 @@ export function BatchMultiCreateForm({
           />
           <span className="text-sm">Batch (fixed quantity)</span>
         </label>
-        <label
-          className={`flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3 ${capacitySharing ? "opacity-50" : ""}`}
-        >
+        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
           <input
             type="radio"
             name="multiBatchMode"
             checked={mode === "made_to_order"}
             onChange={() => {
               setMode("made_to_order");
-              setClosePattern(
-                capacitySharing ? "60d_after_open" : "24h_before",
+              setClosePattern((prev) =>
+                capacitySharing
+                  ? closePatternAfterCapacitySharingToggle(
+                      true,
+                      "made_to_order",
+                      prev,
+                    )
+                  : "24h_before",
               );
             }}
           />
@@ -519,10 +524,11 @@ export function BatchMultiCreateForm({
           type="checkbox"
           checked={capacitySharing}
           onChange={(e) => {
-            setCapacitySharing(e.target.checked);
-            if (e.target.checked) {
-              setMode("batch");
-            }
+            const checked = e.target.checked;
+            setCapacitySharing(checked);
+            setClosePattern((prev) =>
+              closePatternAfterCapacitySharingToggle(checked, mode, prev),
+            );
           }}
           disabled={locations.length < 2}
         />
