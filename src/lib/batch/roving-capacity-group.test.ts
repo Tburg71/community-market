@@ -21,6 +21,22 @@ describe("parseMultiBatchBody capacity sharing", () => {
     }
   });
 
+  it("accepts roving made-to-order with MTO listing close pattern", () => {
+    const parsed = parseMultiBatchBody({
+      productId: "p1",
+      mode: "made_to_order",
+      capacitySharing: true,
+      locationIds: ["loc_a", "loc_b"],
+      leadTimeDays: 3,
+      closePattern: "60d_after_open",
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(isRovingMultiBatchBody(parsed.value)).toBe(true);
+      expect(parsed.value.mode).toBe("made_to_order");
+    }
+  });
+
   it("rejects capacity sharing with a single location", () => {
     const parsed = parseMultiBatchBody({
       productId: "p1",
