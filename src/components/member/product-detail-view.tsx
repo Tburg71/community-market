@@ -708,17 +708,6 @@ export function ProductDetailView({ productId }: { productId: string }) {
             ))}
           </ul>
         )}
-        {showExpand ? (
-          <button
-            type="button"
-            className="mt-2 min-h-11 text-sm font-semibold text-primary"
-            onClick={() => setExpandedBatches((v) => !v)}
-          >
-            {expandedBatches
-              ? "Show fewer"
-              : `Show all ${detail.batches.length} dates`}
-          </button>
-        ) : null}
         {detail.batches.length > 0 &&
         (detail.canJoinQueue || detail.memberQueueEntry) ? (
           <div id="join-queue" className="mt-3">
@@ -732,16 +721,29 @@ export function ProductDetailView({ productId }: { productId: string }) {
             />
           </div>
         ) : null}
-        <button
-          type="button"
-          disabled={notifyPending || subscribed}
-          onClick={() => void notifyMe()}
-          className="mt-3 min-h-11 text-sm font-semibold text-primary disabled:opacity-50"
-        >
-          {subscribed
-            ? "Notify me — subscribed"
-            : "No date works? Notify me instead"}
-        </button>
+        <div className="mt-3 flex flex-col gap-3">
+          {showExpand ? (
+            <button
+              type="button"
+              className="min-h-11 text-left text-sm font-semibold text-primary"
+              onClick={() => setExpandedBatches((v) => !v)}
+            >
+              {expandedBatches
+                ? "Show fewer"
+                : `Show all ${detail.batches.length} dates`}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={notifyPending || subscribed}
+            onClick={() => void notifyMe()}
+            className="min-h-11 text-left text-sm font-semibold text-primary disabled:opacity-50"
+          >
+            {subscribed
+              ? "Notify me — subscribed"
+              : "No date works? Notify me instead"}
+          </button>
+        </div>
       </section>
 
       <section>

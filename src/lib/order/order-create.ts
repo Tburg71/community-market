@@ -1,5 +1,6 @@
 import type { PaymentPref, Prisma } from "@prisma/client";
 
+import { resolveEffectiveBatchAvailableQuantity } from "@/lib/batch/capacity-pool";
 import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { BatchStockError, reserveBatchStock } from "@/lib/batch/stock-reservation";
 import { resolveEffectiveProductDelivery } from "@/lib/delivery-config/inheritance";
@@ -163,12 +164,13 @@ export async function createMemberProductOrder(
     throw new OrderServiceError(ORDER_DUPLICATE_BATCH_MESSAGE, 409);
   }
 
-  if (batch.mode === "batch" && batch.availableQuantity != null) {
-    if (body.quantity > batch.availableQuantity) {
-      throw new OrderServiceError(
-        `Only ${batch.availableQuantity} available.`,
-        409,
-      );
+  if (batch.mode === "batch") {
+    const available = await resolveEffectiveBatchAvailableQuantity(
+      batch.creationEventId,
+      batch.availableQuantity,
+    );
+    if (available != null && body.quantity > available) {
+      throw new OrderServiceError(`Only ${available} available.`, 409);
     }
   }
 

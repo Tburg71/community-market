@@ -336,14 +336,29 @@ const multiBatchBodySchema = z
         });
       }
       if (data.mode === "made_to_order") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            "Made-to-order offerings are created one at a time, not from a date range.",
-          path: ["mode"],
-        });
-      }
-      if (!data.fromDate || !data.toDate || !data.frequency) {
+        if (data.leadTimeDays == null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: MTO_LEAD_TIME_REQUIRED_MESSAGE,
+            path: ["leadTimeDays"],
+          });
+        }
+        if (!data.fromDate || !data.toDate) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Listing date range is required",
+            path: ["fromDate"],
+          });
+        }
+        if (data.productionQuantity != null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Made-to-order offerings use per-day caps, not production quantity.",
+            path: ["productionQuantity"],
+          });
+        }
+      } else if (!data.fromDate || !data.toDate || !data.frequency) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "Date range is required",
@@ -351,15 +366,17 @@ const multiBatchBodySchema = z
         });
         return;
       }
-      if (
-        data.closePattern !== "24h_before" &&
-        data.closePattern !== "12h_before"
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Invalid close pattern for batch mode",
-          path: ["closePattern"],
-        });
+      if (data.mode === "batch") {
+        if (
+          data.closePattern !== "24h_before" &&
+          data.closePattern !== "12h_before"
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Invalid close pattern for batch mode",
+            path: ["closePattern"],
+          });
+        }
       }
     } else {
       if (!data.locationIds || data.locationIds.length < 2) {

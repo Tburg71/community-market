@@ -68,6 +68,42 @@ describe("createMultiBatches", () => {
     vi.useRealTimers();
   });
 
+  it("returns single MTO offering preview for legacy single-location week create", async () => {
+    vi.mocked(prisma.product.findFirst).mockResolvedValue({
+      id: "p1",
+      producerId: "prod1",
+      status: "active",
+    } as never);
+    vi.mocked(prisma.pickupLocation.findFirst).mockResolvedValue({
+      id: "l1",
+      state: "IL",
+      status: "active",
+      pickupHours,
+    } as never);
+
+    const now = new Date("2026-12-02T18:00:00.000Z");
+    vi.setSystemTime(now);
+
+    const result = await createMultiBatches("prod1", {
+      productId: "p1",
+      pickupLocationId: "l1",
+      mode: "made_to_order",
+      leadTimeDays: 3,
+      fromDate: "2026-12-10",
+      toDate: "2026-12-20",
+      closePattern: "60d_after_open",
+      previewOnly: true,
+    });
+
+    expect(result.created).toHaveLength(0);
+    expect(result.validCount).toBe(1);
+    expect(result.preview[0]?.openAt).toBeTruthy();
+    expect(result.preview[0]?.closeAt).toBeTruthy();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
+  });
+
   it("rejects when no valid batches exist", async () => {
     vi.mocked(prisma.product.findFirst).mockResolvedValue({
       id: "p1",

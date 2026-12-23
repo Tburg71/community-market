@@ -14,6 +14,7 @@ import { parsePickupHoursJson } from "@/lib/pickup-location/validation";
 import {
   computeBatchSchedule,
   computeMtoOfferingListingSchedule,
+  zonedDateTimeToUtc,
 } from "./batch-schedule";
 import type { MtoListingClosePattern } from "./types";
 import type {
@@ -259,6 +260,122 @@ export async function createBatch(
   return serializeBatch(batch);
 }
 
+function parseYmd(ymd: string): { year: number; month: number; day: number } {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return { year, month, day };
+}
+
+function buildSingleLocationMtoListingSchedule(
+  body: MultiBatchBody,
+  usState: string,
+  now: Date,
+) {
+  const timeZone = timezoneForUsState(usState);
+  const fromParts = parseYmd(body.fromDate!);
+  const toParts = parseYmd(body.toDate!);
+  const defaultOpenAt = zonedDateTimeToUtc(
+    fromParts.year,
+    fromParts.month,
+    fromParts.day,
+    0,
+    0,
+    timeZone,
+  );
+  const openAtInput = body.openAt ? new Date(body.openAt) : defaultOpenAt;
+  const explicitCloseAt = body.closeAt
+    ? new Date(body.closeAt)
+    : zonedDateTimeToUtc(
+        toParts.year,
+        toParts.month,
+        toParts.day,
+        23,
+        59,
+        timeZone,
+      );
+
+  return computeMtoOfferingListingSchedule({
+    usState,
+    closePattern: "explicit",
+    explicitCloseAt,
+    openAt: openAtInput,
+    now,
+  });
+}
+
+async function createSingleLocationMtoOffering(
+  producerId: string,
+  body: MultiBatchBody,
+): Promise<MultiBatchResult> {
+  if (!body.pickupLocationId || !body.fromDate || !body.toDate) {
+    throw new BatchServiceError("Invalid made-to-order request", 422);
+  }
+  if (body.leadTimeDays == null) {
+    throw new BatchServiceError("Lead time is required for made-to-order.", 422);
+  }
+
+  const { location } = await loadProductAndLocation(
+    producerId,
+    body.productId,
+    body.pickupLocationId,
+  );
+
+  const now = new Date();
+  let listing: ReturnType<typeof buildSingleLocationMtoListingSchedule>;
+  try {
+    listing = buildSingleLocationMtoListingSchedule(body, location.state, now);
+  } catch (error) {
+    mapScheduleError(error);
+  }
+
+  const previewRow: MultiBatchPreviewRow = {
+    pickupDate: body.fromDate,
+    dayOfWeek: "monday",
+    valid: true,
+    warning: null,
+    error: null,
+    openAt: listing.openAt.toISOString(),
+    closeAt: listing.closeAt.toISOString(),
+    pickupStart: null,
+    pickupEnd: null,
+  };
+
+  if (body.previewOnly) {
+    return {
+      creationEventId: null,
+      preview: [previewRow],
+      validCount: 1,
+      skippedCount: 0,
+      created: [],
+    };
+  }
+
+  await assertCanAddBatchForProduct(producerId, body.productId);
+
+  const created = await createBatch(producerId, {
+    productId: body.productId,
+    pickupLocationId: body.pickupLocationId,
+    mode: "made_to_order",
+    productionQuantity: null,
+    leadTimeDays: body.leadTimeDays,
+    maxUnitsPerPickupDay: body.maxUnitsPerPickupDay ?? null,
+    maxPickupDaysAhead: body.maxPickupDaysAhead ?? null,
+    closePattern: "explicit",
+    closeAt: listing.closeAt.toISOString(),
+    openAt: listing.openAt.toISOString(),
+    pickupDate: undefined,
+    pickupWindowOverride: null,
+    notes: null,
+  });
+
+  return {
+    creationEventId: created.creationEventId,
+    preview: [previewRow],
+    validCount: 1,
+    skippedCount: 0,
+    created: [created],
+  };
+}
+
 export async function createMultiBatches(
   producerId: string,
   body: MultiBatchBody,
@@ -273,6 +390,10 @@ export async function createMultiBatches(
       skippedCount: roving.skippedCount,
       created: roving.created,
     };
+  }
+
+  if (body.mode === "made_to_order") {
+    return createSingleLocationMtoOffering(producerId, body);
   }
 
   if (!body.pickupLocationId || !body.fromDate || !body.toDate || !body.frequency) {
