@@ -52,6 +52,8 @@ function tradeProductDetail(): ProductDetailDto {
       primary: "Pickup only",
       showUpdateZip: false,
     },
+    mtoOfferings: [],
+    mtoOffering: null,
     batches: [
       {
         id: "batch_1",
