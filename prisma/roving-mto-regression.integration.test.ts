@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 
 import {
   BatchMode,
+  BatchStatus,
   ProductGrouping,
   ProductStatus,
   RoleKind,
@@ -135,6 +136,20 @@ describe.skipIf(!hasDatabase)("Roving MTO member purchase regression", () => {
     creationEventId = created.creationEventId!;
     offeringBatchIds = created.created.map((b) => b.id);
     expect(offeringBatchIds).toHaveLength(2);
+
+    // Create API schedules listing open in the future; open batches for member-path tests.
+    const listingNow = new Date();
+    const openAt = new Date(listingNow.getTime() - 3_600_000);
+    const closeAt = new Date(listingNow.getTime() + 60 * 86_400_000);
+    await prisma.batch.updateMany({
+      where: { creationEventId },
+      data: {
+        status: BatchStatus.open,
+        openAt,
+        closeAt,
+        readyAt: closeAt,
+      },
+    });
   });
 
   afterAll(async () => {
