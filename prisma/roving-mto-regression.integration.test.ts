@@ -230,7 +230,7 @@ describe.skipIf(!hasDatabase)("Roving MTO member purchase regression", () => {
       if (result.kind === "ok") {
         expect(result.data.offeringBatchId).toBe(offeringBatchId);
         expect(result.data.defaultDate).toBeTruthy();
-        expect(result.data.dates.length).toBeGreaterThan(0);
+        expect(result.data.eligibleDates.length).toBeGreaterThan(0);
       }
     }
   });
