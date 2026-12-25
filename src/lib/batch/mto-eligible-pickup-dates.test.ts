@@ -7,6 +7,7 @@ import {
   MTO_DISABLED_DAY_CAP_FULL,
   MTO_DISABLED_NOT_PICKUP_DAY,
   resolveMaxPickupDaysAhead,
+  resolveMtoPickupDateAfterEligibleReload,
 } from "./mto-eligible-pickup-dates";
 import { zonedDateTimeToUtc } from "./batch-schedule";
 
@@ -157,5 +158,61 @@ describe("computeMtoEligiblePickupDates", () => {
 
     const entry = result.eligibleDates.find((e) => e.date === secondSunday);
     expect(entry?.remainingUnits).toBe(3);
+  });
+});
+
+describe("resolveMtoPickupDateAfterEligibleReload", () => {
+  const eligibleDates = [
+    { date: "2026-06-14", remainingUnits: 10 },
+    { date: "2026-06-21", remainingUnits: 5 },
+    { date: "2026-06-28", remainingUnits: 8 },
+  ];
+
+  it("uses default when there is no prior selection", () => {
+    expect(
+      resolveMtoPickupDateAfterEligibleReload({
+        eligibleDates,
+        defaultDate: "2026-06-14",
+        previousSelection: null,
+      }),
+    ).toEqual({ date: "2026-06-14", bumpedFromPrevious: false });
+  });
+
+  it("keeps the user's date when it remains eligible", () => {
+    expect(
+      resolveMtoPickupDateAfterEligibleReload({
+        eligibleDates,
+        defaultDate: "2026-06-14",
+        previousSelection: "2026-06-28",
+      }),
+    ).toEqual({ date: "2026-06-28", bumpedFromPrevious: false });
+  });
+
+  it("bumps to the next eligible date after the prior selection when capacity fails", () => {
+    const withoutMiddle = [
+      { date: "2026-06-14", remainingUnits: 10 },
+      { date: "2026-06-28", remainingUnits: 8 },
+    ];
+    expect(
+      resolveMtoPickupDateAfterEligibleReload({
+        eligibleDates: withoutMiddle,
+        defaultDate: "2026-06-14",
+        previousSelection: "2026-06-21",
+      }),
+    ).toEqual({ date: "2026-06-28", bumpedFromPrevious: true });
+  });
+
+  it("falls back to the earliest eligible date when nothing remains after the prior selection", () => {
+    const onlyEarlier = [
+      { date: "2026-06-14", remainingUnits: 10 },
+      { date: "2026-06-21", remainingUnits: 5 },
+    ];
+    expect(
+      resolveMtoPickupDateAfterEligibleReload({
+        eligibleDates: onlyEarlier,
+        defaultDate: "2026-06-14",
+        previousSelection: "2026-06-28",
+      }),
+    ).toEqual({ date: "2026-06-14", bumpedFromPrevious: true });
   });
 });

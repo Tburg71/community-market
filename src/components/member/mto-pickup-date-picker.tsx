@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { addCalendarDaysYmd } from "@/lib/batch/multi-batch-dates";
@@ -9,6 +10,7 @@ import {
   MTO_DISABLED_DAY_CAP_FULL,
   MTO_DISABLED_NOT_PICKUP_DAY,
   MTO_DISABLED_OFFERING_STOCK,
+  resolveMtoPickupDateAfterEligibleReload,
 } from "@/lib/batch/mto-eligible-pickup-dates";
 
 type EligiblePayload = {
@@ -61,6 +63,9 @@ export function MtoPickupDatePicker({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [capacityBumpWarning, setCapacityBumpWarning] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     const res = await fetch(
@@ -82,11 +87,19 @@ export function MtoPickupDatePicker({
         const payload = await load();
         if (cancelled) return;
         setData(payload);
-        const nextDate =
-          payload.defaultDate &&
-          payload.eligibleDates.some((e) => e.date === payload.defaultDate)
-            ? payload.defaultDate
-            : (payload.eligibleDates[0]?.date ?? null);
+        const { date: nextDate, bumpedFromPrevious } =
+          resolveMtoPickupDateAfterEligibleReload({
+            eligibleDates: payload.eligibleDates,
+            defaultDate: payload.defaultDate,
+            previousSelection: selectedDate,
+          });
+        if (bumpedFromPrevious && selectedDate && nextDate) {
+          setCapacityBumpWarning(
+            `Pickup date changed to ${formatPickupDateLabel(nextDate)} because ${formatPickupDateLabel(selectedDate)} doesn't have enough capacity for this quantity.`,
+          );
+        } else {
+          setCapacityBumpWarning(null);
+        }
         onSelectedDateChange(nextDate);
         setLoading(false);
       } catch (err) {
@@ -102,7 +115,7 @@ export function MtoPickupDatePicker({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset selection when API default changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- preserve selection across quantity refetch; read selectedDate at refetch time only
   }, [load, quantity]);
 
   const dayRows = useMemo(() => {
@@ -149,6 +162,15 @@ export function MtoPickupDatePicker({
       <h2 className="text-xs font-bold tracking-wide text-neutral-500">
         PICKUP DATE
       </h2>
+      {capacityBumpWarning ? (
+        <p
+          className="flex items-start gap-2 rounded-md bg-secondary/15 px-3 py-2 text-sm text-secondary"
+          role="alert"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>{capacityBumpWarning}</span>
+        </p>
+      ) : null}
       <p className="text-sm font-semibold text-neutral-900">{selectedLabel}</p>
       <button
         type="button"
@@ -177,6 +199,7 @@ export function MtoPickupDatePicker({
                   aria-pressed={isSelected}
                   onClick={() => {
                     if (!row.eligible) return;
+                    setCapacityBumpWarning(null);
                     onSelectedDateChange(row.date);
                     setExpanded(false);
                   }}
