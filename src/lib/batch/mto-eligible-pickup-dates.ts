@@ -203,3 +203,35 @@ export function noonUtcForLocalDate(dateStr: string, usState: string): Date {
   const { year, month, day } = parseYmd(dateStr);
   return zonedDateTimeToUtc(year, month, day, 12, 0, timeZone);
 }
+
+/** After eligible dates reload (e.g. quantity change), keep the user's date when still valid. */
+export function resolveMtoPickupDateAfterEligibleReload(params: {
+  eligibleDates: MtoEligiblePickupDateEntry[];
+  defaultDate: string | null;
+  previousSelection: string | null;
+}): { date: string | null; bumpedFromPrevious: boolean } {
+  const { eligibleDates, defaultDate, previousSelection } = params;
+  const eligibleDateKeys = new Set(eligibleDates.map((e) => e.date));
+
+  const initialDefault =
+    defaultDate && eligibleDateKeys.has(defaultDate)
+      ? defaultDate
+      : (eligibleDates[0]?.date ?? null);
+
+  if (!previousSelection) {
+    return { date: initialDefault, bumpedFromPrevious: false };
+  }
+
+  if (eligibleDateKeys.has(previousSelection)) {
+    return { date: previousSelection, bumpedFromPrevious: false };
+  }
+
+  const nextAfterPrevious = eligibleDates.find(
+    (e) => e.date > previousSelection,
+  );
+  const bumpedTo = nextAfterPrevious?.date ?? eligibleDates[0]?.date ?? null;
+  return {
+    date: bumpedTo,
+    bumpedFromPrevious: bumpedTo != null && bumpedTo !== previousSelection,
+  };
+}
