@@ -12,6 +12,10 @@ import {
 } from "./mto-eligible-pickup-dates";
 import { mergeCommittedUnitsByDate } from "./mto-day-cap";
 import {
+  findMtoGroupDayCapPool,
+  loadGroupCommittedUnitsByDate,
+} from "./mto-capacity-group-day-cap";
+import {
   computeMtoDynamicSchedulableCapacity,
   type MtoDynamicSchedulableCapacity,
 } from "./mto-dynamic-capacity";
@@ -57,6 +61,16 @@ async function loadCommittedUnits(
   horizonEndDate: string,
   usState: string,
 ): Promise<Map<string, number>> {
+  const groupPool = await findMtoGroupDayCapPool(offering.creationEventId);
+  if (groupPool) {
+    return loadGroupCommittedUnitsByDate(
+      prisma,
+      groupPool,
+      earliestDate,
+      horizonEndDate,
+    );
+  }
+
   const [capRows, slices] = await Promise.all([
     prisma.mtoOfferingDayCap.findMany({
       where: {
@@ -144,6 +158,10 @@ async function computeForOffering(
   const earliestDate = computeMtoEarliestPickupDate(now, leadTimeDays, timeZone);
   const horizonEndDate = addCalendarDaysYmd(earliestDate, maxPickupDaysAhead);
 
+  const groupPool = await findMtoGroupDayCapPool(offering.creationEventId);
+  const maxUnitsPerPickupDay =
+    groupPool?.maxUnitsPerPickupDay ?? offering.maxUnitsPerPickupDay;
+
   const committedUnitsByDate = await loadCommittedUnits(
     offering,
     earliestDate,
@@ -155,7 +173,7 @@ async function computeForOffering(
     now,
     leadTimeDays,
     maxPickupDaysAhead,
-    maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
+    maxUnitsPerPickupDay,
     availableQuantity: null,
     pickupHours,
     usState: offering.pickupLocation.state,
@@ -252,6 +270,10 @@ export async function loadMtoOfferingDynamicCapacity(
   const earliestDate = computeMtoEarliestPickupDate(now, leadTimeDays, timeZone);
   const horizonEndDate = addCalendarDaysYmd(earliestDate, maxPickupDaysAhead);
 
+  const groupPool = await findMtoGroupDayCapPool(offering.creationEventId);
+  const maxUnitsPerPickupDay =
+    groupPool?.maxUnitsPerPickupDay ?? offering.maxUnitsPerPickupDay;
+
   const committedUnitsByDate = await loadCommittedUnits(
     offering,
     earliestDate,
@@ -263,7 +285,7 @@ export async function loadMtoOfferingDynamicCapacity(
     now,
     leadTimeDays,
     maxPickupDaysAhead,
-    maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
+    maxUnitsPerPickupDay,
     pickupHours,
     usState: offering.pickupLocation.state,
     listingOpenAt: offering.openAt,

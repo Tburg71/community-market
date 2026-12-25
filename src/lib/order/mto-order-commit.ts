@@ -6,8 +6,13 @@ import {
   sumOrderQuantitiesForPickupLocalDate,
 } from "@/lib/batch/mto-day-cap";
 import {
+  findMtoGroupDayCapPoolInTx,
+  loadGroupCommittedUnitsByDate,
+} from "@/lib/batch/mto-capacity-group-day-cap";
+import {
   incrementMtoDayCapCommittedUnits,
   lockMtoOfferingDayCapForUpdate,
+  resolveGroupCommittedForPickupDateInTx,
 } from "@/lib/batch/mto-day-cap-reservation";
 import {
   computeMtoEarliestPickupDate,
@@ -117,9 +122,16 @@ export async function assertMtoPickupDateEligible(input: {
   now: Date;
   systemMtoMaxPickupDaysAhead: number;
   committedUnitsByDate: ReadonlyMap<string, number>;
+  maxUnitsPerPickupDay: number | null;
 }): Promise<void> {
-  const { offering, pickupLocalDate, quantity, now, systemMtoMaxPickupDaysAhead } =
-    input;
+  const {
+    offering,
+    pickupLocalDate,
+    quantity,
+    now,
+    systemMtoMaxPickupDaysAhead,
+    maxUnitsPerPickupDay,
+  } = input;
   const pickupHours = parsePickupHoursJson(offering.pickupLocation.pickupHours);
   if (!pickupHours?.length) {
     throw new OrderServiceError(
@@ -147,7 +159,7 @@ export async function assertMtoPickupDateEligible(input: {
     now,
     leadTimeDays,
     maxPickupDaysAhead,
-    maxUnitsPerPickupDay: offering.maxUnitsPerPickupDay,
+    maxUnitsPerPickupDay,
     availableQuantity: null,
     pickupHours,
     usState: offering.pickupLocation.state,
@@ -233,33 +245,62 @@ export async function lockAndValidateMtoOfferingInTx(
   );
   const horizonEndDate = addCalendarDaysYmd(earliestDate, maxPickupDaysAhead);
 
-  const { committedUnitsByDate, slices } =
-    await loadCommittedUnitsForOfferingInTx(
+  const groupPool = await findMtoGroupDayCapPoolInTx(tx, offering.creationEventId);
+  const maxUnitsPerPickupDay =
+    groupPool?.maxUnitsPerPickupDay ?? offering.maxUnitsPerPickupDay;
+
+  const loadedOfferingCaps = groupPool
+    ? null
+    : await loadCommittedUnitsForOfferingInTx(
+        tx,
+        offering,
+        earliestDate,
+        horizonEndDate,
+      );
+
+  let committedUnitsByDate: Map<string, number>;
+  if (groupPool) {
+    committedUnitsByDate = await loadGroupCommittedUnitsByDate(
       tx,
-      offering,
+      groupPool,
       earliestDate,
       horizonEndDate,
     );
+  } else {
+    committedUnitsByDate = loadedOfferingCaps!.committedUnitsByDate;
+  }
 
-  if (offering.maxUnitsPerPickupDay != null) {
+  if (maxUnitsPerPickupDay != null) {
     const pickupLocalDateDb = new Date(`${pickupLocalDate}T00:00:00.000Z`);
-    const lockedCap = await lockMtoOfferingDayCapForUpdate(
-      tx,
-      offering.id,
-      pickupLocalDateDb,
-    );
-    const orderSum = sumOrderQuantitiesForPickupLocalDate(
-      slices,
-      pickupLocalDate,
-      offering.pickupLocation.state,
-    );
-    committedUnitsByDate.set(
-      pickupLocalDate,
-      effectiveCommittedUnitsForPickupDate(
-        lockedCap.committedUnits,
-        orderSum,
-      ),
-    );
+    if (groupPool) {
+      committedUnitsByDate.set(
+        pickupLocalDate,
+        await resolveGroupCommittedForPickupDateInTx(
+          tx,
+          groupPool,
+          pickupLocalDate,
+          pickupLocalDateDb,
+        ),
+      );
+    } else {
+      const lockedCap = await lockMtoOfferingDayCapForUpdate(
+        tx,
+        offering.id,
+        pickupLocalDateDb,
+      );
+      const orderSum = sumOrderQuantitiesForPickupLocalDate(
+        loadedOfferingCaps!.slices,
+        pickupLocalDate,
+        offering.pickupLocation.state,
+      );
+      committedUnitsByDate.set(
+        pickupLocalDate,
+        effectiveCommittedUnitsForPickupDate(
+          lockedCap.committedUnits,
+          orderSum,
+        ),
+      );
+    }
   }
 
   await assertMtoPickupDateEligible({
@@ -269,6 +310,7 @@ export async function lockAndValidateMtoOfferingInTx(
     now,
     systemMtoMaxPickupDaysAhead: systemHorizon,
     committedUnitsByDate,
+    maxUnitsPerPickupDay,
   });
 
   return offering;
@@ -290,6 +332,7 @@ export async function materializeMtoSliceAndReserve(
     quantity,
     offering.maxUnitsPerPickupDay,
     offering.pickupLocation.state,
+    offering.creationEventId,
   );
 
   const sliceBatchId = await findOrCreateMtoSliceBatch(
