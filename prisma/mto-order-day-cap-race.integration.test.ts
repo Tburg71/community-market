@@ -19,6 +19,8 @@ import {
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { pickMaterializableMtoPickupDate } from "./helpers/pick-materializable-mto-pickup-date";
+
 import { createMemberProductOrder } from "../src/lib/order/order-create";
 import { OrderServiceError } from "../src/lib/order/order-errors";
 import { MTO_PICKUP_DAY_CAPACITY_EXCEEDED_CODE } from "../src/lib/order/mto-errors";
@@ -133,18 +135,12 @@ describe.skipIf(!hasDatabase)(
       });
       offeringId = offering.id;
 
-      const { loadMtoEligiblePickupDatesByOfferingId } = await import(
-        "../src/lib/batch/mto-eligible-pickup-dates-service"
-      );
-      const eligible = await loadMtoEligiblePickupDatesByOfferingId(
+      pickupLocalDate = await pickMaterializableMtoPickupDate(
+        prisma,
         offeringId,
         1,
         now,
       );
-      if (eligible.kind !== "ok" || !eligible.data.defaultDate) {
-        throw new Error("Fixture: no eligible pickup date");
-      }
-      pickupLocalDate = eligible.data.defaultDate;
     });
 
     afterAll(async () => {
@@ -163,6 +159,12 @@ describe.skipIf(!hasDatabase)(
     });
 
     async function resetDayCap() {
+      pickupLocalDate = await pickMaterializableMtoPickupDate(
+        prisma,
+        offeringId,
+        1,
+      );
+
       await prisma.mtoOfferingDayCap.deleteMany({
         where: { offeringBatchId: offeringId },
       });

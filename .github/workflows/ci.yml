@@ -58,6 +58,7 @@ jobs:
           prisma/stock-reservation-race.integration.test.ts
           prisma/roving-mto-regression.integration.test.ts
           prisma/mto-order-day-cap-race.integration.test.ts
+          prisma/mto-cancel-reorder.integration.test.ts
           src/lib/auction/auction-lifecycle.integration.test.ts
 
   lighthouse:

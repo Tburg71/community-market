@@ -17,6 +17,8 @@ import {
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { pickMaterializableMtoPickupDate } from "./helpers/pick-materializable-mto-pickup-date";
+
 import { createMemberProductOrder } from "../src/lib/order/order-create";
 import { cancelMemberOrder } from "../src/lib/order/order-cancel";
 
@@ -116,18 +118,12 @@ describe.skipIf(!hasDatabase)("MTO cancel then reorder (integration)", () => {
     });
     offeringId = offering.id;
 
-    const { loadMtoEligiblePickupDatesByOfferingId } = await import(
-      "../src/lib/batch/mto-eligible-pickup-dates-service"
-    );
-    const eligible = await loadMtoEligiblePickupDatesByOfferingId(
+    pickupLocalDate = await pickMaterializableMtoPickupDate(
+      prisma,
       offeringId,
       1,
       now,
     );
-    if (eligible.kind !== "ok" || !eligible.data.defaultDate) {
-      throw new Error("Fixture: no eligible pickup date");
-    }
-    pickupLocalDate = eligible.data.defaultDate;
   });
 
   afterAll(async () => {
