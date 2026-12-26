@@ -9,6 +9,7 @@ import {
   MemberStickyCtaBar,
   memberStickyCtaContentPaddingStyle,
 } from "@/components/layout/member-sticky-cta-bar";
+import { OrderEditPanel } from "@/components/member/order-edit-panel";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
@@ -48,6 +49,7 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   const router = useRouter();
   const [order, setOrder] = useState(initial);
   const [toast, setToast] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -150,6 +152,20 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
         style={memberStickyCtaContentPaddingStyle(Boolean(stickyAlertMessage))}
       >
         <StatusBadge label={order.statusLabel} />
+
+        {editOpen && order.edit ? (
+          <OrderEditPanel
+            orderRef={order.ref}
+            edit={order.edit}
+            onSaved={(next) => {
+              setOrder(next);
+              setEditOpen(false);
+              showToast("Order updated.");
+              router.refresh();
+            }}
+            onCancel={() => setEditOpen(false)}
+          />
+        ) : null}
 
         <div className="flex flex-col gap-3">
           {order.items.map((item) => (
@@ -301,7 +317,28 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
 
       </main>
 
-      {order.canConfirmReceipt || order.cancellable ? (
+      {order.editable && order.edit && !editOpen ? (
+        <MemberStickyCtaBar error={stickyAlertMessage}>
+          <button
+            type="button"
+            className="flex h-11 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white"
+            onClick={() => setEditOpen(true)}
+          >
+            Edit order
+          </button>
+          {order.cancellable ? (
+            <button
+              type="button"
+              className="mt-2 flex h-11 w-full items-center justify-center rounded-md border border-danger text-sm font-semibold text-danger"
+              onClick={() => setCancelOpen(true)}
+            >
+              Cancel order
+            </button>
+          ) : null}
+        </MemberStickyCtaBar>
+      ) : null}
+
+      {order.canConfirmReceipt || (order.cancellable && !order.editable) ? (
         <MemberStickyCtaBar error={stickyAlertMessage}>
           {order.canConfirmReceipt ? (
             <button
@@ -313,7 +350,7 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
               {confirmingReceipt ? "Working…" : "Confirm receipt"}
             </button>
           ) : null}
-          {order.cancellable ? (
+          {order.cancellable && !order.editable ? (
             <button
               type="button"
               className={`flex h-11 w-full items-center justify-center rounded-md border border-danger text-sm font-semibold text-danger ${

@@ -31,6 +31,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-12 | Member | Orders | View my activity | §7.11 | Approved |
 | UC-B-13 | Member | Orders | View order detail (address, QR, handle, settled amount context) | §7.12, §5.9, §11.8 | Approved |
 | UC-B-14 | Member | Orders | Cancel an order | §7.12 | Approved |
+| UC-B-43 | Member | Orders | Edit an order while ordered | §5.3, §7.12 | Approved |
 | UC-B-15 | Member | Orders | Confirm receipt of order | §7.12, §5.16 | Approved |
 | UC-B-16 | Member | Orders | Copy pickup address | §7.12 | Approved |
 | UC-B-17 | Member | Orders | Copy payment handle | §7.12, §5.9 | Approved |
@@ -350,6 +351,22 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A2: Order picked up → "Picked up" badge; no actions.
 - **Postconditions:** None.
 - **Traces to:** §7.12, §11.8
+
+### UC-B-43 — Edit an order while ordered
+
+- **Actor:** Member (order owner)
+- **Preconditions:** `order.status = ordered`; batch still open before close (same window as cancel).
+- **Main flow:**
+  1. Opens order detail (M9) and taps **Edit order**.
+  2. Changes one or more allowed fields: quantity; **`member_note`**; MTO pickup local date; roving MTO same-day pickup location (capacity group sibling).
+  3. Saves → `PATCH /api/orders/{ref}` revalidates stock / MTO day cap, updates order and snapshot when needed.
+  4. Producer receives transactional **`order_updated`** SMS when quantity, pickup date, or pickup location changed (not note-only).
+- **Alternates:**
+  - A1: Batch-mode dated row / delivery fulfillment → only quantity + note editable.
+  - A2: Skills trade order → note only.
+  - A3: Status not `ordered` or batch closed → edit blocked.
+- **Postconditions:** Order row reflects edits; reservations adjusted; producer notified per rules.
+- **Traces to:** §5.3, §7.12, §8.2
 
 ### UC-B-14 — Cancel an order
 - **Actor:** Member

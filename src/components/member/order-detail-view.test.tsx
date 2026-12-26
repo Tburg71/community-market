@@ -40,6 +40,8 @@ function readyOrder(
     showPaymentQrs: false,
     timeline: [{ key: "ready", label: "Ready", at: "2026-12-10T12:00:00.000Z" }],
     cancellable: false,
+    editable: false,
+    edit: null,
     canConfirmReceipt: true,
     trustRating: null,
     items: [
