@@ -1,9 +1,12 @@
 import type { Prisma } from "@prisma/client";
 
+import { pickupWindowStart } from "@/lib/member/browse-catalog";
+
 import {
   sumOrderQuantitiesForPickupLocalDate,
   effectiveCommittedUnitsForPickupDate,
 } from "@/lib/batch/mto-day-cap";
+import { pickupLocalDateFromWindowStart } from "@/lib/batch/mto-eligible-pickup-dates";
 import {
   findMtoGroupDayCapPoolInTx,
   listMtoOfferingIdsInGroup,
@@ -250,4 +253,135 @@ export async function resolveGroupCommittedForPickupDateInTx(
     pickupLocalDate,
   );
   return effectiveCommittedUnitsForPickupDate(locked.committedUnits, orderSum);
+}
+
+async function decrementMtoGroupDayCapCommittedUnits(
+  tx: Prisma.TransactionClient,
+  pool: MtoGroupDayCapPool,
+  pickupLocalDate: Date,
+  quantity: number,
+): Promise<void> {
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return;
+  }
+
+  const locked = await lockMtoCapacityGroupDayCapForUpdate(
+    tx,
+    pool.creationEventId,
+    pickupLocalDate,
+  );
+  const next = Math.max(0, locked.committedUnits - quantity);
+  await tx.mtoCapacityGroupDayCap.update({
+    where: {
+      creationEventId_pickupLocalDate: {
+        creationEventId: pool.creationEventId,
+        pickupLocalDate,
+      },
+    },
+    data: { committedUnits: next },
+  });
+}
+
+export async function decrementMtoDayCapCommittedUnits(
+  tx: Prisma.TransactionClient,
+  offeringBatchId: string,
+  pickupLocalDate: Date,
+  quantity: number,
+  maxUnitsPerPickupDay: number | null,
+  usState: string,
+  creationEventId: string | null,
+): Promise<void> {
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return;
+  }
+
+  const pool = await findMtoGroupDayCapPoolInTx(tx, creationEventId);
+  if (pool) {
+    await decrementMtoGroupDayCapCommittedUnits(tx, pool, pickupLocalDate, quantity);
+    return;
+  }
+
+  if (maxUnitsPerPickupDay == null) {
+    return;
+  }
+
+  const locked = await lockMtoOfferingDayCapForUpdate(
+    tx,
+    offeringBatchId,
+    pickupLocalDate,
+  );
+  const next = Math.max(0, locked.committedUnits - quantity);
+  await tx.mtoOfferingDayCap.update({
+    where: {
+      offeringBatchId_pickupLocalDate: {
+        offeringBatchId,
+        pickupLocalDate,
+      },
+    },
+    data: { committedUnits: next },
+  });
+}
+
+/** Release MTO per-pickup-day reservation for an order on a materialized slice batch. */
+export async function releaseMtoDayCapForOrderBatch(
+  tx: Prisma.TransactionClient,
+  batchId: string,
+  quantity: number,
+): Promise<void> {
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return;
+  }
+
+  const slice = await tx.batch.findUnique({
+    where: { id: batchId },
+    select: {
+      sourceOfferingBatchId: true,
+      creationEventId: true,
+      effectivePickupWindow: true,
+      pickupLocation: { select: { state: true } },
+    },
+  });
+
+  if (!slice?.sourceOfferingBatchId) {
+    return;
+  }
+
+  const windowStart = pickupWindowStart(slice.effectivePickupWindow);
+  if (!windowStart) {
+    return;
+  }
+
+  const pickupLocalDate = pickupLocalDateFromWindowStart(
+    windowStart,
+    slice.pickupLocation.state,
+  );
+  const pickupLocalDateDb = new Date(`${pickupLocalDate}T00:00:00.000Z`);
+
+  const offering = await tx.batch.findUnique({
+    where: { id: slice.sourceOfferingBatchId },
+    select: {
+      id: true,
+      maxUnitsPerPickupDay: true,
+      creationEventId: true,
+      pickupLocation: { select: { state: true } },
+    },
+  });
+
+  if (!offering) {
+    return;
+  }
+
+  const groupPool = await findMtoGroupDayCapPoolInTx(tx, offering.creationEventId);
+  const maxUnitsPerPickupDay =
+    groupPool?.maxUnitsPerPickupDay ?? offering.maxUnitsPerPickupDay;
+
+  await decrementMtoDayCapCommittedUnits(
+    tx,
+    offering.id,
+    pickupLocalDateDb,
+    quantity,
+    maxUnitsPerPickupDay,
+    offering.pickupLocation.state,
+    offering.creationEventId,
+  );
 }

@@ -3,20 +3,36 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OrderServiceError } from "./order-errors";
 import { ORDER_CANCEL_BLOCKED_MESSAGE } from "./order-member-display";
 
-const { releaseBatchStock, findFirst, updateMany, transaction } = vi.hoisted(
-  () => {
-    const releaseBatchStock = vi.fn();
-    const findFirst = vi.fn();
-    const updateMany = vi.fn();
-    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({ order: { updateMany } }),
-    );
-    return { releaseBatchStock, findFirst, updateMany, transaction };
-  },
-);
+const {
+  releaseBatchStock,
+  releaseMtoDayCapForOrderBatch,
+  findFirst,
+  updateMany,
+  transaction,
+} = vi.hoisted(() => {
+  const releaseBatchStock = vi.fn();
+  const releaseMtoDayCapForOrderBatch = vi.fn();
+  const findFirst = vi.fn();
+  const updateMany = vi.fn();
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({ order: { updateMany } }),
+  );
+  return {
+    releaseBatchStock,
+    releaseMtoDayCapForOrderBatch,
+    findFirst,
+    updateMany,
+    transaction,
+  };
+});
 
 vi.mock("@/lib/batch/stock-reservation", () => ({
   releaseBatchStock: (...args: unknown[]) => releaseBatchStock(...args),
+}));
+
+vi.mock("@/lib/batch/mto-day-cap-reservation", () => ({
+  releaseMtoDayCapForOrderBatch: (...args: unknown[]) =>
+    releaseMtoDayCapForOrderBatch(...args),
 }));
 
 vi.mock("./order-notifications", () => ({
@@ -57,6 +73,11 @@ describe("cancelMemberOrder", () => {
 
     expect(result).toEqual({ ref: "order_1", status: "cancelled" });
     expect(releaseBatchStock).toHaveBeenCalledWith(
+      expect.anything(),
+      "batch_1",
+      2,
+    );
+    expect(releaseMtoDayCapForOrderBatch).toHaveBeenCalledWith(
       expect.anything(),
       "batch_1",
       2,

@@ -361,7 +361,7 @@ async function createMemberMtoOfferingOrder(
         throw new OrderServiceError("Could not materialize pickup batch.", 500);
       }
 
-      const existingOrder = await tx.order.findFirst({
+      const existingActiveOrder = await tx.order.findFirst({
         where: {
           memberId,
           batchId: sliceBatchId,
@@ -369,7 +369,7 @@ async function createMemberMtoOfferingOrder(
         },
         select: { id: true },
       });
-      if (existingOrder) {
+      if (existingActiveOrder) {
         throw new OrderServiceError(ORDER_DUPLICATE_BATCH_MESSAGE, 409);
       }
 
@@ -384,28 +384,77 @@ async function createMemberMtoOfferingOrder(
         sliceBatch,
       );
 
-      const order = await tx.order.create({
-        data: {
+      const cancelledOrder = await tx.order.findFirst({
+        where: {
           memberId,
           producerId: producer.id,
           batchId: sliceBatchId,
-          paymentPreference: body.paymentPreference,
-          memberNote: body.memberNote?.trim() || null,
-          saleChannel: body.saleChannel,
-          fulfillmentMethod: body.fulfillmentMethod,
-          pickupLocationSnapshot: snapshot as Prisma.InputJsonValue,
-          deliveryFeeCents: deliveryFeeCents ?? null,
+          status: "cancelled",
+        },
+        select: {
+          id: true,
+          items: { select: { id: true } },
         },
       });
 
-      const item = await tx.orderItem.create({
-        data: {
-          orderId: order.id,
-          productId: product.id,
-          quantity: body.quantity,
-          unitPriceCents,
-        },
-      });
+      let order: Awaited<ReturnType<typeof tx.order.create>>;
+      let item: Awaited<ReturnType<typeof tx.orderItem.create>>;
+
+      if (cancelledOrder) {
+        const lineItemId = cancelledOrder.items[0]?.id;
+        if (!lineItemId) {
+          throw new OrderServiceError("Could not restore cancelled order.", 500);
+        }
+
+        order = await tx.order.update({
+          where: { id: cancelledOrder.id },
+          data: {
+            status: "ordered",
+            paymentPreference: body.paymentPreference,
+            memberNote: body.memberNote?.trim() || null,
+            saleChannel: body.saleChannel,
+            fulfillmentMethod: body.fulfillmentMethod,
+            pickupLocationSnapshot: snapshot as Prisma.InputJsonValue,
+            deliveryFeeCents: deliveryFeeCents ?? null,
+            readyAt: null,
+            pickedUpAt: null,
+            pickedUpSource: null,
+            settledAmountCents: null,
+            requestedAt: now,
+          },
+        });
+
+        item = await tx.orderItem.update({
+          where: { id: lineItemId },
+          data: {
+            quantity: body.quantity,
+            unitPriceCents,
+          },
+        });
+      } else {
+        order = await tx.order.create({
+          data: {
+            memberId,
+            producerId: producer.id,
+            batchId: sliceBatchId,
+            paymentPreference: body.paymentPreference,
+            memberNote: body.memberNote?.trim() || null,
+            saleChannel: body.saleChannel,
+            fulfillmentMethod: body.fulfillmentMethod,
+            pickupLocationSnapshot: snapshot as Prisma.InputJsonValue,
+            deliveryFeeCents: deliveryFeeCents ?? null,
+          },
+        });
+
+        item = await tx.orderItem.create({
+          data: {
+            orderId: order.id,
+            productId: product.id,
+            quantity: body.quantity,
+            unitPriceCents,
+          },
+        });
+      }
 
       return {
         orderId: order.id,

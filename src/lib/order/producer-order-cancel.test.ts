@@ -4,20 +4,36 @@ import { ORDER_CANCEL_BLOCKED_MESSAGE } from "./order-member-display";
 import { cancelProducerOrder } from "./producer-order-cancel";
 import { dispatchOrderCancelledNotification } from "./order-notifications";
 
-const { findFirst, updateMany, transaction, releaseBatchStock } = vi.hoisted(
-  () => {
-    const releaseBatchStock = vi.fn();
-    const findFirst = vi.fn();
-    const updateMany = vi.fn();
-    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({ order: { updateMany } }),
-    );
-    return { findFirst, updateMany, transaction, releaseBatchStock };
-  },
-);
+const {
+  findFirst,
+  updateMany,
+  transaction,
+  releaseBatchStock,
+  releaseMtoDayCapForOrderBatch,
+} = vi.hoisted(() => {
+  const releaseBatchStock = vi.fn();
+  const releaseMtoDayCapForOrderBatch = vi.fn();
+  const findFirst = vi.fn();
+  const updateMany = vi.fn();
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({ order: { updateMany } }),
+  );
+  return {
+    findFirst,
+    updateMany,
+    transaction,
+    releaseBatchStock,
+    releaseMtoDayCapForOrderBatch,
+  };
+});
 
 vi.mock("@/lib/batch/stock-reservation", () => ({
   releaseBatchStock: (...args: unknown[]) => releaseBatchStock(...args),
+}));
+
+vi.mock("@/lib/batch/mto-day-cap-reservation", () => ({
+  releaseMtoDayCapForOrderBatch: (...args: unknown[]) =>
+    releaseMtoDayCapForOrderBatch(...args),
 }));
 
 vi.mock("./order-notifications", () => ({
