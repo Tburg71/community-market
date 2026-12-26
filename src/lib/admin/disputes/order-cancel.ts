@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { releaseMtoDayCapForOrderBatch } from "@/lib/batch/mto-day-cap-reservation";
 import { releaseBatchStock } from "@/lib/batch/stock-reservation";
 import { dispatchOrderCancelledNotification } from "@/lib/order/order-notifications";
 
@@ -45,6 +46,7 @@ export async function adminCancelLinkedOrder(input: {
 
     if (batchId && units > 0) {
       await releaseBatchStock(tx, batchId, units);
+      await releaseMtoDayCapForOrderBatch(tx, batchId, units);
     }
   });
 

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { releaseMtoDayCapForOrderBatch } from "@/lib/batch/mto-day-cap-reservation";
 import { releaseBatchStock } from "@/lib/batch/stock-reservation";
 
 import { OrderServiceError } from "./order-errors";
@@ -48,6 +49,7 @@ export async function cancelProducerOrder(
 
     if (batchId && units > 0) {
       await releaseBatchStock(tx, batchId, units);
+      await releaseMtoDayCapForOrderBatch(tx, batchId, units);
     }
   });
 

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
+import { releaseMtoDayCapForOrderBatch } from "./mto-day-cap-reservation";
 import { releaseBatchStock } from "./stock-reservation";
 
 export type BatchCancelCascadeCounts = {
@@ -129,6 +130,7 @@ export async function executeBatchCancelCascade(
       const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
       if (units > 0) {
         await releaseBatchStock(tx, batchId, units);
+        await releaseMtoDayCapForOrderBatch(tx, batchId, units);
       }
     }
   }

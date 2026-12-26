@@ -4,6 +4,10 @@ vi.mock("./stock-reservation", () => ({
   releaseBatchStock: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("./mto-day-cap-reservation", () => ({
+  releaseMtoDayCapForOrderBatch: vi.fn().mockResolvedValue(undefined),
+}));
+
 import { releaseBatchStock } from "./stock-reservation";
 
 import {
