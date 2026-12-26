@@ -1373,6 +1373,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  NOTE                                   │  Section (if note exists)
 │  "I'll be there around 9am."            │
 │                                         │
+│  [ Edit order ]                         │  When status = ordered (inline form)
+│                                         │
 │  TIMELINE                               │  Section
 │  ● Order placed          Nov 12 3:42pm  │  Timeline
 │  ● Producer accepted     Nov 12 5:10pm  │
@@ -1384,13 +1386,14 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **States**
-- **Ordered:** can cancel; no QR codes needed yet (buyer hasn't been notified of pickup).
+- **Ordered:** can **edit order** (quantity, note; MTO pickup date; roving MTO same-day location) and cancel; no QR codes needed yet (buyer hasn't been notified of pickup).
 - **Ready:** cancel disabled; QR codes shown.
 - **Picked up:** cancel disabled; QR codes hidden; "Picked up" badge.
 - **Cancelled:** cancel disabled; "Cancelled" badge.
 - **Delivery order:** "DELIVERY" section instead of pickup address; shows buyer's ZIP only; "arrange directly with producer".
 
 **Actions**
+- **Edit order** (only while `ordered` and batch open): opens inline panel — quantity stepper; note textarea; **MTO:** pickup date picker (`MtoPickupDatePicker`); **roving MTO group:** pickup location select (same local date only). Save → `PATCH /api/orders/[ref]`; toast "Order updated."
 - Tap QR code tile → modal with full-size QR + platform name.
 - Cancel order (only if cancellable) → confirmation dialog → cancel. 
 - Tap producer phone → opens phone dialer (mobile).

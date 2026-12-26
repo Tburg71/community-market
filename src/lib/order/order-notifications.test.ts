@@ -22,6 +22,7 @@ import { prisma } from "@/lib/db";
 import {
   dispatchOrderCancelledNotification,
   dispatchOrderCreatedNotification,
+  dispatchOrderUpdatedNotification,
 } from "./order-notifications";
 
 describe("dispatchOrderCreatedNotification", () => {
@@ -125,6 +126,50 @@ describe("dispatchOrderCreatedNotification", () => {
     });
 
     expect(sendTransactionalSms).toHaveBeenCalledOnce();
+  });
+});
+
+describe("dispatchOrderUpdatedNotification", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendTransactionalSms.mockResolvedValue(undefined);
+  });
+
+  it("sends producer SMS when quantity changes", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: "+15551234567",
+      smsOptIn: true,
+    } as never);
+    vi.mocked(prisma.order.findUnique).mockResolvedValue({
+      member: { displayName: "Alex Rivera" },
+      skillsWanted: [],
+    } as never);
+
+    await dispatchOrderUpdatedNotification({
+      orderId: "order_1",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: "batch_1",
+      changes: { quantity: true, pickupDate: false, pickupLocation: false },
+    });
+
+    expect(sendTransactionalSms).toHaveBeenCalledWith({
+      to: "+15551234567",
+      personId: "producer_1",
+      templateKey: "order_updated",
+      body: "Order update from Alex: quantity. https://example.test/producer/orders/order_1",
+    });
+  });
+
+  it("skips SMS when only note would have changed", async () => {
+    await dispatchOrderUpdatedNotification({
+      orderId: "order_1",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: "batch_1",
+      changes: { quantity: false, pickupDate: false, pickupLocation: false },
+    });
+    expect(sendTransactionalSms).not.toHaveBeenCalled();
   });
 });
 

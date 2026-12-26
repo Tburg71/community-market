@@ -8,6 +8,7 @@ import {
   renderOrderCancelledMemberBody,
   renderOrderCancelledProducerBody,
   renderOrderCreatedBody,
+  renderOrderUpdatedBody,
   renderTradeOfferBody,
 } from "@/lib/sms/templates";
 import { SMS_TEMPLATE_KEYS } from "@/lib/sms/templates/keys";
@@ -120,6 +121,61 @@ function orderCancelledProductLabel(order: {
     .filter(Boolean);
   if (skills.length > 0) return skills.join(", ");
   return "your order";
+}
+
+export type OrderUpdatedChangeFlags = {
+  quantity: boolean;
+  pickupDate: boolean;
+  pickupLocation: boolean;
+};
+
+function summarizeOrderUpdatedChanges(changes: OrderUpdatedChangeFlags): string {
+  const parts: string[] = [];
+  if (changes.quantity) parts.push("quantity");
+  if (changes.pickupDate) parts.push("pickup date");
+  if (changes.pickupLocation) parts.push("pickup location");
+  return parts.join(", ") || "details";
+}
+
+export async function dispatchOrderUpdatedNotification(input: {
+  orderId: string;
+  producerId: string;
+  memberId: string;
+  batchId: string | null;
+  changes: OrderUpdatedChangeFlags;
+}): Promise<void> {
+  if (
+    !input.changes.quantity &&
+    !input.changes.pickupDate &&
+    !input.changes.pickupLocation
+  ) {
+    return;
+  }
+
+  const producer = await loadTransactionalSmsTarget(input.producerId);
+  if (!producer) return;
+
+  const order = await prisma.order.findUnique({
+    where: { id: input.orderId },
+    select: {
+      member: { select: { displayName: true } },
+      skillsWanted: { take: 1, select: { skillWantedId: true } },
+    },
+  });
+  if (!order || order.skillsWanted.length > 0) return;
+
+  const body = renderOrderUpdatedBody({
+    memberFirstName: memberFirstName(order.member.displayName),
+    changeSummary: summarizeOrderUpdatedChanges(input.changes),
+    orderId: input.orderId,
+  });
+
+  await sendTransactionalSms({
+    to: producer.phone,
+    personId: producer.personId,
+    templateKey: SMS_TEMPLATE_KEYS.orderUpdated,
+    body,
+  });
 }
 
 export async function dispatchOrderCancelledNotification(input: {
