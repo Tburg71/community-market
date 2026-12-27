@@ -146,6 +146,7 @@ export function OrderEditPanel({ orderRef, edit, onSaved, onCancel }: Props) {
             offeringBatchId={offeringBatchId || edit.mto.offeringBatchId}
             quantity={quantity}
             selectedDate={pickupLocalDate || null}
+            excludeOrderId={orderRef}
             onSelectedDateChange={(date) => setPickupLocalDate(date ?? "")}
           />
           {siblings.length > 0 ? (

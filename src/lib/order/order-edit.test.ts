@@ -247,6 +247,24 @@ describe("patchMemberOrder", () => {
     );
   });
 
+  it("reduces MTO quantity on the same pickup date via day-cap delta", async () => {
+    mocks.findFirst.mockResolvedValue(mtoSliceOrder);
+    await patchMemberOrder(
+      "member_1",
+      "order_1",
+      { quantity: 1 },
+      now,
+    );
+    expect(mocks.decrementMtoDayCapCommittedUnits).toHaveBeenCalled();
+    expect(mocks.releaseMtoDayCapForOrderBatch).not.toHaveBeenCalled();
+    expect(mocks.materializeMtoSliceAndReserve).not.toHaveBeenCalled();
+    expect(mocks.dispatchOrderUpdatedNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: expect.objectContaining({ quantity: true, pickupDate: false }),
+      }),
+    );
+  });
+
   it("rejects roving location switch on a different pickup day", async () => {
     mocks.findFirst.mockResolvedValue(mtoSliceOrder);
     await expect(

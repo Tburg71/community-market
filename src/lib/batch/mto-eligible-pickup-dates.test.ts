@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  committedUnitsExcludingOrderHold,
+} from "./mto-day-cap";
+import {
   computeMtoEligiblePickupDates,
   computeMtoEarliestPickupDate,
   mtoLeadTimeCalendarDaysSmoke,
@@ -83,6 +86,37 @@ describe("computeMtoEligiblePickupDates", () => {
     expect(result.eligibleDates.every((e) => e.remainingUnits == null || e.remainingUnits >= 1)).toBe(
       true,
     );
+  });
+
+  it("keeps a cap-full day eligible when the editing member order hold is excluded (qty 2 → 1)", () => {
+    const pickupDay = "2026-06-14";
+    const committed = new Map<string, number>([[pickupDay, 2]]);
+    const netCommitted = committedUnitsExcludingOrderHold(committed, {
+      pickupLocalDate: pickupDay,
+      quantity: 2,
+    });
+
+    const result = computeMtoEligiblePickupDates({
+      now: baseNow,
+      leadTimeDays: 0,
+      maxPickupDaysAhead: 14,
+      maxUnitsPerPickupDay: 2,
+      availableQuantity: null,
+      pickupHours: sundayOnlyHours,
+      usState: "IL",
+      quantity: 1,
+      committedUnitsByDate: netCommitted,
+    });
+
+    expect(result.disabledReasons[pickupDay]).toBeUndefined();
+    expect(result.eligibleDates.some((e) => e.date === pickupDay)).toBe(true);
+    expect(
+      resolveMtoPickupDateAfterEligibleReload({
+        eligibleDates: result.eligibleDates,
+        defaultDate: result.defaultDate,
+        previousSelection: pickupDay,
+      }),
+    ).toEqual({ date: pickupDay, bumpedFromPrevious: false });
   });
 
   it("returns only pickup-hour weekdays within horizon", () => {

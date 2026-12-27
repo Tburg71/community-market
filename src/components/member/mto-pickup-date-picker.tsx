@@ -53,11 +53,14 @@ export function MtoPickupDatePicker({
   quantity,
   selectedDate,
   onSelectedDateChange,
+  excludeOrderId,
 }: {
   offeringBatchId: string;
   quantity: number;
   selectedDate: string | null;
   onSelectedDateChange: (date: string | null) => void;
+  /** Order edit: omit this order's current day-cap hold from eligible-date counts. */
+  excludeOrderId?: string;
 }) {
   const [data, setData] = useState<EligiblePayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,15 +71,22 @@ export function MtoPickupDatePicker({
   );
 
   const load = useCallback(async () => {
+    const params = new URLSearchParams({
+      offeringBatchId,
+      quantity: String(quantity),
+    });
+    if (excludeOrderId) {
+      params.set("excludeOrderId", excludeOrderId);
+    }
     const res = await fetch(
-      `/api/mto/eligible-pickup-dates?offeringBatchId=${encodeURIComponent(offeringBatchId)}&quantity=${encodeURIComponent(String(quantity))}`,
+      `/api/mto/eligible-pickup-dates?${params.toString()}`,
     );
     if (!res.ok) {
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(payload.error ?? "Could not load pickup dates");
     }
     return (await res.json()) as EligiblePayload;
-  }, [offeringBatchId, quantity]);
+  }, [excludeOrderId, offeringBatchId, quantity]);
 
   useEffect(() => {
     let cancelled = false;

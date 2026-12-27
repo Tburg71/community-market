@@ -2,11 +2,23 @@ import { describe, expect, it } from "vitest";
 
 import {
   aggregateCommittedUnitsFromSlices,
+  committedUnitsExcludingOrderHold,
   dayCapRemaining,
   effectiveCommittedUnitsForPickupDate,
   mergeCommittedUnitsByDate,
   sumOrderQuantitiesForPickupLocalDate,
 } from "./mto-day-cap";
+
+describe("committedUnitsExcludingOrderHold", () => {
+  it("subtracts the editing order qty on its pickup date without going negative", () => {
+    const base = new Map<string, number>([["2026-06-21", 2]]);
+    const adjusted = committedUnitsExcludingOrderHold(base, {
+      pickupLocalDate: "2026-06-21",
+      quantity: 2,
+    });
+    expect(adjusted.get("2026-06-21")).toBe(0);
+  });
+});
 
 describe("dayCapRemaining", () => {
   it("returns null when no per-day cap", () => {
