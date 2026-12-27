@@ -1,6 +1,7 @@
 import type { FulfillmentKind, SaleChannel } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { reportServerMessage } from "@/lib/observability/report-server-error";
 import { loadTransactionalSmsTarget } from "@/lib/sms/person-phone";
 import { sendTransactionalSms } from "@/lib/sms/send-transactional";
 import {
@@ -153,7 +154,15 @@ export async function dispatchOrderUpdatedNotification(input: {
   }
 
   const producer = await loadTransactionalSmsTarget(input.producerId);
-  if (!producer) return;
+  if (!producer) {
+    reportServerMessage("order_updated_sms_skipped_no_producer_phone", "warning", {
+      subsystem: "sms",
+      templateKey: SMS_TEMPLATE_KEYS.orderUpdated,
+      orderId: input.orderId,
+      producerId: input.producerId,
+    });
+    return;
+  }
 
   const order = await prisma.order.findUnique({
     where: { id: input.orderId },
