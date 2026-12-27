@@ -68,9 +68,7 @@ export function ProductCard({
           </p>
           <p className="text-sm font-medium text-primary">
             {product.availability.label}
-            {product.openBatchCount > 1
-              ? ` · ${product.openBatchCount} dates`
-              : ""}
+            {product.availabilitySuffix}
           </p>
           <p className="text-sm text-neutral-700">{product.delivery.shortLabel}</p>
         </Link>
