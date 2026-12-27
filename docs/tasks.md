@@ -550,8 +550,8 @@ Work tasks **in order** for net-new scope. Do not start a task until the previou
 
 ### T4.2 — Order detail (member view) with QR codes, handle, copy
 
-**Use case:** UC-B-13, UC-B-14, UC-B-16, UC-B-17, UC-SC-79, UC-SC-110
-**Goal:** Members see full order detail with pickup address (if pickup), QR codes + handles (with copy buttons), timeline, and cancellation.
+**Use case:** UC-B-13, UC-B-14, UC-B-16, UC-B-17, UC-B-43, UC-SC-79, UC-SC-110
+**Goal:** Members see full order detail with pickup address (if pickup), QR codes + handles (with copy buttons), timeline, cancellation, and order edit while `ordered`.
 
 **Acceptance criteria:**
 - [x] Order detail API: `GET /api/orders/{ref}` (member-scoped).
@@ -561,11 +561,12 @@ Work tasks **in order** for net-new scope. Do not start a task until the previou
 - [x] QR codes + handles with copy buttons; disclaimer text.
 - [x] Timeline of events.
 - [x] "Cancel order" action (only if `status = ordered` and batch not closed).
+- [x] Member order edit: `PATCH /api/orders/{ref}` while `ordered` (qty, note, MTO date, roving same-day location); `order_updated` producer SMS; M9 edit panel.
 - [x] Member UI: M9 in `docs/ui.md`.
 - [x] All constraint use cases above pass.
 
-**Spec sections:** §5.9, §7.12, `docs/ui.md` M9
-**Verification:** Open a pickup order → copy address works; open a delivery order → shows ZIP only; attempt cancel after batch close (blocked).
+**Spec sections:** §5.3, §5.9, §7.12, §8.2, `docs/ui.md` M9
+**Verification:** Open a pickup order → copy address works; open a delivery order → shows ZIP only; attempt cancel after batch close (blocked); edit quantity on open batch → producer SMS; note-only edit → no SMS.
 
 ---
 
@@ -807,7 +808,7 @@ Part 2 (Phases 6–10) follows in the next message.
 ### T7.2 — SMS templates for all triggers
 
 **Use case:** All SMS-related use cases
-**Goal:** All 24 SMS templates from §8.2 are implemented and fire on the correct triggers.
+**Goal:** All SMS templates from §8.2 are implemented and fire on the correct triggers.
 
 **Acceptance criteria:**
 - [x] All templates from §8.2 implemented with correct variable substitution.

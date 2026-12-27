@@ -244,7 +244,8 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 **Member checkout (unchanged scope):**
 
 - No location picker. Member selects a **concrete buyable row** (dated `batch` row or MTO offering + pickup date → slice at that offering's location).
-- **Order confirmation (M7):** when the product has **multiple open capacity-group rows on the same local pickup date** at **different** locations, show a **non-blocking warning** (e.g. "You're ordering for [location A]. Other same-day pickups for this product: [B, C]."). **`member_note`** carries coordination intent. **No v1 member self-service `batch_id` change** (cancel while `ordered` + batch open only — UC-B-14). Optional **v1.17+:** switch among same-local-date sibling rows in the same capacity group before producer marks **`ready`**, without changing pool stock.
+- **Order confirmation (M7):** when the product has **multiple open capacity-group rows on the same local pickup date** at **different** locations, show a **non-blocking warning** (e.g. "You're ordering for [location A]. Other same-day pickups for this product: [B, C]."). **`member_note`** carries coordination intent.
+- **Member order edit (M9, v1):** while `order.status = ordered` and before batch close, the member may edit quantity (stock / MTO day-cap revalidation), **`member_note`** (no producer SMS), MTO **pickup local date** (slice materialization), and — for **roving MTO capacity groups only** — switch among **same-local-date sibling offerings** at a different location (moves `batch_id` + slice + `pickup_location_snapshot` without changing pool stock when quantity and date are unchanged). Dated **`batch` mode** row / pickup-slot switches and delivery fulfillment changes are not editable. Producer receives transactional **`order_updated`** SMS on quantity, pickup date, or pickup location changes only (not note-only).
 
 **Concurrency:** pool or group day-cap row lock must participate in the same transaction as today; integration tests for two simultaneous commits depleting the last **group** unit on two different batch rows, and two MTO orders same local date at different locations.
 
@@ -933,7 +934,7 @@ At-a-glance operational view:
   - Note (optional; required for trade).
   - Total display (items + delivery fee).
 - Confirm → order created with `sale_channel = buy_now`, `batch_id` set (materialized slice id for MTO), stock and day-cap reserved in one transaction, producer notified.
-- Order confirmation screen (M7) shows what happens next. When same-day sibling locations exist in a capacity group, shows **non-blocking warning** per §5.3 (no v1 post-order row switch).
+- Order confirmation screen (M7) shows what happens next. When same-day sibling locations exist in a capacity group, shows **non-blocking warning** per §5.3. After submit, members may switch among same-local-date sibling rows via **order edit** (M9) while `ordered`.
 
 ### 7.4 Place a bid
 
@@ -1016,6 +1017,7 @@ At-a-glance operational view:
 - Note from buyer (if any).
 - Timeline of events.
 - Actions:
+  - "Edit order" (if `status = ordered` and before batch close): quantity, note; for MTO offering-backed orders also pickup date; for roving MTO groups also same-day pickup location among siblings.
   - "Cancel order" (if `status = ordered` and before batch close).
   - "Confirm receipt" (if `status = ready`).
 
@@ -1165,6 +1167,7 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 | Trigger | Recipient | Template |
 |---|---|---|
 | Order created | Producer | "New order from [member first name] ([channel]): [N items], [pickup/delivery]. [link]" |
+| Order updated (`ordered`) | Producer | "Order update from [member first name]: [qty / pickup date / pickup location summary]. [link]" |
 | Trade offer from skills-wanted | Producer | "New trade offer from [member] for [skills list]: '[short note]'. [link]" |
 | Member joins queue | Member | "You're #N in line for [product]. We'll text you when it's ready. [link]" |
 | Queue promoted to order | Member | "Your queue entry was promoted to an order! [product] from [producer], ready [date]. [link]" |

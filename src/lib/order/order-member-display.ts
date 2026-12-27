@@ -140,6 +140,9 @@ export function buildOrderTimeline(input: {
   return events;
 }
 
+export const ORDER_EDIT_BLOCKED_MESSAGE =
+  "This order can no longer be edited.";
+
 export function canMemberCancelOrder(
   order: { status: OrderStatus },
   batch: { status: string; closeAt: Date } | null,
@@ -158,6 +161,21 @@ export function canMemberCancelOrder(
     return false;
   }
   return true;
+}
+
+/** Same window as cancel: `ordered` while the batch is still open before close. */
+export function canMemberEditOrder(
+  order: { status: OrderStatus; skillsWanted?: unknown[] },
+  batch: { status: string; closeAt: Date } | null,
+  now: Date = new Date(),
+): boolean {
+  if (order.status !== "ordered") {
+    return false;
+  }
+  if (order.skillsWanted && order.skillsWanted.length > 0) {
+    return true;
+  }
+  return canMemberCancelOrder(order, batch, now);
 }
 
 export function orderStatusBadgeLabel(status: OrderStatus): string {

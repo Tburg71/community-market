@@ -71,6 +71,21 @@ export function renderOrderCreatedBody(input: {
   );
 }
 
+export function renderOrderUpdatedBody(input: {
+  memberFirstName: string;
+  changeSummary: string;
+  orderId: string;
+}): string {
+  return renderSmsTemplate(
+    "Order update from {{memberName}}: {{changes}}. {{link}}",
+    {
+      memberName: input.memberFirstName,
+      changes: input.changeSummary,
+      link: `${resolveAppBaseUrl()}/producer/orders/${input.orderId}`,
+    },
+  );
+}
+
 export function renderOrderCancelledMemberBody(input: {
   productName: string;
   producerName: string;

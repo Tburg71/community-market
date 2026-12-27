@@ -1,3 +1,5 @@
+import { resolveEffectiveBatchAvailableQuantity } from "@/lib/batch/capacity-pool";
+import { pickupLocalDateFromWindowStart } from "@/lib/batch/mto-eligible-pickup-dates";
 import { prisma } from "@/lib/db";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import {
@@ -7,10 +9,12 @@ import {
 
 import { buildOrderTrustRatingState } from "@/lib/trust/trust-rating-view";
 
-import type { OrderDetailDto } from "./order-detail-types";
+import { loadRovingSiblingOfferingOptions } from "./order-edit-roving";
+import type { OrderDetailDto, OrderEditContextDto } from "./order-detail-types";
 import {
   buildOrderTimeline,
   canMemberCancelOrder,
+  canMemberEditOrder,
   canMemberConfirmReceipt,
   formatOrderDisplayRef,
   formatPaymentPreferenceLabel,
@@ -85,10 +89,16 @@ export async function loadMemberOrderDetail(
           },
         },
       },
+      skillsWanted: { select: { skillWantedId: true }, take: 1 },
       batch: {
         select: {
+          id: true,
+          mode: true,
           status: true,
           closeAt: true,
+          creationEventId: true,
+          availableQuantity: true,
+          sourceOfferingBatchId: true,
           effectivePickupWindow: true,
           pickupLocation: {
             select: {
@@ -167,7 +177,65 @@ export async function loadMemberOrderDetail(
   const confirmedTotalLabel = formatPrice(confirmedTotalCents) ?? "$0.00";
 
   const cancellable = canMemberCancelOrder(order, order.batch, now);
+  const editable = canMemberEditOrder(order, order.batch, now);
   const canConfirmReceipt = canMemberConfirmReceipt(order);
+
+  const itemQty = order.items.reduce((sum, row) => sum + row.quantity, 0);
+  let edit: OrderEditContextDto | null = null;
+  if (editable) {
+    if (order.skillsWanted.length > 0) {
+      edit = {
+        kind: "note_only",
+        quantity: itemQty,
+        maxQuantity: null,
+        memberNote: order.memberNote,
+      };
+    } else if (order.batch) {
+      const isMtoSlice =
+        order.batch.mode === "made_to_order" &&
+        order.batch.sourceOfferingBatchId != null;
+      if (isMtoSlice && order.batch.pickupLocation) {
+        const pickupStart = pickupWindowStart(order.batch.effectivePickupWindow);
+        const pickupLocalDate =
+          pickupStart && order.batch.pickupLocation
+            ? pickupLocalDateFromWindowStart(
+                pickupStart,
+                order.batch.pickupLocation.state,
+              )
+            : null;
+        const offeringBatchId = order.batch.sourceOfferingBatchId!;
+        const siblings = await loadRovingSiblingOfferingOptions(
+          order.batch.creationEventId,
+          offeringBatchId,
+        );
+        if (pickupLocalDate) {
+          edit = {
+            kind: "mto",
+            quantity: itemQty,
+            maxQuantity: 999,
+            memberNote: order.memberNote,
+            mto: {
+              offeringBatchId,
+              pickupLocalDate,
+              rovingSiblings: siblings.length > 1 ? siblings : [],
+            },
+          };
+        }
+      } else if (order.batch.mode === "batch") {
+        const available = await resolveEffectiveBatchAvailableQuantity(
+          order.batch.creationEventId,
+          order.batch.availableQuantity,
+        );
+        edit = {
+          kind: "batch",
+          quantity: itemQty,
+          maxQuantity:
+            available != null ? itemQty + available : null,
+          memberNote: order.memberNote,
+        };
+      }
+    }
+  }
   const showPaymentQrs =
     shouldShowPaymentQrs(order.status) && order.status !== "cancelled";
 
@@ -236,6 +304,8 @@ export async function loadMemberOrderDetail(
       pickedUpAt,
     }),
     cancellable,
+    editable,
+    edit,
     canConfirmReceipt,
     trustRating: buildOrderTrustRatingState({
       orderStatus: order.status,
