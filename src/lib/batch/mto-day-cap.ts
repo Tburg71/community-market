@@ -97,3 +97,17 @@ export function dayCapRemaining(
   }
   return Math.max(0, maxUnitsPerPickupDay - committedUnits);
 }
+
+/** Day-cap eligibility for order edit: release this order's current hold on its pickup date. */
+export function committedUnitsExcludingOrderHold(
+  committedUnitsByDate: ReadonlyMap<string, number>,
+  exclusion: { pickupLocalDate: string; quantity: number },
+): Map<string, number> {
+  const next = new Map(committedUnitsByDate);
+  const current = next.get(exclusion.pickupLocalDate) ?? 0;
+  next.set(
+    exclusion.pickupLocalDate,
+    Math.max(0, current - exclusion.quantity),
+  );
+  return next;
+}

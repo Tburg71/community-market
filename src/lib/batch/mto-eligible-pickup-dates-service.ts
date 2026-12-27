@@ -7,10 +7,15 @@ import { isBatchAcceptingOrders } from "./order-acceptance";
 import {
   computeMtoEligiblePickupDates,
   computeMtoEarliestPickupDate,
+  pickupLocalDateFromWindowStart,
   resolveMaxPickupDaysAhead,
   type MtoEligiblePickupDatesComputed,
 } from "./mto-eligible-pickup-dates";
-import { mergeCommittedUnitsByDate } from "./mto-day-cap";
+import {
+  committedUnitsExcludingOrderHold,
+  mergeCommittedUnitsByDate,
+} from "./mto-day-cap";
+import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import {
   findMtoGroupDayCapPool,
   loadGroupCommittedUnitsByDate,
@@ -33,6 +38,83 @@ export type MtoEligiblePickupDatesResult =
   | { kind: "not_found" }
   | { kind: "validation"; message: string }
   | { kind: "not_accepting"; message: string };
+
+export type MtoEligiblePickupDatesOptions = {
+  /** Member editing an existing order — subtract their current hold from day-cap counts. */
+  excludeOrderId?: string;
+  memberId?: string;
+};
+
+type OrderHoldExclusion = {
+  pickupLocalDate: string;
+  quantity: number;
+  sourceOfferingBatchId: string;
+  creationEventId: string;
+};
+
+async function loadOrderHoldExclusion(
+  memberId: string,
+  excludeOrderId: string,
+): Promise<OrderHoldExclusion | null> {
+  const order = await prisma.order.findFirst({
+    where: { id: excludeOrderId, memberId },
+    select: {
+      status: true,
+      items: { select: { quantity: true } },
+      batch: {
+        select: {
+          mode: true,
+          creationEventId: true,
+          sourceOfferingBatchId: true,
+          effectivePickupWindow: true,
+          pickupLocation: { select: { state: true } },
+        },
+      },
+    },
+  });
+  if (!order || order.status === "cancelled") {
+    return null;
+  }
+  const batch = order.batch;
+  if (
+    !batch ||
+    batch.mode !== "made_to_order" ||
+    batch.sourceOfferingBatchId == null
+  ) {
+    return null;
+  }
+  const start = pickupWindowStart(batch.effectivePickupWindow);
+  if (!start) {
+    return null;
+  }
+  const pickupLocalDate = pickupLocalDateFromWindowStart(
+    start,
+    batch.pickupLocation.state,
+  );
+  const quantity = order.items.reduce((sum, row) => sum + row.quantity, 0);
+  if (quantity < 1) {
+    return null;
+  }
+  return {
+    pickupLocalDate,
+    quantity,
+    sourceOfferingBatchId: batch.sourceOfferingBatchId,
+    creationEventId: batch.creationEventId,
+  };
+}
+
+export function shouldApplyOrderHoldExclusion(
+  exclusion: OrderHoldExclusion,
+  offering: Pick<Batch, "id" | "creationEventId">,
+  hasGroupDayCapPool: boolean,
+): boolean {
+  if (exclusion.sourceOfferingBatchId === offering.id) {
+    return true;
+  }
+  return (
+    hasGroupDayCapPool && exclusion.creationEventId === offering.creationEventId
+  );
+}
 
 type OfferingRow = Batch & {
   product: Product;
@@ -107,6 +189,7 @@ async function computeForOffering(
   offering: OfferingRow,
   quantity: number,
   now: Date,
+  options?: MtoEligiblePickupDatesOptions,
 ): Promise<MtoEligiblePickupDatesResult> {
   if (offering.product.status !== "active") {
     return { kind: "not_found" };
@@ -162,12 +245,28 @@ async function computeForOffering(
   const maxUnitsPerPickupDay =
     groupPool?.maxUnitsPerPickupDay ?? offering.maxUnitsPerPickupDay;
 
-  const committedUnitsByDate = await loadCommittedUnits(
+  let committedUnitsByDate = await loadCommittedUnits(
     offering,
     earliestDate,
     horizonEndDate,
     offering.pickupLocation.state,
   );
+
+  if (options?.excludeOrderId && options.memberId) {
+    const exclusion = await loadOrderHoldExclusion(
+      options.memberId,
+      options.excludeOrderId,
+    );
+    if (
+      exclusion &&
+      shouldApplyOrderHoldExclusion(exclusion, offering, groupPool != null)
+    ) {
+      committedUnitsByDate = committedUnitsExcludingOrderHold(
+        committedUnitsByDate,
+        exclusion,
+      );
+    }
+  }
 
   const computed = computeMtoEligiblePickupDates({
     now,
@@ -196,6 +295,7 @@ export async function loadMtoEligiblePickupDatesByOfferingId(
   offeringBatchId: string,
   quantity: number,
   now: Date = new Date(),
+  options?: MtoEligiblePickupDatesOptions,
 ): Promise<MtoEligiblePickupDatesResult> {
   const offering = await prisma.batch.findUnique({
     where: { id: offeringBatchId },
@@ -206,7 +306,7 @@ export async function loadMtoEligiblePickupDatesByOfferingId(
     return { kind: "not_found" };
   }
 
-  return computeForOffering(offering, quantity, now);
+  return computeForOffering(offering, quantity, now, options);
 }
 
 export async function loadMtoEligiblePickupDatesByProduct(
@@ -214,6 +314,7 @@ export async function loadMtoEligiblePickupDatesByProduct(
   pickupLocationId: string,
   quantity: number,
   now: Date = new Date(),
+  options?: MtoEligiblePickupDatesOptions,
 ): Promise<MtoEligiblePickupDatesResult> {
   const offering = await prisma.batch.findFirst({
     where: {
@@ -232,7 +333,7 @@ export async function loadMtoEligiblePickupDatesByProduct(
     return { kind: "not_found" };
   }
 
-  return computeForOffering(offering, quantity, now);
+  return computeForOffering(offering, quantity, now, options);
 }
 
 export async function loadMtoOfferingDynamicCapacity(

@@ -75,11 +75,19 @@ export async function GET(request: Request) {
     );
   }
 
+  const excludeOrderId = searchParams.get("excludeOrderId")?.trim() || undefined;
+  const eligibleOptions =
+    excludeOrderId != null
+      ? { excludeOrderId, memberId: auth.userId }
+      : undefined;
+
   const offeringBatchId = searchParams.get("offeringBatchId");
   if (offeringBatchId) {
     const result = await loadMtoEligiblePickupDatesByOfferingId(
       offeringBatchId,
       quantity,
+      undefined,
+      eligibleOptions,
     );
     return jsonFromResult(result);
   }
@@ -91,6 +99,8 @@ export async function GET(request: Request) {
       productId,
       pickupLocationId,
       quantity,
+      undefined,
+      eligibleOptions,
     );
     return jsonFromResult(result);
   }
