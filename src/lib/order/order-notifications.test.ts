@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sendTransactionalSms = vi.fn();
+const reportServerMessage = vi.fn();
 
 vi.mock("@/lib/sms/send-transactional", () => ({
   sendTransactionalSms: (...args: unknown[]) => sendTransactionalSms(...args),
+}));
+
+vi.mock("@/lib/observability/report-server-error", () => ({
+  reportServerMessage: (...args: unknown[]) => reportServerMessage(...args),
 }));
 
 vi.mock("@/lib/sms/app-base-url", () => ({
@@ -133,6 +138,7 @@ describe("dispatchOrderUpdatedNotification", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sendTransactionalSms.mockResolvedValue(undefined);
+    reportServerMessage.mockReset();
   });
 
   it("sends producer SMS when quantity changes", async () => {
@@ -170,6 +176,32 @@ describe("dispatchOrderUpdatedNotification", () => {
       changes: { quantity: false, pickupDate: false, pickupLocation: false },
     });
     expect(sendTransactionalSms).not.toHaveBeenCalled();
+  });
+
+  it("reports when producer has no phone", async () => {
+    vi.mocked(prisma.person.findUnique).mockResolvedValue({
+      phoneE164: null,
+    } as never);
+
+    await dispatchOrderUpdatedNotification({
+      orderId: "order_1",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: "batch_1",
+      changes: { quantity: true, pickupDate: false, pickupLocation: false },
+    });
+
+    expect(sendTransactionalSms).not.toHaveBeenCalled();
+    expect(reportServerMessage).toHaveBeenCalledWith(
+      "order_updated_sms_skipped_no_producer_phone",
+      "warning",
+      {
+        subsystem: "sms",
+        templateKey: "order_updated",
+        orderId: "order_1",
+        producerId: "producer_1",
+      },
+    );
   });
 });
 

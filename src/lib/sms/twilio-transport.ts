@@ -12,6 +12,7 @@ function mockProviderSid(): string {
 export async function sendViaTwilio(input: {
   to: string;
   body: string;
+  templateKey?: string;
 }): Promise<TwilioSendResult> {
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -21,6 +22,7 @@ export async function sendViaTwilio(input: {
     console.info("sms (twilio mock — A2P 10DLC not required locally)", {
       to: input.to,
       body: input.body,
+      templateKey: input.templateKey,
     });
     return { ok: true, providerSid: mockProviderSid() };
   }

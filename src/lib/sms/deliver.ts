@@ -92,7 +92,11 @@ export async function deliverOutboundSms(
     },
   });
 
-  const sendResult = await sendViaTwilio({ to: input.to, body: input.body });
+  const sendResult = await sendViaTwilio({
+    to: input.to,
+    body: input.body,
+    templateKey: input.templateKey,
+  });
   if (!sendResult.ok) {
     await prisma.smsMessage.update({
       where: { id: row.id },
@@ -132,7 +136,11 @@ export async function deliverDeferredSmsMessage(messageId: string): Promise<void
   const row = await prisma.smsMessage.findUnique({ where: { id: messageId } });
   if (!row || row.status !== "deferred") return;
 
-  const sendResult = await sendViaTwilio({ to: row.phoneE164, body: row.body });
+  const sendResult = await sendViaTwilio({
+    to: row.phoneE164,
+    body: row.body,
+    templateKey: row.templateKey ?? undefined,
+  });
   if (!sendResult.ok) {
     await prisma.smsMessage.update({
       where: { id: row.id },

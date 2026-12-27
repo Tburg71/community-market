@@ -472,7 +472,7 @@ export async function patchMemberOrder(
     notifyFlags.quantity || notifyFlags.pickupDate || notifyFlags.pickupLocation;
 
   if (shouldNotifyProducer) {
-    void dispatchOrderUpdatedNotification({
+    await dispatchOrderUpdatedNotification({
       orderId: order.id,
       producerId: order.producerId,
       memberId,
