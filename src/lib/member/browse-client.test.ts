@@ -30,7 +30,7 @@ function item(
       deliveryRadiusZips: null,
       deliveryFeeCents: null,
     },
-    openBatchCount: 1,
+    availabilitySuffix: "",
     producer: {
       id: "p1",
       displayName: "Farm",

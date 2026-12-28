@@ -48,6 +48,34 @@ export function formatAvailabilityDate(date: Date): string {
   }).format(date);
 }
 
+export function isMtoOfferingBatch(
+  batch: Pick<Batch, "mode" | "sourceOfferingBatchId">,
+): boolean {
+  return batch.mode === "made_to_order" && batch.sourceOfferingBatchId == null;
+}
+
+export function browseCardAvailabilitySuffix(
+  batches: Pick<
+    Batch,
+    "status" | "mode" | "sourceOfferingBatchId" | "effectivePickupWindow"
+  >[],
+): string {
+  const listable = batches.filter(
+    (b) => b.status === "open" || b.status === "scheduled",
+  );
+  const datedCount = listable.filter(
+    (b) => pickupWindowStart(b.effectivePickupWindow) != null,
+  ).length;
+  if (datedCount > 1) {
+    return ` · ${datedCount} dates`;
+  }
+  const mtoOfferingCount = listable.filter((b) => isMtoOfferingBatch(b)).length;
+  if (mtoOfferingCount > 1) {
+    return ` · ${mtoOfferingCount} locations`;
+  }
+  return "";
+}
+
 export type AvailabilitySummary =
   | { kind: "available"; label: string; soonestPickupAt: string | null }
   | { kind: "sold_out"; label: string; soonestPickupAt: string | null }
@@ -56,7 +84,11 @@ export type AvailabilitySummary =
 export function summarizeAvailability(
   batches: Pick<
     Batch,
-    "status" | "availableQuantity" | "mode" | "effectivePickupWindow"
+    | "status"
+    | "availableQuantity"
+    | "mode"
+    | "effectivePickupWindow"
+    | "sourceOfferingBatchId"
   >[],
 ): AvailabilitySummary {
   const relevant = batches
@@ -105,7 +137,9 @@ export function summarizeAvailability(
 
   const dateLabel = soonest.pickupAt
     ? formatAvailabilityDate(soonest.pickupAt)
-    : "Soon";
+    : isMtoOfferingBatch(soonest.batch)
+      ? "now"
+      : "Soon";
   return {
     kind: "available",
     label: `Available ${dateLabel}`,
@@ -136,7 +170,7 @@ export type BrowseCatalogItem = {
   availability: AvailabilitySummary;
   delivery: BrowseDeliveryLabel;
   effectiveDelivery: EffectiveProductDelivery;
-  openBatchCount: number;
+  availabilitySuffix: string;
   producer: {
     id: string;
     displayName: string;
@@ -188,9 +222,7 @@ export function buildBrowseCatalogItem(input: {
     input.product.media[0] ??
     null;
   const sortedBatches = sortBatchesByPickup(input.product.batches);
-  const openBatchCount = sortedBatches.filter(
-    (b) => b.status === "open" || b.status === "scheduled",
-  ).length;
+  const availabilitySuffix = browseCardAvailabilitySuffix(sortedBatches);
   const firstBatchLocation = sortedBatches[0]?.pickupLocation ?? null;
 
   return {
@@ -211,7 +243,7 @@ export function buildBrowseCatalogItem(input: {
     availability: summarizeAvailability(sortedBatches),
     delivery,
     effectiveDelivery: effective,
-    openBatchCount,
+    availabilitySuffix,
     producer: {
       id: input.producer.id,
       displayName: input.producer.displayName,
