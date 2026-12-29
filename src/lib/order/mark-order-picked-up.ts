@@ -2,6 +2,7 @@ import type { PickedUpSource } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
+import { dispatchOrderPickedUpTrustPrompts } from "./trust-sms-notifications";
 import { maybeMarkBatchPickedUp } from "./maybe-complete-batch";
 import { OrderServiceError } from "./order-errors";
 import {
@@ -138,6 +139,12 @@ export async function markProducerOrderPickedUp(
       batchCompleted = await maybeMarkBatchPickedUp(tx, order.batchId, now);
     }
   });
+
+  void dispatchOrderPickedUpTrustPrompts({ orderId: order.id }).catch(
+    (error) => {
+      console.error("trust rating SMS failed", error);
+    },
+  );
 
   return {
     ref: order.id,

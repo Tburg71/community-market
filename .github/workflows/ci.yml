@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci
+          DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/ci
+          AUTH_SECRET: ci-auth-secret-not-for-production
+          AUTH_TRUST_HOST: "true"
+
+  verify-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci
+      DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - name: PostgreSQL integration tests
+        run: >-
+          npm run test --
+          prisma/concurrency.integration.test.ts
+          prisma/stock-reservation-race.integration.test.ts
+          prisma/roving-mto-regression.integration.test.ts
+          prisma/mto-order-day-cap-race.integration.test.ts
+          prisma/mto-cancel-reorder.integration.test.ts
+          src/lib/auction/auction-lifecycle.integration.test.ts
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    needs: verify
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci
+      DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/ci
+      AUTH_SECRET: ci-auth-secret-not-for-production
+      AUTH_TRUST_HOST: "true"
+      HEALTH_PROBE_SECRET: ci-health-probe-secret
+      LIGHTHOUSE_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npm run test -- prisma/demo-seed.test.ts
+      - run: npm run seed:lighthouse
+      - run: npm run build
+      - name: Start Next.js
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3000 &
+          end=$((SECONDS + 120))
+          until curl -sf -H "Authorization: Bearer $HEALTH_PROBE_SECRET" http://127.0.0.1:3000/api/health; do
+            if [ "$SECONDS" -ge "$end" ]; then
+              echo "Timed out waiting for /api/health"
+              exit 1
+            fi
+            sleep 2
+          done
+      - uses: browser-actions/setup-chrome@v1
+        id: setup-chrome
+      - run: npm run lighthouse:ci
+        env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: .lighthouse

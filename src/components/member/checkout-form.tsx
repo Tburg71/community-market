@@ -2,10 +2,20 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { MtoPickupDatePicker } from "@/components/member/mto-pickup-date-picker";
+import {
+  MemberStickyCtaBar,
+  memberStickyCtaContentPaddingStyle,
+  useMemberStickyCtaErrorScroll,
+} from "@/components/layout/member-sticky-cta-bar";
 import type { CheckoutContextDto } from "@/lib/order/checkout-context";
 import { formatPrice } from "@/lib/order/checkout-context";
+import {
+  MEMBER_NOTE_CHECKOUT_PLACEHOLDER,
+  MEMBER_NOTE_MAX_LENGTH,
+} from "@/lib/order/types";
 
 function formatPickupTime(start: string | null, end: string | null): string {
   if (!start) return "";
@@ -48,6 +58,9 @@ export function CheckoutForm({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pickupLocalDate, setPickupLocalDate] = useState<string | null>(null);
+  const noteErrorRef = useRef<HTMLParagraphElement>(null);
+  useMemberStickyCtaErrorScroll(noteError, noteErrorRef);
 
   const load = useCallback(async () => {
     const channelQuery =
@@ -112,6 +125,18 @@ export function CheckoutForm({
       : 0;
   const orderTotal = lineTotal + deliveryFee;
 
+  const pickupSummaryLabel = useMemo(() => {
+    if (checkout?.isMtoOffering && pickupLocalDate) {
+      const d = new Date(`${pickupLocalDate}T12:00:00.000Z`);
+      return new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      }).format(d);
+    }
+    return checkout?.batch.pickupLabel ?? "";
+  }, [checkout, pickupLocalDate]);
+
   const totalSummary = useMemo(() => {
     if (isTradeCheckout) {
       if (fulfillment === "delivery" && deliveryFee > 0) {
@@ -138,6 +163,11 @@ export function CheckoutForm({
       return;
     }
 
+    if (checkout.isMtoOffering && !pickupLocalDate) {
+      setSubmitError("Pick a pickup date to place this order.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
@@ -146,6 +176,8 @@ export function CheckoutForm({
         body: JSON.stringify({
           batchId,
           productId,
+          offeringBatchId: checkout.offeringBatchId ?? undefined,
+          pickupLocalDate: checkout.isMtoOffering ? pickupLocalDate : undefined,
           quantity,
           fulfillmentMethod: fulfillment,
           paymentPreference: payment,
@@ -217,7 +249,10 @@ export function CheckoutForm({
       : "Trade";
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div
+      className="flex flex-col gap-6 px-4 py-4"
+      style={memberStickyCtaContentPaddingStyle(Boolean(submitError))}
+    >
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
           ORDER SUMMARY
@@ -245,7 +280,7 @@ export function CheckoutForm({
               {checkout.product.sizeLine} · {linePrice}
             </p>
             <p className="mt-1 text-neutral-700">
-              Pickup: {checkout.batch.pickupLabel}
+              Pickup: {pickupSummaryLabel}
             </p>
             <p className="text-neutral-600">
               {formatPickupTime(
@@ -257,6 +292,15 @@ export function CheckoutForm({
           </div>
         </div>
       </section>
+
+      {checkout.isMtoOffering && checkout.offeringBatchId ? (
+        <MtoPickupDatePicker
+          offeringBatchId={checkout.offeringBatchId}
+          quantity={quantity}
+          selectedDate={pickupLocalDate}
+          onSelectedDateChange={setPickupLocalDate}
+        />
+      ) : null}
 
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
@@ -303,7 +347,7 @@ export function CheckoutForm({
             Pickup
           </span>
           <span className="pl-6 text-sm text-neutral-700">
-            {checkout.batch.pickupLabel} · {checkout.batch.locationLabel}
+            {pickupSummaryLabel} · {checkout.batch.locationLabel}
           </span>
         </label>
         {deliveryEligible ? (
@@ -356,25 +400,39 @@ export function CheckoutForm({
       <section className="flex flex-col gap-2">
         <label
           htmlFor="checkout-note"
-          className="text-xs font-bold tracking-wide text-neutral-500"
+          className="flex flex-col gap-1 text-sm"
         >
-          NOTE (OPTIONAL)
+          <span className="text-xs font-bold tracking-wide text-neutral-500">
+            NOTE (OPTIONAL)
+          </span>
+          <textarea
+            id="checkout-note"
+            name="memberNote"
+            rows={4}
+            value={note}
+            maxLength={MEMBER_NOTE_MAX_LENGTH}
+            placeholder={MEMBER_NOTE_CHECKOUT_PLACEHOLDER}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={submitting}
+            aria-describedby={
+              showTradeNoteHelper ? "checkout-note-helper" : undefined
+            }
+            className="min-h-24 w-full rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-500 disabled:opacity-60"
+          />
         </label>
-        <textarea
-          id="checkout-note"
-          rows={3}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          disabled={submitting}
-          className="w-full rounded-md border border-neutral-300 p-3 text-sm disabled:opacity-60"
-        />
         {showTradeNoteHelper ? (
-          <p className="text-sm text-neutral-600">
+          <p id="checkout-note-helper" className="text-sm text-neutral-600">
             For trades, describe what you&apos;re offering.
           </p>
-        ) : null}
+        ) : (
+          <p className="text-sm text-neutral-600">
+            Tell the producer anything they need to fill this order.
+          </p>
+        )}
         {noteError ? (
-          <p className="text-sm text-danger">{noteError}</p>
+          <p ref={noteErrorRef} className="text-sm text-danger" role="alert">
+            {noteError}
+          </p>
         ) : null}
       </section>
 
@@ -385,13 +443,7 @@ export function CheckoutForm({
         <p className="mt-1">{totalSummary}</p>
       </section>
 
-      {submitError ? (
-        <p className="text-sm text-danger" role="alert">
-          {submitError}
-        </p>
-      ) : null}
-
-      <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
+      <MemberStickyCtaBar error={submitError}>
         <button
           type="button"
           disabled={submitting}
@@ -404,9 +456,11 @@ export function CheckoutForm({
               : "Placing order…"
             : isTradeCheckout
               ? "Place trade offer"
-              : "Place order"}
+              : checkout.isMtoOffering && pickupSummaryLabel
+                ? `Place order — pickup ${pickupSummaryLabel}`
+                : "Place order"}
         </button>
-      </div>
+      </MemberStickyCtaBar>
     </div>
   );
 }

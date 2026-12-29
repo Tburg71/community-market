@@ -7,6 +7,7 @@ export type ActivityOrderRow = {
   producerName: string;
   detailLine: string;
   pickupLine: string;
+  placedLine: string;
   status: OrderStatus;
   statusLabel: string;
   href: string;

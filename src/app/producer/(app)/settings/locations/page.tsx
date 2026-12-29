@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { producerBottomNavScrollPaddingClassName } from "@/lib/layout/producer-bottom-nav-layout";
 import { serializePickupLocation } from "@/lib/pickup-location/serialize";
 import { countActiveProductsForLocations } from "@/lib/pickup-location/service";
 import { requireProducerPage } from "@/lib/producer/page-guard";
@@ -18,7 +19,9 @@ export default async function PickupLocationsPage() {
   );
 
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4 pb-8">
+    <main
+      className={`flex flex-1 flex-col gap-4 p-4 ${producerBottomNavScrollPaddingClassName}`}
+    >
       <div className="flex items-center gap-2">
         <Link
           href="/producer/settings"

@@ -7,7 +7,11 @@ import type {
 
 import { formatAvailabilityDate } from "@/lib/member/browse-catalog";
 import { formatPrice } from "@/lib/member/product-detail-service";
-import { orderStatusBadgeLabel } from "@/lib/order/order-member-display";
+import {
+  formatOrderItemQuantityLine,
+  formatOrderItemTotalLine,
+  orderStatusBadgeLabel,
+} from "@/lib/order/order-member-display";
 
 export function isActiveOrderStatus(status: OrderStatus): boolean {
   return status === "ordered" || status === "ready";
@@ -25,12 +29,11 @@ export function formatOrderDetailLine(
     (sum, item) => sum + item.quantity * item.unitPriceCents,
     0,
   );
-  const totalLabel = formatPrice(totalCents) ?? "$0.00";
   if (items.length === 1) {
     const item = items[0];
-    return `${item.quantity} ${item.sizeLine} · ${totalLabel}`;
+    return `${formatOrderItemQuantityLine(item.quantity, item.sizeLine)} · ${formatOrderItemTotalLine(item.quantity * item.unitPriceCents)}`;
   }
-  return `${items.length} items · ${totalLabel}`;
+  return `${items.length} items · ${formatOrderItemTotalLine(totalCents)}`;
 }
 
 export function formatActivityOrderPickupLine(

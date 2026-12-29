@@ -7,10 +7,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { JoinQueuePanel } from "@/components/member/join-queue-panel";
 import { ProducerLine } from "@/components/member/producer-line";
+import {
+  MemberStickyCtaBar,
+  memberStickyCtaContentPaddingStyle,
+  memberStickyCtaStackHeightRem,
+} from "@/components/layout/member-sticky-cta-bar";
+import { ProductDetailLoadingSkeleton } from "@/components/ui/page-loading-skeleton";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import type {
   ProductDetailBatch,
   ProductDetailDto,
+  ProductDetailMtoOffering,
   ProductDetailOpenAuction,
 } from "@/lib/member/product-detail-service";
 import {
@@ -50,6 +57,27 @@ function defaultBuyableBatchId(
 ): string | null {
   const candidate = batches.find((b) => isBatchBuyable(b));
   return candidate?.id ?? null;
+}
+
+function defaultBuyableMtoOfferingId(
+  offerings: ProductDetailMtoOffering[],
+): string | null {
+  const candidate = offerings.find((o) => isMtoOfferingBuyable(o));
+  return candidate?.id ?? offerings[0]?.id ?? null;
+}
+
+function isMtoOfferingBuyable(offering: ProductDetailMtoOffering): boolean {
+  return (
+    offering.acceptingOrders && !offering.soldOut && !offering.orderingClosed
+  );
+}
+
+function formatLocalPickupDate(dateStr: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${dateStr}T12:00:00.000Z`));
 }
 
 function formatAuctionCountdown(endsAt: string): string | null {
@@ -237,6 +265,13 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const [expandedBidBatchId, setExpandedBidBatchId] = useState<string | null>(
     null,
   );
+  const [buyMode, setBuyMode] = useState<"mto" | "batch">("batch");
+  const [selectedMtoOfferingId, setSelectedMtoOfferingId] = useState<
+    string | null
+  >(null);
+  const [mtoEarliestPickup, setMtoEarliestPickup] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/member/products/${productId}`);
@@ -252,7 +287,15 @@ export function ProductDetailView({ productId }: { productId: string }) {
         if (cancelled) return;
         setDetail(data);
         setSubscribed(data.subscribed);
-        setSelectedBatchId(defaultBuyableBatchId(data.batches));
+        const defaultBatchId = defaultBuyableBatchId(data.batches);
+        setSelectedBatchId(defaultBatchId);
+        const mtoDefaults = data.mtoOfferings ?? [];
+        setSelectedMtoOfferingId(defaultBuyableMtoOfferingId(mtoDefaults));
+        if (mtoDefaults.some((o) => isMtoOfferingBuyable(o))) {
+          setBuyMode("mto");
+        } else {
+          setBuyMode("batch");
+        }
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -265,6 +308,32 @@ export function ProductDetailView({ productId }: { productId: string }) {
       cancelled = true;
     };
   }, [load]);
+
+  useEffect(() => {
+    const offerings = detail?.mtoOfferings ?? [];
+    const offering =
+      offerings.find((o) => o.id === selectedMtoOfferingId) ??
+      detail?.mtoOffering ??
+      null;
+    if (!offering || !isMtoOfferingBuyable(offering)) {
+      setMtoEarliestPickup(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(
+        `/api/mto/eligible-pickup-dates?offeringBatchId=${encodeURIComponent(offering.id)}&quantity=1`,
+      );
+      if (!res.ok || cancelled) return;
+      const payload = (await res.json()) as { defaultDate?: string | null };
+      if (!cancelled) {
+        setMtoEarliestPickup(payload.defaultDate ?? null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [detail, selectedMtoOfferingId]);
 
   const media = useMemo(() => detail?.media ?? [], [detail]);
 
@@ -289,11 +358,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   };
 
   if (loading) {
-    return (
-      <p className="px-4 py-6 text-sm text-neutral-700" role="status">
-        Loading…
-      </p>
-    );
+    return <ProductDetailLoadingSkeleton />;
   }
 
   if (error || !detail) {
@@ -307,31 +372,89 @@ export function ProductDetailView({ productId }: { productId: string }) {
     product.sizeUnitNote,
   );
   const priceLine = formatPrice(product.priceCents);
+  const priceCents = product.priceCents;
+  const mtoOfferings = detail.mtoOfferings ?? [];
+  const activeMtoOffering =
+    mtoOfferings.find((o) => o.id === selectedMtoOfferingId) ??
+    detail.mtoOffering;
+  const mtoBuyable =
+    activeMtoOffering != null &&
+    isMtoOfferingBuyable(activeMtoOffering) &&
+    priceCents != null;
+
   const hasOpenBatches = detail.batches.some(
     (b) => b.acceptingOrders || b.status === "scheduled",
   );
+  const hasOpenListing =
+    hasOpenBatches || mtoOfferings.some((o) => o.acceptingOrders);
   const showExpand = detail.batches.length > 5;
-  const pickupState = detail.batches[0]?.state ?? "IL";
+  const pickupState =
+    detail.batches[0]?.state ??
+    activeMtoOffering?.state ??
+    mtoOfferings[0]?.state ??
+    "IL";
 
   const selectedBatch = detail.batches.find((b) => b.id === selectedBatchId);
-  const priceCents = product.priceCents;
   const batchAvailable =
-    selectedBatch != null && isBatchBuyable(selectedBatch);
-  const canBuyNow = batchAvailable && priceCents != null;
-  const canTrade = batchAvailable && product.acceptTrade;
-  const blockedByActiveBid = selectedBatch?.hasActiveBid === true;
+    buyMode === "batch" &&
+    selectedBatch != null &&
+    isBatchBuyable(selectedBatch);
+  const canBuyNow =
+    priceCents != null && (mtoBuyable && buyMode === "mto" ? true : batchAvailable);
+  const canTrade =
+    product.acceptTrade &&
+    (mtoBuyable && buyMode === "mto" ? true : batchAvailable);
+  const blockedByActiveBid =
+    buyMode === "batch" && selectedBatch?.hasActiveBid === true;
   const selectedOpenAuction = selectedBatch?.openAuction ?? null;
 
-  const buyNowLabel = selectedBatch
-    ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
-    : `Buy now — ${formatPrice(priceCents)}`;
+  const buyNowLabel =
+    buyMode === "mto" && activeMtoOffering
+      ? mtoEarliestPickup
+        ? `Buy now — earliest pickup ${formatLocalPickupDate(mtoEarliestPickup)} · ${formatPrice(priceCents)}`
+        : `Buy now — made to order · ${formatPrice(priceCents)}`
+      : selectedBatch
+        ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
+        : `Buy now — ${formatPrice(priceCents)}`;
 
-  const tradeLabel = selectedBatch
-    ? `Trade — ${selectedBatch.pickupLabel}`
-    : "Trade";
+  const tradeLabel =
+    buyMode === "mto"
+      ? "Trade — made to order"
+      : selectedBatch
+        ? `Trade — ${selectedBatch.pickupLabel}`
+        : "Trade";
+
+  const stickyCtaRowHeightsRem: number[] = [];
+  if (priceCents != null) {
+    stickyCtaRowHeightsRem.push(3);
+  } else if (!product.acceptTrade) {
+    stickyCtaRowHeightsRem.push(1.5);
+  }
+  if (product.acceptTrade) {
+    stickyCtaRowHeightsRem.push(3);
+  }
+  if (
+    selectedOpenAuction?.memberHasActiveBid &&
+    selectedOpenAuction.memberBidRef
+  ) {
+    stickyCtaRowHeightsRem.push(3);
+  } else if (selectedOpenAuction && detail.canBid) {
+    stickyCtaRowHeightsRem.push(3);
+  }
+
+  const stickyStackRem = memberStickyCtaStackHeightRem(stickyCtaRowHeightsRem, {
+    bannerRem: blockedByActiveBid ? 1.75 : 0,
+  });
+  const contentPaddingStyle = memberStickyCtaContentPaddingStyle(false, {
+    stickyStackRem,
+  });
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-4 pb-[calc(4rem+4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div
+      className="flex flex-col gap-6 px-4 py-4"
+      style={contentPaddingStyle}
+      data-member-sticky-cta-pad
+    >
       <section className="flex flex-col gap-2">
         {media.length > 0 ? (
           <div className="relative aspect-square w-full overflow-hidden rounded-md bg-neutral-100">
@@ -359,8 +482,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
             ) : (
               <Image
                 src={media[carouselIndex]?.url ?? product.thumbnailUrl ?? ""}
-                alt=""
+                alt={product.name}
                 fill
+                priority={carouselIndex === 0}
+                sizes="(max-width: 512px) 100vw, 512px"
                 className="object-cover"
                 unoptimized
               />
@@ -378,11 +503,17 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 key={idx}
                 type="button"
                 aria-label={`Slide ${idx + 1}`}
+                aria-current={idx === carouselIndex ? "true" : undefined}
                 onClick={() => setCarouselIndex(idx)}
-                className={`h-2 w-2 rounded-full ${
-                  idx === carouselIndex ? "bg-primary" : "bg-neutral-300"
-                }`}
-              />
+                className="flex min-h-11 min-w-11 items-center justify-center"
+              >
+                <span
+                  className={`block h-2 w-2 rounded-full ${
+                    idx === carouselIndex ? "bg-primary" : "bg-neutral-300"
+                  }`}
+                  aria-hidden
+                />
+              </button>
             ))}
           </div>
         ) : null}
@@ -401,6 +532,11 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </p>
         {product.acceptTrade ? (
           <p className="text-sm font-medium text-neutral-700">Trade accepted</p>
+        ) : null}
+        {detail.paymentAcceptsLine ? (
+          <p className="text-sm font-medium text-neutral-700">
+            {detail.paymentAcceptsLine}
+          </p>
         ) : null}
         {product.description ? (
           <p className="text-sm text-neutral-700 whitespace-pre-wrap">
@@ -437,11 +573,78 @@ export function ProductDetailView({ productId }: { productId: string }) {
         ) : null}
       </section>
 
+      {mtoOfferings.length > 0 ? (
+        <section>
+          <h2 className="text-xs font-bold tracking-wide text-neutral-500">
+            MADE TO ORDER
+          </h2>
+          <ul className="mt-2 flex flex-col gap-2">
+            {mtoOfferings.map((offering) => {
+              const selected =
+                buyMode === "mto" && offering.id === selectedMtoOfferingId;
+              const showEarliest =
+                selected &&
+                mtoEarliestPickup &&
+                isMtoOfferingBuyable(offering) &&
+                priceCents != null;
+              return (
+                <li
+                  key={offering.id}
+                  className={`rounded-md border bg-white p-3 text-sm ${
+                    selected
+                      ? "border-primary ring-1 ring-primary"
+                      : "border-neutral-200"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    className="w-full text-left"
+                    onClick={() => {
+                      setSelectedMtoOfferingId(offering.id);
+                      setBuyMode("mto");
+                    }}
+                  >
+                    <p className="font-semibold text-neutral-900">
+                      Lead time: {offering.leadTimeDays} day
+                      {offering.leadTimeDays === 1 ? "" : "s"}
+                    </p>
+                    <p className="mt-1 text-neutral-700">
+                      {offering.locationLabel} · {offering.city},{" "}
+                      {offering.postalCode}
+                    </p>
+                    {offering.availableQuantity != null ? (
+                      <p className="mt-1 text-neutral-700">
+                        {offering.soldOut
+                          ? "Sold out"
+                          : `${offering.availableQuantity} remaining`}
+                      </p>
+                    ) : null}
+                    {showEarliest ? (
+                      <p className="mt-2 text-xs font-medium text-neutral-600">
+                        Earliest pickup{" "}
+                        {formatLocalPickupDate(mtoEarliestPickup)}
+                      </p>
+                    ) : null}
+                    {offering.orderingClosed ? (
+                      <p className="mt-2 text-xs font-semibold text-neutral-600">
+                        Ordering has closed for this offering.
+                      </p>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
           AVAILABLE DATES
         </h2>
-        {!hasOpenBatches && detail.batches.length === 0 ? (
+        {!hasOpenListing &&
+        detail.batches.length === 0 &&
+        mtoOfferings.length === 0 ? (
           <div className="mt-2 rounded-md border border-neutral-200 bg-white p-3 text-sm text-neutral-700">
             <p>No batches open right now.</p>
             <h3 id="join-queue" className="sr-only">
@@ -464,6 +667,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
               {subscribed ? "You’ll be notified" : "Notify me when available"}
             </button>
           </div>
+        ) : detail.batches.length === 0 ? (
+          <p className="mt-2 text-sm text-neutral-700">
+            No dated batches scheduled.
+          </p>
         ) : (
           <ul className="mt-2 flex flex-col gap-2">
             {batchSlice.map((batch) => (
@@ -479,7 +686,10 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 <button
                   type="button"
                   className="w-full text-left"
-                  onClick={() => setSelectedBatchId(batch.id)}
+                  onClick={() => {
+                    setSelectedBatchId(batch.id);
+                    setBuyMode("batch");
+                  }}
                 >
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-semibold text-neutral-900">
@@ -542,17 +752,6 @@ export function ProductDetailView({ productId }: { productId: string }) {
             ))}
           </ul>
         )}
-        {showExpand ? (
-          <button
-            type="button"
-            className="mt-2 min-h-11 text-sm font-semibold text-primary"
-            onClick={() => setExpandedBatches((v) => !v)}
-          >
-            {expandedBatches
-              ? "Show fewer"
-              : `Show all ${detail.batches.length} dates`}
-          </button>
-        ) : null}
         {detail.batches.length > 0 &&
         (detail.canJoinQueue || detail.memberQueueEntry) ? (
           <div id="join-queue" className="mt-3">
@@ -566,16 +765,29 @@ export function ProductDetailView({ productId }: { productId: string }) {
             />
           </div>
         ) : null}
-        <button
-          type="button"
-          disabled={notifyPending || subscribed}
-          onClick={() => void notifyMe()}
-          className="mt-3 min-h-11 text-sm font-semibold text-primary disabled:opacity-50"
-        >
-          {subscribed
-            ? "Notify me — subscribed"
-            : "No date works? Notify me instead"}
-        </button>
+        <div className="mt-3 flex flex-col gap-3">
+          {showExpand ? (
+            <button
+              type="button"
+              className="min-h-11 text-left text-sm font-semibold text-primary"
+              onClick={() => setExpandedBatches((v) => !v)}
+            >
+              {expandedBatches
+                ? "Show fewer"
+                : `Show all ${detail.batches.length} dates`}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={notifyPending || subscribed}
+            onClick={() => void notifyMe()}
+            className="min-h-11 text-left text-sm font-semibold text-primary disabled:opacity-50"
+          >
+            {subscribed
+              ? "Notify me — subscribed"
+              : "No date works? Notify me instead"}
+          </button>
+        </div>
       </section>
 
       <section>
@@ -605,31 +817,32 @@ export function ProductDetailView({ productId }: { productId: string }) {
           <p className="mt-2 text-sm text-neutral-500">No skills listed yet.</p>
         )}
         <Link
-          href="/skills"
+          href={`/skills?producerId=${encodeURIComponent(product.producer.id)}`}
           className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary"
         >
           See all skills wanted
         </Link>
       </section>
 
-      <div
-        className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]"
-        aria-live="polite"
-      >
+      <MemberStickyCtaBar>
         {blockedByActiveBid ? (
           <p className="mb-2 text-center text-xs font-medium text-neutral-600">
             {PRODUCT_DETAIL_ACTIVE_BID_HINT}
           </p>
         ) : null}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2" aria-live="polite">
           {priceCents != null ? (
             <button
               type="button"
               disabled={!canBuyNow}
               onClick={() => {
-                if (!selectedBatchId) return;
+                const checkoutBatchId =
+                  buyMode === "mto" && activeMtoOffering
+                    ? activeMtoOffering.id
+                    : selectedBatchId;
+                if (!checkoutBatchId) return;
                 router.push(
-                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}`,
+                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(checkoutBatchId)}`,
                 );
               }}
               className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white disabled:opacity-50"
@@ -638,7 +851,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 ? buyNowLabel
                 : blockedByActiveBid
                   ? "Buy now unavailable — bid in progress"
-                  : "Select an open date to buy"}
+                  : mtoBuyable
+                    ? "Select made to order or a date"
+                    : "Select an open date to buy"}
             </button>
           ) : !product.acceptTrade ? (
             <p className="text-center text-sm text-neutral-700">
@@ -650,9 +865,13 @@ export function ProductDetailView({ productId }: { productId: string }) {
               type="button"
               disabled={!canTrade}
               onClick={() => {
-                if (!selectedBatchId) return;
+                const checkoutBatchId =
+                  buyMode === "mto" && activeMtoOffering
+                    ? activeMtoOffering.id
+                    : selectedBatchId;
+                if (!checkoutBatchId) return;
                 router.push(
-                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(selectedBatchId)}&saleChannel=trade`,
+                  `/checkout?productId=${encodeURIComponent(productId)}&batchId=${encodeURIComponent(checkoutBatchId)}&saleChannel=trade`,
                 );
               }}
               className="flex h-12 w-full items-center justify-center rounded-md border border-primary bg-white text-sm font-semibold text-primary disabled:opacity-50"
@@ -688,7 +907,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
             </button>
           ) : null}
         </div>
-      </div>
+      </MemberStickyCtaBar>
     </div>
   );
 }

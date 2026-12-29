@@ -63,3 +63,15 @@ export function countArchivableProducerBatches(
 export const memberListableBatchWhere = {
   archivedAt: null,
 } satisfies Prisma.BatchWhereInput;
+
+/** Hides MTO materialized slices; members buy via the offering row (UC-B-42). */
+export const memberBuyableBatchWhere = {
+  archivedAt: null,
+  OR: [
+    { mode: "batch" },
+    {
+      mode: "made_to_order",
+      sourceOfferingBatchId: null,
+    },
+  ],
+} satisfies Prisma.BatchWhereInput;

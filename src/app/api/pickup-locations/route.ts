@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import {
   countActiveProductsForLocations,
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
-    console.error("pickup-locations POST failed", error);
+    logApiRouteError("pickup-locations POST failed", error);
     return NextResponse.json(
       { error: "Could not create pickup location" },
       { status: 500 },

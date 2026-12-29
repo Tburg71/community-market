@@ -1,12 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./order-notifications", () => ({
-  dispatchOrderCreatedNotification: vi.fn(),
+  dispatchOrderCreatedNotification: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("./active-bids", () => ({
   batchHasActiveBids: vi.fn().mockResolvedValue(false),
 }));
+
+vi.mock("@/lib/batch/cancel-cascade", () => ({
+  cancelOpenAuctionsOnBatch: vi.fn().mockResolvedValue({
+    auctionsCancelled: 0,
+    bidsLost: 0,
+    bidRecipients: [],
+  }),
+}));
+
+vi.mock("@/lib/auction/bid-closed-by-purchase-sms", () => ({
+  dispatchBidClosedByPurchaseNotification: vi.fn(),
+}));
+
+import { createStockReservationTestStore } from "@/lib/batch/stock-reservation-test-store";
 
 type LockedRow = {
   id: string;
@@ -20,22 +34,7 @@ type LockedRow = {
 };
 
 function createLockingBatchStore(initial: LockedRow) {
-  let row = { ...initial };
-  let held = false;
-  const waiters: Array<() => void> = [];
-
-  const acquire = async () => {
-    while (held) {
-      await new Promise<void>((resolve) => waiters.push(resolve));
-    }
-    held = true;
-  };
-
-  const release = () => {
-    held = false;
-    const next = waiters.shift();
-    next?.();
-  };
+  const base = createStockReservationTestStore(initial);
 
   const orderCreate = vi.fn().mockResolvedValue({
     id: "order_1",
@@ -55,33 +54,30 @@ function createLockingBatchStore(initial: LockedRow) {
   });
 
   const tx = {
-    __releaseBatchRowLock: release,
-    $queryRaw: vi.fn(async () => {
-      await acquire();
-      return [{ ...row }];
-    }),
-    batch: {
-      update: vi.fn(
-        async ({ data }: { data: { availableQuantity: number } }) => {
-          try {
-            row = { ...row, available_quantity: data.availableQuantity };
-          } finally {
-            release();
-          }
-        },
-      ),
-    },
+    ...base.tx,
     order: { create: orderCreate },
     orderItem: { create: orderItemCreate },
   };
 
-  return { tx: tx as never, getRow: () => row, orderCreate };
+  return { tx: tx as never, getRow: base.getRow, orderCreate };
 }
 
 const closeFutureIso = new Date(Date.now() + 7 * 86_400_000)
   .toISOString()
   .replace("T", " ")
   .replace("Z", "");
+
+vi.mock("@/lib/batch/capacity-pool", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/batch/capacity-pool")>();
+  return {
+    ...actual,
+    resolveEffectiveBatchAvailableQuantity: vi
+      .fn()
+      .mockImplementation(
+        async (_creationEventId: string, rowQty: number | null) => rowQty,
+      ),
+  };
+});
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -94,6 +90,7 @@ vi.mock("@/lib/db", () => ({
     batch: {
       findUnique: vi.fn().mockResolvedValue({
         id: "batch_1",
+        creationEventId: "evt_1",
         productId: "prod_1",
         status: "open",
         paused: false,

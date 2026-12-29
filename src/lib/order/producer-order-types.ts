@@ -12,6 +12,7 @@ export type ProducerOrderListItemDto = {
   productSummary: string;
   quantity: number;
   pickupDateLabel: string;
+  placedLine: string;
   fulfillmentMethod: FulfillmentKind;
   paymentLine: string;
   deliveryFeeLabel: string | null;
@@ -21,6 +22,12 @@ export type ProducerOrderListGroupDto = {
   bucket: "today" | "next" | "later" | "past" | "unknown";
   bucketLabel: string;
   orders: ProducerOrderListItemDto[];
+};
+
+export type ProducerOrderBatchFilterHeaderDto = {
+  batchId: string;
+  productName: string;
+  subtitleLine: string;
 };
 
 export type ProducerOrderDetailDto = {
@@ -51,11 +58,14 @@ export type ProducerOrderDetailDto = {
   } | null;
   timeline: OrderTimelineEvent[];
   batchId: string | null;
+  batchLabel: string | null;
   batchStatusLabel: string | null;
+  mtoOfferingBatchId: string | null;
   canMarkPickedUp: boolean;
   canEditSettled: boolean;
   canCancel: boolean;
   trustRating: OrderTrustRatingStateDto | null;
+  skillLabels: string[];
   items: Array<{
     productId: string;
     name: string;

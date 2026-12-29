@@ -7,13 +7,13 @@ import {
   resolveBatchStatusAtCreation,
   zonedDateTimeToUtc,
 } from "./batch-schedule";
-import type { CloseTimePattern } from "./types";
+import type { PickupDerivedClosePattern } from "./types";
 
 export type WizardBatchScheduleInput = {
   pickupDate: string;
   pickupHours: PickupHoursWindow[];
   usState: string;
-  closePattern: Exclude<CloseTimePattern, "explicit">;
+  closePattern: Exclude<PickupDerivedClosePattern, "explicit">;
   now: Date;
 };
 

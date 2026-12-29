@@ -4,11 +4,30 @@ import { z } from "zod";
 const SIZE_UNITS = Object.values(SizeUnit) as [SizeUnit, ...SizeUnit[]];
 const US_ZIP = /^\d{5}$/;
 
+const sizeValueSchema = z
+  .number({ error: "Size is required" })
+  .refine((value) => !Number.isNaN(value), { message: "Size is required" })
+  .positive("Size must be greater than zero");
+
+const draftSizeValueSchema = z.preprocess((value) => {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+  if (typeof value === "number") {
+    return value;
+  }
+  return Number.parseFloat(String(value));
+}, sizeValueSchema.optional());
+
 const sizeFields = {
-  sizeValue: z
-    .number({ error: "Size is required" })
-    .positive("Size must be greater than zero"),
+  sizeValue: sizeValueSchema,
   sizeUnit: z.enum(SIZE_UNITS),
+  sizeUnitNote: z.string().trim().max(120).optional().nullable(),
+};
+
+const draftSizeFields = {
+  sizeValue: draftSizeValueSchema,
+  sizeUnit: z.enum(SIZE_UNITS).optional().default("lb"),
   sizeUnitNote: z.string().trim().max(120).optional().nullable(),
 };
 
@@ -59,7 +78,9 @@ export const wizardProductBodySchema = z
 
 export type WizardProductBody = z.infer<typeof wizardProductBodySchema>;
 
-export const productCreateBodySchema = wizardProductBodySchema.extend({
+const productCreateExtras = {
+  publish: z.boolean().optional().default(false),
+  status: z.literal("paused").optional(),
   defaultBatchQuantity: z
     .number()
     .int()
@@ -74,9 +95,39 @@ export const productCreateBodySchema = wizardProductBodySchema.extend({
     .nullable(),
   deliveryFeeCentsOverride: z.number().int().nonnegative().optional().nullable(),
   mediaUploadIds: z.array(z.string().min(1)).max(20).optional(),
-});
+};
 
-export type ProductCreateBody = z.infer<typeof productCreateBodySchema>;
+export const productPublishCreateBodySchema = wizardProductBodySchema.extend(
+  productCreateExtras,
+);
+
+const productDraftCreateBodySchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(120),
+    description: z.string().trim().max(2000).optional().nullable(),
+    grouping: z.nativeEnum(ProductGrouping).optional().default("food"),
+    ...draftSizeFields,
+    ...channelFields.shape,
+    ...productCreateExtras,
+  })
+  .superRefine((data, ctx) => {
+    if (data.sizeUnit === "other" && data.sizeUnitNote?.trim() === "") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Describe the unit when using Other",
+        path: ["sizeUnitNote"],
+      });
+    }
+  });
+
+export const productCreateBodySchema = productPublishCreateBodySchema;
+
+export type ProductCreateBody = z.infer<typeof productPublishCreateBodySchema> & {
+  publish: boolean;
+  sizeValue: number;
+  sizeUnit: SizeUnit;
+  initialStatus?: "paused";
+};
 
 export const productPatchBodySchema = z
   .object({
@@ -89,6 +140,7 @@ export const productPatchBodySchema = z
     priceCents: z.number().int().nonnegative().optional().nullable(),
     acceptTrade: z.boolean().optional(),
     auctionEnabled: z.boolean().optional(),
+    publish: z.boolean().optional(),
     status: z.enum(["active", "paused"]).optional(),
     defaultBatchQuantity: z
       .number()
@@ -117,25 +169,6 @@ export const productPatchBodySchema = z
         path: ["sizeUnitNote"],
       });
     }
-    const channelTouched =
-      data.priceCents !== undefined ||
-      data.acceptTrade !== undefined ||
-      data.auctionEnabled !== undefined;
-    if (channelTouched) {
-      const hasBuyNow =
-        data.priceCents !== undefined &&
-        data.priceCents != null &&
-        data.priceCents > 0;
-      const trade = data.acceptTrade ?? false;
-      const auction = data.auctionEnabled ?? false;
-      if (!hasBuyNow && !trade && !auction) {
-        ctx.addIssue({
-          code: "custom",
-          message: "At least one channel must stay enabled",
-          path: ["priceCents"],
-        });
-      }
-    }
   });
 
 export type ProductPatchBody = z.infer<typeof productPatchBodySchema>;
@@ -148,6 +181,14 @@ function normalizeNullableStrings<T extends { description?: string | null; sizeU
     description: value.description?.length ? value.description : null,
     sizeUnitNote: value.sizeUnitNote?.length ? value.sizeUnitNote : null,
   };
+}
+
+export function isProductPublishIntent(data: unknown): boolean {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { publish?: boolean }).publish === true
+  );
 }
 
 export function parseWizardProductBody(data: unknown) {
@@ -165,20 +206,86 @@ export function parseWizardProductBody(data: unknown) {
   };
 }
 
+function normalizeProductCreateValue(
+  data: z.infer<typeof productPublishCreateBodySchema> | z.infer<typeof productDraftCreateBodySchema>,
+  publish: boolean,
+): ProductCreateBody {
+  const sizeValue =
+    "sizeValue" in data && data.sizeValue !== undefined ? data.sizeValue : 1;
+  const sizeUnit = data.sizeUnit ?? "lb";
+  return {
+    ...normalizeNullableStrings(data),
+    name: data.name,
+    grouping: data.grouping ?? "food",
+    sizeValue,
+    sizeUnit,
+    priceCents: data.priceCents,
+    acceptTrade: data.acceptTrade ?? false,
+    auctionEnabled: data.auctionEnabled ?? false,
+    mediaUploadIds: data.mediaUploadIds ?? [],
+    publish,
+    defaultBatchQuantity: data.defaultBatchQuantity ?? null,
+    deliveryAvailable: data.deliveryAvailable,
+    deliveryRadiusZipsOverride: data.deliveryRadiusZipsOverride,
+    deliveryFeeCentsOverride: data.deliveryFeeCentsOverride,
+  };
+}
+
 export function parseProductCreateBody(data: unknown) {
-  const parsed = productCreateBodySchema.safeParse(data);
+  const publish = isProductPublishIntent(data);
+  const wantsPaused =
+    typeof data === "object" &&
+    data !== null &&
+    (data as { status?: string }).status === "paused";
+  if (!publish && wantsPaused) {
+    const parsed = productDraftCreateBodySchema.safeParse(data);
+    if (!parsed.success) {
+      return { ok: false as const, error: parsed.error.flatten() };
+    }
+    return {
+      ok: true as const,
+      value: {
+        ...normalizeProductCreateValue(parsed.data, false),
+        initialStatus: "paused" as const,
+      },
+    };
+  }
+  const schema = publish
+    ? productPublishCreateBodySchema
+    : productDraftCreateBodySchema;
+  const parsed = schema.safeParse(data);
   if (!parsed.success) {
     return { ok: false as const, error: parsed.error.flatten() };
   }
   return {
     ok: true as const,
-    value: {
-      ...normalizeNullableStrings(parsed.data),
-      acceptTrade: parsed.data.acceptTrade ?? false,
-      auctionEnabled: parsed.data.auctionEnabled ?? false,
-      mediaUploadIds: parsed.data.mediaUploadIds ?? [],
-    },
+    value: normalizeProductCreateValue(parsed.data, publish),
   };
+}
+
+export type ProductChannelPublishInput = {
+  priceCents: number | null;
+  acceptTrade: boolean;
+  auctionEnabled: boolean;
+  sizeUnit: SizeUnit;
+  sizeUnitNote: string | null;
+};
+
+/** Same channel/size rules as create; used when publishing a draft. */
+export function validateProductPublishable(
+  data: ProductChannelPublishInput,
+): { ok: true } | { ok: false; error: string } {
+  const hasBuyNow = data.priceCents != null && data.priceCents > 0;
+  if (!hasBuyNow && !data.acceptTrade && !data.auctionEnabled) {
+    return { ok: false, error: "Enable a price, trade, and/or auction" };
+  }
+  if (data.sizeUnit === "other" && !data.sizeUnitNote?.trim()) {
+    return {
+      ok: false,
+      error: "Describe the unit when using Other",
+    };
+  }
+  return { ok: true };
 }
 
 export function parseProductPatchBody(data: unknown) {

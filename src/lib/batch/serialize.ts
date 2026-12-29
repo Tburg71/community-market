@@ -8,6 +8,10 @@ export type SerializedBatch = {
   mode: Batch["mode"];
   productionQuantity: number | null;
   availableQuantity: number | null;
+  leadTimeDays: number | null;
+  maxUnitsPerPickupDay: number | null;
+  maxPickupDaysAhead: number | null;
+  sourceOfferingBatchId: string | null;
   openAt: string;
   closeAt: string;
   readyAt: string;
@@ -46,6 +50,10 @@ export function serializeBatch(
     mode: batch.mode,
     productionQuantity: batch.productionQuantity,
     availableQuantity: batch.availableQuantity,
+    leadTimeDays: batch.leadTimeDays,
+    maxUnitsPerPickupDay: batch.maxUnitsPerPickupDay,
+    maxPickupDaysAhead: batch.maxPickupDaysAhead,
+    sourceOfferingBatchId: batch.sourceOfferingBatchId,
     openAt: batch.openAt.toISOString(),
     closeAt: batch.closeAt.toISOString(),
     readyAt: batch.readyAt.toISOString(),

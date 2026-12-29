@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
+
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
 
 type Props = {
   open: boolean;
@@ -27,18 +29,11 @@ export function ConfirmationDialog({
 }: Props) {
   const titleId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    confirmRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !submitting) {
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting, onCancel]);
+  const panelRef = useModalA11y({
+    open,
+    onClose: onCancel,
+    closeDisabled: submitting,
+  });
 
   if (!open) return null;
 
@@ -52,6 +47,7 @@ export function ConfirmationDialog({
         onClick={submitting ? undefined : onCancel}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

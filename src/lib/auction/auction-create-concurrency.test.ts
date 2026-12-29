@@ -4,6 +4,8 @@ vi.mock("./notifications", () => ({
   dispatchBidCancelledNotification: vi.fn(),
 }));
 
+import { createStockReservationTestStore } from "@/lib/batch/stock-reservation-test-store";
+
 type LockedRow = {
   id: string;
   mode: "batch";
@@ -16,23 +18,8 @@ type LockedRow = {
 };
 
 function createLockingBatchStore(initial: LockedRow) {
-  let row = { ...initial };
-  let held = false;
-  const waiters: Array<() => void> = [];
+  const base = createStockReservationTestStore(initial);
   let openAuctionCommitted = false;
-
-  const acquire = async () => {
-    while (held) {
-      await new Promise<void>((resolve) => waiters.push(resolve));
-    }
-    held = true;
-  };
-
-  const release = () => {
-    held = false;
-    const next = waiters.shift();
-    next?.();
-  };
 
   const auctionFindFirst = vi.fn(async () =>
     openAuctionCommitted ? { id: "auction_existing" } : null,
@@ -56,25 +43,13 @@ function createLockingBatchStore(initial: LockedRow) {
   });
 
   const tx = {
-    __releaseBatchRowLock: release,
-    $queryRaw: vi.fn(async () => {
-      await acquire();
-      return [{ ...row }];
-    }),
+    ...base.tx,
     batch: {
+      ...(base.tx as { batch: object }).batch,
       findUnique: vi.fn(async () => ({
         mode: "batch",
-        availableQuantity: row.available_quantity,
+        availableQuantity: base.getRow().available_quantity,
       })),
-      update: vi.fn(
-        async ({ data }: { data: { availableQuantity: number } }) => {
-          try {
-            row = { ...row, available_quantity: data.availableQuantity };
-          } finally {
-            release();
-          }
-        },
-      ),
     },
     auction: {
       findFirst: auctionFindFirst,
@@ -82,7 +57,7 @@ function createLockingBatchStore(initial: LockedRow) {
     },
   };
 
-  return { tx: tx as never, getRow: () => row, auctionCreate };
+  return { tx: tx as never, getRow: base.getRow, auctionCreate };
 }
 
 const { batchCloseAt, endsAt, batchContext } = vi.hoisted(() => {

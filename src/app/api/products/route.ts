@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
+import { mapProductPersistenceError } from "@/lib/product/map-product-db-error";
 import {
+  isProductPublishIntent,
   parseProductCreateBody,
   parseWizardProductBody,
 } from "@/lib/product/product-validation";
 import { getDeliveryDefaultsForNewProduct } from "@/lib/delivery-config/service";
+import { isProducerCapacityError } from "@/lib/producer/capacity-errors";
 import {
   createProduct,
   listProducerProducts,
@@ -33,24 +38,15 @@ export async function POST(request: Request) {
       );
       return NextResponse.json({ product }, { status: 201 });
     } catch (error) {
-      const status =
-        typeof error === "object" &&
-        error !== null &&
-        "status" in error &&
-        typeof (error as { status: unknown }).status === "number"
-          ? (error as { status: number }).status
-          : 500;
-      const message =
-        error instanceof Error ? error.message : "Could not create product";
-      if (status !== 500) {
-        return NextResponse.json({ error: message }, { status });
-      }
-      console.error("products POST failed", error);
-      return NextResponse.json(
-        { error: "Could not create product" },
-        { status: 500 },
-      );
+      return mapProductPostError(error);
     }
+  }
+
+  if (!isProductPublishIntent(json)) {
+    return NextResponse.json(
+      { error: "Validation failed", details: parsedFull.error },
+      { status: 422 },
+    );
   }
 
   const parsedWizard = parseWizardProductBody(json);
@@ -67,6 +63,7 @@ export async function POST(request: Request) {
     );
     const product = await createProduct(authResult.userId, {
       ...parsedWizard.value,
+      publish: true,
       mediaUploadIds: [],
       defaultBatchQuantity: null,
       deliveryAvailable: deliveryDefaults.deliveryAvailable,
@@ -75,22 +72,34 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ product }, { status: 201 });
   } catch (error) {
-    const status =
-      typeof error === "object" &&
-      error !== null &&
-      "status" in error &&
-      typeof (error as { status: unknown }).status === "number"
-        ? (error as { status: number }).status
-        : 500;
-    const message =
-      error instanceof Error ? error.message : "Could not create product";
-    if (status !== 500) {
-      return NextResponse.json({ error: message }, { status });
-    }
-    console.error("products POST failed", error);
-    return NextResponse.json(
-      { error: "Could not create product" },
-      { status: 500 },
-    );
+    return mapProductPostError(error);
   }
+}
+
+function mapProductPostError(error: unknown) {
+  if (isProducerCapacityError(error)) {
+    return NextResponse.json(error.toJson(), { status: 422 });
+  }
+  const mapped = mapProductPersistenceError(error);
+  if (mapped) {
+    logApiRouteError("products POST failed", error);
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
+  }
+  const status =
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    typeof (error as { status: unknown }).status === "number"
+      ? (error as { status: number }).status
+      : 500;
+  const message =
+    error instanceof Error ? error.message : "Could not create product";
+  if (status !== 500) {
+    return NextResponse.json({ error: message }, { status });
+  }
+  logApiRouteError("products POST failed", error);
+  return NextResponse.json(
+    { error: "Could not create product" },
+    { status: 500 },
+  );
 }

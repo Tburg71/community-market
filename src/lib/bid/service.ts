@@ -170,11 +170,14 @@ export async function placeMemberBid(
     };
   });
 
-  dispatchBidHighNotification({
+  void dispatchBidHighNotification({
     auctionId: result.auctionId,
     batchId: result.batchId,
     amountCents: result.amountCents,
     producerId: result.producerId,
+    memberId,
+  }).catch((error) => {
+    console.error("bid high notification failed", error);
   });
 
   const detail = await loadMemberBidDetail(memberId, result.bidId);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isCronAuthorized } from "@/lib/api/cron-auth";
+import { runCronRoute } from "@/lib/api/cron-route";
 import { runQueueExpiryJob } from "@/lib/queue/expiry";
 
 export async function POST(request: Request) {
@@ -8,8 +9,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await runQueueExpiryJob();
-  return NextResponse.json(result);
+  return runCronRoute("queue-expiry", () => runQueueExpiryJob());
 }
 
 export async function GET(request: Request) {

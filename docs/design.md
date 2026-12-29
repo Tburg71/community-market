@@ -2,7 +2,7 @@
 
 **Version:** 1.16
 **Status:** Approved for build
-**Last updated:** 2026-11-20
+**Last updated:** 2026-12-21
 **This file is the source of truth for system behavior. Do not modify without approval.**
 
 **Changes in v1.16 (approved 2026-11-19):**
@@ -12,6 +12,9 @@
 - **Replaces** the earlier v1.16 roadmap item for public product reviews (§5.19).
 - **Order `picked_up` clarifies delivery:** there is no separate `delivered` status; `picked_up` means handoff complete for pickup **and** delivery (§5.7). All `sale_channel` values use `ordered → ready → picked_up`.
 - **Doc consistency (2026-11-20):** amends v1.16 approved **2026-11-19** — triage/admin trust moderation (no product reviews), badge tier defaults (§5.19, §17), trust SMS template, admin void ratings (§9.14).
+- **Sponsor producers directory (2026-12-17):** `ProducerPlan.sponsor_through_ts`, member route `/sponsors`, admin sponsor-through on A14. Does not include browse/home sponsored product placement (still §19 deferred).
+- **MTO offering + member pickup date (2026-12-19):** `made_to_order` uses an **offering** batch (lead time, listing window, no pickup date at create) and **materialized pickup slices** per member-chosen local date; optional `max_units_per_pickup_day` and `max_pickup_days_ahead` on offering (horizon default from `SystemConfig.mto_max_pickup_days_ahead`, default **60**). See §5.3 (MTO), §5.20, §6.5, §7.2–7.3.
+- **Shared batch-group capacity / roving pickup (CMC-169, 2026-12-21):** optional **capacity groups** let a producer share one listing pool across multiple batch rows (`batch` mode) or one per-local-day throughput cap across multiple MTO **offerings** at different locations, keyed by `creation_event_id` via **`BatchCapacityPool`**. Legacy P10 (one location, date range) keeps per-row `available_quantity`. No checkout location picker; members still buy a concrete row. See §5.3 (capacity groups), §6.5, §7.2–7.3.
 
 **Changes in v1.15:**
 - **Batch refactor:** `Batch` is now a first-class entity. Orders, bids, queue entries, and pickup logic reference batches. `ProductCapacity` and `Product.lead_time_days` are dropped. `Product.batch_size` becomes `Product.default_batch_quantity`.
@@ -26,7 +29,7 @@
 - **Settled amount:** `Order.settled_amount_cents` recorded by producer at pickup for accurate revenue records.
 - **Payment handles:** `PaymentQR.handle` shown on order detail and Support modal.
 - **Anti-gaming mitigations:** feedback vote rate limit, queue-cancel flags in Triage, buyer confirmation of receipt with auto-confirm, OTP rate limits.
-- **Keyword alerts** fire on batch opening (in addition to product creation and skills-wanted creation).
+- **Keyword alerts** fire on batch opening and skills-wanted creation (not on product publish).
 - **`ProductSubscription`** ("notify me" on a specific product) distinct from `KeywordAlert`.
 - **Withdrawal** of in-app notification screen (SMS-only).
 - **Product reviews** do not exist; **transaction trust badges** (§5.19) replace public star reviews.
@@ -36,7 +39,7 @@
 - Delivery: ZIP-only eligibility; no address storage.
 - Multi-skill trade orders (`OrderSkillWanted`).
 - Founder role (protected, transferable).
-- Feedback board (up-only, anonymous).
+- Feedback board (up-only, anonymous) and private problem reports (bugs/broken behavior).
 - Support modal with funding goal.
 - No two-admin rule; vendor council planned for v1.1.
 
@@ -72,11 +75,13 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 11. **Delivery** — ZIP-only eligibility; producer-level default ZIPs and fee with per-product override; full address exchanged offline.
 12. **SMS notifications** — outbound only, template-driven.
 13. **Admin tools** — producer approval, user management, batch and order management, moderation, disputes, feedback, plans, media removal, QR removal, keyword alert and skills demand views, audit log, `SystemConfig` (founder only), founder transfer, transparency panel.
-14. **Feedback board** — up-only, anonymous, 24h edit window, members-only.
-15. **Support the community** — public modal with funding goal and founder's QR codes.
-16. **Settled amount** — recorded by producer at pickup for accurate revenue records.
-17. **Producer plans** — free tier and paid tier; admin-managed offline.
-18. **Anti-gaming mitigations** — feedback vote rate limits, queue-cancel flags, buyer receipt confirmation with auto-confirm, OTP rate limits, bid collusion flags.
+14. **Feedback board** — up-only, anonymous, 24h edit window, members-only (platform improvements and feature requests only).
+15. **Problem reports** — private bug/broken-behavior channel from Settings; not on the Feedback board; admin sees submitter for follow-up; no SMS.
+16. **Support the community** — public modal with funding goal and founder's QR codes.
+17. **Settled amount** — recorded by producer at pickup for accurate revenue records.
+18. **Producer plans** — free tier and paid tier; admin-managed offline.
+19. **Sponsor producers directory** — logged-in members browse producers with current sponsor visibility on `/sponsors`; links to public producer profiles; labeled **Sponsored** (distinct from trust badges and organic browse).
+20. **Anti-gaming mitigations** — feedback vote rate limits, queue-cancel flags, buyer receipt confirmation with auto-confirm, OTP rate limits, bid collusion flags.
 
 ## 4. What this is not (v1.15)
 
@@ -116,7 +121,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - No in-app notifications (SMS-only).
 - No public bid reliability metric (internal admin flags only).
 - No discount promotions (v1.17+; requires discount engine).
-- No featured placement (v1.16).
+- No featured placement or sponsored **product** injection in browse/home (v1.16 deferred; see §19). The **sponsor producers directory** (producer-centric list on `/sponsors`) is separate and does not change organic browse ranking.
 
 ## 5. Data model
 
@@ -129,12 +134,14 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **OrderTrustRating** | id, order_id, rater_id, ratee_id, score (integer 1–5), feedback_text (nullable, ≤1000 chars), submitted_ts, voided_ts (nullable; admin fraud void excludes from badge math), unique (order_id, rater_id) |
 | **Role** | person_id, role (`member \| producer \| admin \| founder`), granted_ts |
 | **PickupLocation** | id, producer_id, label (nullable), street_address, city, state (2-letter US), postal_code, notes (nullable), pickup_hours (JSON array of `{day_of_week, start_time, end_time}` in producer timezone), status (`active \| removed`), created_ts |
-| **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), notes (nullable), updated_ts |
+| **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), sponsor_through_ts (nullable), notes (nullable), updated_ts |
 | **ProducerDeliveryConfig** | producer_id (unique), delivery_available_default (boolean), delivery_radius_zips (JSON array, nullable), delivery_fee_cents (nullable) |
-| **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`active \| paused`), created_ts |
+| **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`draft \| active \| paused`), created_ts |
 | **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
 | **ProductChannel** | product_id, channel (`buy_now \| auction \| trade`), enabled, config (JSON) |
-| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch`, optional for `made_to_order`), available_quantity (nullable; null = unlimited), open_ts, close_ts, ready_ts, effective_pickup_window (JSON, snapshot at creation), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
+| **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch` when no group pool; null on rows when pool active — see §5.3), available_quantity (nullable; null = unlimited or pool-backed), **lead_time_days** (nullable; required on MTO **offering** rows when not pool-canonical; null on `batch` mode and on materialized MTO slices), **max_units_per_pickup_day** (nullable; MTO offering per-row field — **ignored for reservation** when `BatchCapacityPool` exists for the group), **max_pickup_days_ahead** (nullable; MTO offering; pool-canonical when sharing enabled), **source_offering_batch_id** (nullable FK → Batch; set on materialized MTO slices only), open_ts, close_ts, ready_ts, effective_pickup_window (JSON; null on MTO offering at create; snapshot on `batch` mode and materialized slices), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
+| **BatchCapacityPool** | `creation_event_id` (PK, 1:1 with a creation group that opts in), `production_quantity` (nullable — batch-mode group cap), `available_quantity` (nullable — batch-mode pool stock), `max_units_per_pickup_day` (nullable — MTO group daily throughput), `lead_time_days` (nullable — MTO canonical), `listing_open_ts` (nullable), `listing_close_ts` (nullable), `max_pickup_days_ahead` (nullable), `created_ts`. **Presence of a row means capacity sharing enabled**; absence means legacy per-batch / per-offering counters. |
+| **MtoCapacityGroupDayCap** | `creation_event_id`, `pickup_local_date` (DATE, producer timezone calendar date), `committed_units` (integer ≥ 0), PK (`creation_event_id`, `pickup_local_date`), FK → `BatchCapacityPool` ON DELETE CASCADE. Group-scoped lock target for MTO per-day reservation when pool exists. |
 | **Auction** (internal name; user-facing "Bid") | id, batch_id, quantity (integer ≥ 1), reserve_cents (nullable), starts_ts, ends_ts, confirm_window_hours (integer, default 24), status (`open \| closed \| cancelled`), winning_bid_id (nullable), created_ts, closed_ts |
 | **Bid** | id, auction_id, member_id, amount_cents, placed_ts, status (`active \| won \| lost \| withdrawn \| provisional`) |
 | **Order** | id, member_id, producer_id, batch_id, status (`ordered \| ready \| picked_up \| cancelled`), payment_preference (`cash \| trade \| either \| qr`), member_note (nullable), sale_channel (`buy_now \| auction \| trade \| queue`), winning_bid_id (nullable), fulfillment_method (`pickup \| delivery`), pickup_location_snapshot (JSON), delivery_fee_cents (nullable), settled_amount_cents (nullable), settled_notes (nullable), picked_up_source (`producer \| buyer \| auto`, nullable), requested_ts, ready_ts, picked_up_ts |
@@ -146,10 +153,11 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **ProductSubscription** | id, member_id, product_id, status (`active \| paused`), created_ts, last_notified_ts (nullable) |
 | **PaymentQR** | id, person_id, platform (`venmo \| cashapp \| paypal \| monero \| bitcoin \| other`), label (nullable), handle (nullable, up to 100 chars), qr_image_url, note (nullable), status (`active \| removed`), created_ts |
 | **MediaUpload** | id, person_id, product_id (nullable), kind (`image \| video \| qr \| producer_logo \| producer_profile_video`), status (`pending \| processing \| ready \| failed \| orphaned`), source_url, processed_url, poster_url, bytes, content_type, created_ts, ready_ts |
-| **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable), created_ts, updated_ts |
+| **Feedback** | id, person_id, title (short text), description (nullable), status (`open \| planned \| in_progress \| done \| declined`), admin_note (nullable, visible to members), created_ts, updated_ts |
 | **FeedbackVote** | id, feedback_id, person_id, created_ts — unique (feedback_id, person_id) |
-| **SystemConfig** | single row: … (see §17), including `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
-| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
+| **ProblemReport** | id, person_id, title (short text), description (required — steps to reproduce), page_url (nullable), user_agent (nullable, captured server-side from request), status (`open \| investigating \| resolved \| closed`), admin_note (nullable, admin-only), created_ts, updated_ts |
+| **SystemConfig** | single row: … (see §17), including media caps, **producer capacity caps** (active products and non-terminal batches per product), **`mto_max_pickup_days_ahead`** (default **60**; eligible-date horizon when offering `max_pickup_days_ahead` is null), `trust_rating_window_days` (default 14), `trust_badge_established_min_weighted` (3), `trust_badge_trusted_min_weighted` (10), `trust_badge_established_min_average` (4.0), `trust_badge_trusted_min_average` (4.5), `trust_badge_new_max_weighted` (2) |
+| **AdminAction** | id, admin_id, action, target_person_id (nullable), target_entity_type (`person \| store \| product \| batch \| auction \| order \| order_trust_rating \| feedback \| problem_report \| dispute \| promotion \| system_config`), target_entity_id (nullable), reason (required), ts |
 
 ### 5.2 Rules
 
@@ -157,12 +165,13 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - A **Product** must have at least one channel enabled (buy_now, auction, trade).
 - A **Product** size: `size_unit "each"` for livestock; food uses standard units (`g, kg, oz, lb, ml, l, fl_oz, gal, half_gallon, pint, quart, each, dozen, half_dozen, other`).
 - A **Batch** belongs to one product, references one pickup location, has a `creation_event_id` (unique per creation event; single-batch = one per event, multi-batch = shared across the group).
-- A **Batch** in `batch` mode requires `production_quantity`; `available_quantity` starts at that value and decrements on orders, queue promotions, and auction reservations.
+- A **Batch** in `batch` mode requires `production_quantity` on the row **or** on an active **`BatchCapacityPool`** for its `creation_event_id`; `available_quantity` on the row starts at `production_quantity` and decrements per row **unless** a pool exists (then row counters are null and the pool is authoritative — §5.3).
 - A **Batch** in `made_to_order` mode: `production_quantity` is optional (safety cap); `available_quantity = null` if no cap, else starts at the cap.
+- A **Batch** in `made_to_order` mode is either an **offering** (`source_offering_batch_id` null) or a **materialized pickup slice** (`source_offering_batch_id` → offering). Offering rows hold `lead_time_days`, optional `max_units_per_pickup_day`, optional `max_pickup_days_ahead`, and a **listing** `open_ts`/`close_ts` (no pickup calendar date at create). Slice rows hold a full schedule and `effective_pickup_window` for one local pickup date (see §5.3).
 - A **Batch** `mode` is **immutable after open**. To change, cancel and recreate.
 - A **Batch** `status` transitions: `scheduled → open → closed → ready → picked_up`, with `cancelled` reachable from any state.
 - A **Batch** cancel cascade: cancels `ordered` and `ready` orders, cancels queue entries targeting it, cancels open bids on it (notifies bidders), releases reserved stock, notifies members.
-- An **Auction** (Bid) requires `batch.mode = batch`. `ends_ts + confirm_window_hours ≤ batch.close_ts`. `quantity ≥ 1`. Auction open reserves `quantity` from `available_quantity`.
+- An **Auction** (Bid) requires `batch.mode = batch`. `ends_ts + confirm_window_hours ≤ batch.close_ts`. `quantity ≥ 1`. Auction open reserves `quantity` from row `available_quantity` **or** from **`BatchCapacityPool.available_quantity`** when the batch belongs to a capacity group.
 - A **Bid** must be ≥ `current_high + auction_bid_minimum_cents` ($1.00 default) or, if first bid, ≥ reserve (or any amount if no reserve). Bids after `ends_ts` are rejected at API.
 - A **Bid** is binding; cannot be withdrawn by the bidder.
 - An **Order** is scoped to one member, one producer, **one batch**. Different batches = different orders.
@@ -172,17 +181,19 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - An **Order** from skills-wanted trade: `sale_channel = trade`, one or more `OrderSkillWanted` rows (same producer), `batch_id` nullable (the actual goods are negotiated offline).
 - An **Order** has no `delivered` status. Terminal handoff is always `picked_up` (pickup or delivery). Every completed order — `buy_now`, `auction`, `queue`, or `trade` — must pass `ready` then `picked_up` before trust ratings apply (§5.19).
 - A **QueueEntry** references one product; `batch_id` set only if the member specified a target date (and that date matches an open batch). Position is FIFO per product. Entries roll over between batches when not promoted. Specific-date entries expire after 30 days if no matching batch is created.
-- A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on product creation, batch opening, and skills-wanted creation. Grouping-agnostic; SMS includes grouping label.
+- A **KeywordAlert** matches `Product.name` and `SkillWanted.skill`. Fires on batch opening and skills-wanted creation (not on product publish). Grouping-agnostic; SMS includes grouping label.
 - A **ProductSubscription** fires on every new batch of that product.
 - A **PaymentQR** is user-uploaded; not generated or verified by the platform. Handle is optional (up to 100 chars).
-- A **ProducerPlan** `tier` is the plan the producer is on; effective tier is `paid if (tier == paid AND paid_through_ts > now) else free`.
+- A **ProducerPlan** `tier` is the plan the producer is on; **effective tier** (display and legacy checks) is `paid if (tier == paid AND paid_through_ts > now) else free`. **Elevated producer limits** (`hasElevatedProducerLimits`) are true when effective tier is `paid` **or** `sponsor_through_ts > now` (see §5.12.1). Capacity and media caps use elevated limits, not effective tier alone.
 - **Delivery** eligibility: buyer has `postal_code` set, ZIP is in the product's effective ZIP list, and all order items are delivery-eligible. No address is stored.
 - **`SystemConfig`** is a single row. Founder-editable fields listed above; media caps apply to new uploads only.
 - **`AdminAction`** is append-only. Every admin write operation creates one row with a reason.
 - **Product reviews** do not exist; see **transaction trust** (§5.19).
 - **No in-app notification screen**; SMS is the notification channel.
-- **Feedback** is up-only, anonymous, 24h edit window while `open`, members-only.
+- **Feedback** is up-only, anonymous, 24h edit window while `open`, members-only (improvements and feature requests only — not bugs).
+- **Problem reports** are private, submit-only for members (no member list/history in v1); admin sees submitter identity; never merged into Feedback.
 - **Founder** cannot be demoted; only founder edits `SystemConfig`; only founder transfers the founder role.
+- **Capacity group (shared pool):** all `Batch` rows in a `creation_event_id` either share one optional **`BatchCapacityPool`** or none — never mixed. **Forbidden at create:** `batch` + `made_to_order` in one sharing group; two MTO offerings with different `max_units_per_pickup_day` / listing settings when pool-backed. Capacity sharing is **not** inferred from `count(batch) > 1` (legacy P10 multi-batch at one location keeps per-row quantity).
 
 ### 5.3 Batch lifecycle and stock
 
@@ -202,6 +213,49 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - Releases on: order cancellation, auction cancellation (or no-winner close), queue entry cancellation.
 - Sold out when `available_quantity = 0` (for capped batches).
 - Uncapped made_to_order: `available_quantity = null` (always available until producer pauses or batch closes).
+
+**Capacity groups (shared pool — CMC-169):**
+
+| Term | Meaning |
+|------|---------|
+| **Creation group** | All `Batch` rows with the same `creation_event_id` (P10 / P12 UI grouping). |
+| **Capacity group** | Creation group with a **`BatchCapacityPool`** row — listing capacity and MTO per-day caps are **shared** across rows. |
+| **Legacy multi-batch group** | Same `creation_event_id`, **no** pool — current per-row `production_quantity` / `available_quantity` behavior. |
+
+**Batch mode — group listing pool**
+
+- **Creation:** roving multi-batch flow (§6.5) picks **multiple pickup locations** and date range/frequency; producer sets **one** `production_quantity` for the group. System creates N batch rows (each: schedule, `pickup_location_id`, `effective_pickup_window`) plus one **`BatchCapacityPool`** with `production_quantity` and `available_quantity = production_quantity`. Row `production_quantity` / `available_quantity` are **null** when the pool is authoritative (prevents drift).
+- **Close time:** one **`close_ts`** for the entire capacity group — every batch row stores the **same** value (derived once at create from the shared close-time pattern).
+- **Reservation** (order, queue promotion, auction open): in one transaction, `SELECT … FOR UPDATE` on **`BatchCapacityPool`** for the row's `creation_event_id`; decrement `pool.available_quantity`; sold out when pool hits 0. Lock the batch row for status/pause/close acceptance, **not** for quantity.
+- **Release:** order cancel, auction cancel/no-winner, queue cancel — increment pool `available_quantity` (capped at `production_quantity`).
+- **Display:** member and producer UIs show **group** remaining on each buyable row when pool active (same number on all rows). P12 shows shared quantity **only on the group header** (not repeated per row — §6.5).
+
+**MTO — group-scoped day caps and dynamic capacity**
+
+- **Roving MTO create:** multiple **offering** rows (one per location), one `creation_event_id`, one pool with canonical `max_units_per_pickup_day`, `lead_time_days`, `listing_open_ts` / `listing_close_ts`, `max_pickup_days_ahead` (validated identical across offerings at create).
+- **Per-local-date cap:** when pool exists, `dayCapRemaining` and reservation use **`MtoCapacityGroupDayCap`** keyed by `(creation_event_id, pickup_local_date)` in **producer timezone** (same convention as single-offering MTO). `committed(d)` sums quantities across **all** materialized slices / orders in the group with pickup local date `d` at **any** location.
+- **`computeMtoDynamicSchedulableCapacity`:** `committedUnitsByDate` loaded **group-wide**; `maxUnitsPerPickupDay` from pool; pickup-hour eligibility remains **per offering location**. One calendar day filling must **not** close the whole listing while other eligible dates (any location) still have headroom (CMC-164 behavior at group scope).
+- **Eligible pickup dates API:** still scoped per **offering batch id**; cap checks use group committed units for each candidate `d`.
+
+**Queue promotion (capacity group):**
+
+- When promoting to a batch in a sharing group, reserve from the **group pool**. The job may promote to **any** open batch row in the group whose pickup **local calendar date** matches the queue entry's `target_date` (FIFO per product unchanged).
+
+**Member checkout (unchanged scope):**
+
+- No location picker. Member selects a **concrete buyable row** (dated `batch` row or MTO offering + pickup date → slice at that offering's location).
+- **Order confirmation (M7):** when the product has **multiple open capacity-group rows on the same local pickup date** at **different** locations, show a **non-blocking warning** (e.g. "You're ordering for [location A]. Other same-day pickups for this product: [B, C]."). **`member_note`** carries coordination intent.
+- **Member order edit (M9, v1):** while `order.status = ordered` and before batch close, the member may edit quantity (stock / MTO day-cap revalidation), **`member_note`** (no producer SMS), MTO **pickup local date** (slice materialization), and — for **roving MTO capacity groups only** — switch among **same-local-date sibling offerings** at a different location (moves `batch_id` + slice + `pickup_location_snapshot` without changing pool stock when quantity and date are unchanged). Dated **`batch` mode** row / pickup-slot switches and delivery fulfillment changes are not editable. Producer receives transactional **`order_updated`** SMS on quantity, pickup date, or pickup location changes only (not note-only).
+
+**Concurrency:** pool or group day-cap row lock must participate in the same transaction as today; integration tests for two simultaneous commits depleting the last **group** unit on two different batch rows, and two MTO orders same local date at different locations.
+
+**Made-to-order offering vs materialized slice:**
+- **Offering** (`mode = made_to_order`, `source_offering_batch_id` null): producer-defined **lead time (calendar days in producer timezone)**, pickup **location**, optional **`max_units_per_pickup_day`**, optional **`max_pickup_days_ahead`** (eligible-date horizon; when null, `SystemConfig.mto_max_pickup_days_ahead`), and **listing** `open_ts`/`close_ts` (when new orders are accepted — not derived from a create-time pickup date). **`production_quantity` / `available_quantity` are null** on offerings: schedulable capacity is **dynamic** — the sum of per-day headroom on eligible pickup days within `listing open…close ∩ lead-time/horizon`, decreasing as calendar days drop out or a day fills; an offering is sold out only when no eligible day can accept quantity 1, not when one calendar day hits its cap. **`effective_pickup_window` is null** at create. Pause, close early, and cancel use existing batch controls; pause blocks new orders on the offering; close early ends acceptance without cancelling in-flight orders.
+- **Materialized slice** (`mode = made_to_order`, `source_offering_batch_id` → offering): one row per `(offering, pickup_location, pickup_local_date)`; created or found at order commit; lifecycle (`scheduled`/`open`/`closed`/`ready`/`picked_up`) unchanged for producer ops, reminders, and jobs. Schedule (`close_ts`, `ready_ts`, `effective_pickup_window`) computed at materialization from location `pickup_hours` on the member-selected local date `d` via existing batch schedule math; slice `close_ts = min(offering.close_ts, pattern-before-pickup on d)` so the member cannot select a day past order cutoff.
+- **Member pickup date** is chosen at order time on an open offering; **default** = earliest eligible local date; member may pick **any later eligible** date within the horizon. **Eligible date `d`:** (1) day-of-week in `pickup_location.pickup_hours`; (2) `d >= startOfDay(order_ts, producer TZ) + lead_time_days` (calendar days; DST-tested); (3) **`dayCapRemaining(offering, d) >= requested_qty`** when `max_units_per_pickup_day` set. **Horizon:** search default and picker from `earliest` forward at most `resolveMaxPickupDaysAhead(offering)` calendar days (`offering.max_pickup_days_ahead ?? SystemConfig.mto_max_pickup_days_ahead`). Dates beyond the horizon are ineligible (UC-SC-136).
+- **Per-pickup-day cap:** when `max_units_per_pickup_day` is set on the offering **or** on **`BatchCapacityPool`** for a roving offering group, sum of line **quantities** on local date `d` cannot exceed the cap — **per offering** when no pool; **summed across all offerings/slices in the capacity group** when pool exists; order create rejects with `mto_pickup_day_capacity_exceeded`; reservation in the **same transaction** as stock lock (AGENTS.md concurrency).
+- **Producer batch cap (§5.12.1):** only MTO **offering** rows count toward per-product non-terminal batch cap; **materialized slices** do not increment the cap.
+- **`batch` mode** is unchanged: producer sets pickup date at create; member selects among pre-created batch rows. Auction not allowed on `made_to_order` (offering or slice).
 
 **Delete (hard remove):**
 - Producer may delete a batch (`DELETE /api/batches/{id}`) only when it has **zero orders** and status is **`scheduled`**, **`open`**, or **`cancelled`**.
@@ -238,7 +292,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 2. Position assigned FIFO per product.
 3. When a new batch opens (for that product):
    - Queue entries with no `target_date` promote FIFO up to batch `production_quantity`.
-   - Queue entries with `target_date` matching the batch's pickup date promote FIFO up to `production_quantity`.
+   - Queue entries with `target_date` matching the batch's pickup date promote FIFO up to `production_quantity` (or pool available quantity when capacity group — may target **any** open row in the group with matching **local** pickup date).
 4. Promoted entries become orders (`sale_channel = queue`); stock reserved; member notified (transactional SMS).
 5. Non-promoted entries remain `waiting` and roll to the next batch.
 6. Specific-date entries with no matching batch created within 30 days → `expired`; member notified.
@@ -249,9 +303,9 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 **KeywordAlert lifecycle:**
 1. Member creates a keyword (e.g., "milk").
 2. Fires on:
-   - Product creation (new active product with keyword in name).
    - Batch opening (any new open batch for a product with keyword in name).
    - Skills-wanted creation (new active entry with keyword in skill).
+   - Product publish does **not** fire keyword alerts (members are notified when a matching batch opens).
 3. One SMS per product per event per member. Rate limit: 5/day sub-limit; 10/day global marketing limit; digest beyond.
 
 **ProductSubscription lifecycle:**
@@ -277,7 +331,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 
 ### 5.8 Media constraints
 
-Caps depend on producer effective tier (from `SystemConfig`).
+Caps depend on **`hasElevatedProducerLimits`** for the producer (§5.12.1): elevated → paid-tier `SystemConfig` media fields; otherwise free-tier fields. (Implementation today may still read effective tier only until Phase 1 caps ship.)
 
 **Images:**
 - Free: 6 per product; Paid: 12 per product.
@@ -344,13 +398,111 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 
 ### 5.12 Producer plans
 
-**Fields:** `tier` (`free | paid`), `paid_through_ts` (nullable), `notes`.
+**Fields:** `tier` (`free | paid`), `paid_through_ts` (nullable), `sponsor_through_ts` (nullable), `notes`.
 
 **Effective tier:** `paid if (tier == paid AND paid_through_ts > now) else free`.
 
-**Behavior:** free caps vs. paid caps from `SystemConfig`. On expiry, effective tier reverts to free; existing media preserved. No scheduled downgrade; cancelling is not extending `paid_through_ts`. Immediate downgrade (rare): admin sets `tier = free` with reason.
+**Sponsor visibility (directory only):** A producer appears on the member **sponsor producers** directory while **either** `sponsor_through_ts > now` **or** effective tier is `paid`. Sponsor visibility does not change trust badges, organic browse sort, or product-card ordering. Setting `sponsor_through_ts` is independent of `tier` and `paid_through_ts` (admin may record offline sponsor months without changing stored tier). Directory visibility does not by itself grant **elevated limits** unless the corresponding timestamps are current (§5.12.1).
 
-**Admin actions:** set paid-through date; set tier to paid (first-time upgrade); set tier to free (immediate).
+**Behavior:** free vs. **elevated** caps from `SystemConfig` (media §5.8; listing and batch caps §5.12.1). On paid-plan expiry, effective tier reverts to free; existing media preserved; new uploads and listing actions follow free limits unless `sponsor_through_ts` is still current. No scheduled downgrade of stored `tier`; cancelling is not extending `paid_through_ts`. Immediate downgrade (rare): admin sets `tier = free` with reason. Expiry of `sponsor_through_ts` removes the producer from the directory only (unless effective tier is still `paid`).
+
+**Admin actions:** set paid-through date; set sponsor-through date; set tier to paid (first-time upgrade); set tier to free (immediate). Paid-tier and free-tier actions preserve `sponsor_through_ts` unless an admin explicitly sets sponsor-through. Plan changes log `AdminAction` and SMS the producer.
+
+**Member surface:** `/sponsors` lists visible producers alphabetically by display name; each row links to `/producers/{slug}` and shows a **Sponsored** label. Empty state links to Support the community (`/?support=open`) with copy that producers sponsor at $10/month offline (policy detail in monetization proposal; not enforced in-app). Requires member sign-in.
+
+### 5.12.1 Producer capacity limits (Phase 1)
+
+**Purpose:** Limit how many **active** listings and concurrent **non-terminal** batches a producer can run on the free tier, with higher limits while **elevated** (`hasElevatedProducerLimits`).
+
+**`hasElevatedProducerLimits` (computed at request/job time):**
+
+```
+elevated =
+  (tier == paid AND paid_through_ts > now)
+  OR (sponsor_through_ts > now)
+```
+
+When `elevated` is true, use **paid-tier** `SystemConfig` values for active-product cap, per-product batch cap, **and** media caps (§5.8). When false, use **free-tier** values. This is independent of sponsor **directory** visibility except that both may share `sponsor_through_ts`.
+
+**`SystemConfig` fields (founder-editable; seeded defaults):**
+
+| Field | DB column (snake_case) | Default |
+|-------|-------------------------|---------|
+| Free max active products | `producer_free_max_active_products` | **10** |
+| Elevated max active products | `producer_paid_max_active_products` | **50** |
+| Free max non-terminal batches per product | `producer_free_max_batches_per_product` | **5** |
+| Elevated max non-terminal batches per product | `producer_paid_max_batches_per_product` | **10** |
+
+Naming follows existing media cap fields (`media_free_*` / `media_paid_*`). Application code uses camelCase on the Prisma model.
+
+**Active product counting:**
+
+- **Counts toward cap:** `Product.status = active` for the producer.
+- **Does not count:** `draft`, `paused`.
+- **No grandfathering at launch:** when Phase 1 ships, caps apply immediately to all producers (no pre-launch over-cap exception). Producers above the free limit without elevation must reduce via unpause/publish blocks and voluntary pause before taking new active slots; **automatic LIFO pause runs only on lapse** (below), not at initial enforcement.
+
+**Active product enforcement (API):**
+
+Block any operation that would increase `active` count above the producer's current limit (`resolveProducerActiveProductLimit(producerId)` from `SystemConfig` + `hasElevatedProducerLimits`):
+
+| Endpoint / action | Rule |
+|-------------------|------|
+| `POST /api/products` with `publish: true` (or equivalent create-active) | Reject if `active_count >= limit`. |
+| `POST /api/products` default draft | Always allowed. |
+| `POST /api/products` with `status: paused` on create (explicit) | Allowed even at active cap (prep listing without going active). |
+| `PATCH /api/products/{id}` with `publish: true` (draft → active) | Reject if at cap. |
+| `PATCH /api/products/{id}` pause/unpause: `paused` → `active` | Reject if at cap. |
+| `PATCH /api/products/{id}` `active` → `paused` | Always allowed (frees a slot). |
+| `POST /api/products/{id}/duplicate` | New row is always `draft`; allowed. Publishing the duplicate follows publish rules. |
+| Admin override set product `active` | Allowed with reason (`AdminAction`); not subject to producer cap (support path). |
+
+**Batch counting (per product):**
+
+- **Counts toward cap:** `Batch` rows for that `product_id` with `status ∈ { scheduled, open, closed, ready }` (non-terminal). Includes batches on **paused** products (paused products can still hold scheduled/open batches per existing pause semantics).
+- **Does not count:** `picked_up`, `cancelled`.
+
+**Batch enforcement (API):**
+
+Reject creation that would exceed the per-product limit (`resolveProducerBatchLimit(producerId)`):
+
+| Endpoint / action | Rule |
+|-------------------|------|
+| `POST /api/batches` (single create, P9) | Reject if `non_terminal_count + 1 > limit` for the target product. |
+| `POST /api/batches/multi` (or group create, P10) | Validate **each** candidate batch; skip invalid rows with warnings in the response (same pattern as past-date skips). If **zero** valid rows remain, return **422** with batch-cap error for the product. |
+| Batch status transitions | Do not bypass cap (promotion from cancelled does not apply; new creates only). |
+
+**HTTP error semantics (producer-initiated, non-admin):**
+
+- **Status:** `422 Unprocessable Entity` (consistent with media cap rejections).
+- **Body (JSON):**
+  - `error` — human-readable English string (shown in UI toast).
+  - `code` — machine-readable: `producer_active_product_cap` | `producer_batch_cap`.
+  - `limit` — integer cap that applied.
+  - `count` — integer current count (before the rejected operation).
+  - `elevated` — boolean `hasElevatedProducerLimits` at evaluation time.
+
+**Example messages:**
+
+- Active cap: `"Active product limit reached (10/10). Pause a listing or contact us to upgrade."`
+- Batch cap: `"Batch limit reached for this product (5/5). Complete or cancel a batch before creating another."`
+
+**Lapse handling (LIFO auto-pause):**
+
+When a producer **stops** being elevated — i.e. immediately after a transition where `hasElevatedProducerLimits` was true and becomes false because `paid_through_ts` passed and `sponsor_through_ts` is not current (including admin clearing sponsor-through or setting tier free without sponsor) — run **asynchronous remediation** (same daily plan job or a dedicated step in **Producer plan expiry check**):
+
+1. Recompute `active_count` and free-tier `producer_free_max_active_products`.
+2. If `active_count <= free_limit`, no product changes.
+3. If `active_count > free_limit`, set `Product.status = paused` on excess **active** products in **LIFO** order: **newest first** by `Product.created_ts` descending until `active_count <= free_limit`. Do not delete media or batches; pause product cascades existing pause rules on batches.
+4. Log one `AdminAction` per affected producer: `action = producer_cap_lifo_pause`, `target_entity_type = person`, `target_person_id = producer`, `reason` summarizing count paused and trigger (`paid_through_lapsed` | `sponsor_through_lapsed` | `admin_downgrade`).
+5. Send **transactional** SMS to the producer summarizing how many listings were paused and the new free limit; link to My plan (P19).
+
+**Not triggered:** initial Phase 1 ship while counts are over free limit without a lapse event (operators resolve manually or producer pauses). Immediate admin **tier = free** **with** active `sponsor_through_ts` does not LIFO-pause until sponsor also lapses.
+
+**Admin and founder surfaces:**
+
+- **A14 Subscriptions:** each producer row shows `active_count / active_limit`, effective tier, `paid_through_ts`, `sponsor_through_ts`, and `hasElevatedProducerLimits`. Flag when `active_count > free_limit` while not elevated (post-lapse remediation queue / manual follow-up).
+- **A20 System config:** editor fields for the four producer cap defaults (§17).
+- **Founder** edits caps; **admin** edits plan/sponsor dates per §9.9.
 
 ### 5.13 Skills wanted
 
@@ -386,6 +538,35 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 - Not visible to logged-out visitors.
 - No SMS notifications.
 - Submit screen includes a note: "This feedback is for platform improvements and feature requests. If you have a question or request for a specific producer, please contact them directly (their contact info is on your order detail)."
+- **Not for bugs or broken behavior** — members use **Problem reports** (§5.21).
+
+### 5.21 Problem reports
+
+**Fields:** `title` (required), `description` (required — include steps to reproduce), `page_url` (optional; client may pre-fill from `window.location`), optional `screenshot_media_upload_id` (nullable FK → `MediaUpload` with `kind = problem_report_screenshot`; at most one screenshot per report; direct-to-R2 upload with client resize per §media rules), `user_agent` (optional; stored from the `User-Agent` request header on submit, not from the client body), `status` (`open | investigating | resolved | closed`), `admin_note` (nullable, **admin-only**), `created_ts`, `updated_ts`.
+
+**Member rules:**
+- Any logged-in member can submit via Settings → **Report a problem** (`/settings/report-problem`).
+- Submit screen distinguishes bugs from Feedback (link to Feedback board for ideas/features).
+- **Private:** never listed on `/feedback`; no upvotes; no public board.
+- **No SMS** on submit or on admin status changes.
+- **No member-facing history** in v1 — thank-you state after submit only.
+- Members cannot edit or delete submissions after submit (admin triage only).
+
+**Admin rules:**
+- Console at `/admin/problem-reports` (admin nav **Problem reports**).
+- List newest first, filter by status; expand row shows description, optional page URL, optional screenshot thumbnail (link to full image), user agent, and **submitter** (display name, email, link to user detail) for follow-up.
+- Change status with required reason; edit internal `admin_note` with required reason.
+- Every change logs `AdminAction` with `action = problem_report_moderation`, `target_entity_type = problem_report`.
+
+**Privacy vs Feedback (§5.14):**
+
+| | Feedback | Problem reports |
+|---|---|---|
+| Purpose | Platform improvements, feature requests | Bugs, errors, broken flows |
+| Visibility | Members-only board, anonymous scores | Admin-only |
+| Submitter on admin side | Anonymous (vote scores only) | Identified for follow-up |
+| SMS | None | None |
+| Member edit window | 24h while `open` | None (v1) |
 
 ### 5.15 Settled amount
 
@@ -413,7 +594,7 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 - **`slug`** — unique, URL-safe, derived from display name (or business name field if added later); shown at `/producers/{slug}`. **Public to logged-out visitors.** On slug change, preserve old slug redirect when practical (implementation detail in build task).
 - **`tagline`** — optional short business description (≤200 chars).
 - **Logo** — at most **one** active logo (`MediaUpload` with `kind = producer_logo`). Uses the same R2 + Sharp pipeline as product images (client resize, EXIF strip). Does not count toward product image caps.
-- **Profile video** — at most **one** active profile video (`kind = producer_profile_video`). Mux upload; duration caps match **producer plan** (60s free / 180s paid), same rules as product video. Does not count toward product video caps.
+- **Profile video** — at most **one** active profile video (`kind = producer_profile_video`). Mux upload; duration caps match **elevated limits** (60s free / 180s elevated), same rules as product video. Does not count toward product video caps.
 - **No admin pre-approval** before publish. Admin may remove offending media via existing admin media tools (reason required, logged).
 - Browse and product detail link producer name → producer profile. Producer group headers on browse show logo (or initials avatar per `docs/ui.md` §3.12) and **trust badge**.
 
@@ -456,7 +637,11 @@ effective_fee  = product.delivery_fee_cents_override  ?? producer.delivery_fee_c
 ### 5.20 Data model notes
 
 - **No `ProductCapacity`** — dropped; batch creation replaces it.
-- **No `Product.lead_time_days`** — dropped; batch `close_ts`/`ready_ts` define lead time.
+- **No `Product.lead_time_days`** — dropped. **Batch `lead_time_days`** applies to MTO **offering** rows only (integer ≥ 0 calendar days in producer timezone before earliest member pickup). **`batch` mode** and materialized MTO slices keep `lead_time_days` null; slice `close_ts`/`ready_ts` define fulfillment timing per pickup date.
+- **MTO fields (offering only):** `max_units_per_pickup_day` (optional throughput per local pickup date), `max_pickup_days_ahead` (optional horizon override; default from **`SystemConfig.mto_max_pickup_days_ahead`**, seed **60**), `source_offering_batch_id` null on offerings and on all `batch` mode rows. **Roving offering groups:** canonical MTO listing fields on **`BatchCapacityPool`**; **`MtoCapacityGroupDayCap`** replaces per-offering day-cap locks when pool exists. Legacy single-location offerings keep existing `mto_offering_day_cap` behavior until implementation unifies paths.
+- **`BatchCapacityPool` / `MtoCapacityGroupDayCap`:** optional 1:1 extension of `creation_event_id`; schema addition in implementation tasks (CMC-169); spec-only until migration approved.
+- **MTO listing vs slice timing:** offering `open_ts`/`close_ts` = **listing window** (when new orders accepted). Slice `close_ts`/`ready_ts`/`effective_pickup_window` = per chosen pickup date via schedule math.
+- **Keyword alerts / product subscriptions:** **offering `open`** (when `open_ts` is reached and status becomes `open`) fires keyword alerts and product subscriptions for that product, same as a dated batch opening. Materialized slices may open on first order for a date; they do not re-fire product subscriptions (one notification per offering open).
 - **`Product.batch_size`** → `Product.default_batch_quantity` (nullable; pre-fills batch creation).
 - **`Order.skill_wanted_id`** removed; replaced by `OrderSkillWanted` join table (multi-skill).
 - **`Order.delivery_address`** removed; address never stored.
@@ -490,7 +675,7 @@ Shown on first login as a producer if the producer hasn't completed setup. Skipp
 **Steps:**
 1. **Pickup location** — label (optional), structured address, pickup hours (weekly recurring).
 2. **First product** — name, description, grouping (Food/Livestock), size, price and/or trade acceptance, one photo.
-3. **First batch** — mode (batch / made_to_order), quantity, close time (explicit or pattern), pickup date, pickup location.
+3. **First batch** — mode (batch / made_to_order), quantity, close time (explicit or pattern), pickup location. **`batch` mode:** pickup date required. **`made_to_order` (offering):** **lead time (days)** required; pickup date hidden; optional `max_units_per_pickup_day` and `max_pickup_days_ahead`; listing close (not pickup-derived).
 
 After step 3, navigate to producer dashboard with success toast.
 
@@ -520,43 +705,67 @@ Products are created in two layers, presented as a single form with an expandabl
 - Unit in enum; `other` requires note.
 - Livestock grouping: unit recommended `each`; delivery allowed but pickup defaulted.
 
+**Draft vs publish:**
+- New products save as **`draft`** by default (not visible to members; no keyword alerts).
+- **Publish** sets `status = active` using the same validation as today's create (channels, size, etc.); does not fire keyword alerts (alerts fire when a batch opens).
+- **Active product cap (§5.12.1):** publish and create-with-publish are rejected at the API when the producer is at their active limit; draft create remains allowed; explicit **create paused** is allowed at cap for prep listings.
+- Producer UI (P4/P6/P7) disables **Publish** until that validation passes (`validateProductPublishable`); when at active cap, **Publish** and **Unpause** are disabled with cap copy (P19/P6). The API still returns 422 with `producer_active_product_cap` on invalid publish. **Save draft** does not apply publish rules.
+- Getting-started wizard step 2 **publishes** the first product so step 3 can create a batch.
+
 **Actions after save:**
-- If no batches exist for the product, prompt: "Product created. Create your first batch to make it available." → P9.
-- Else, navigate to product detail (producer view, P7).
+- **Draft:** navigate to product detail (P7) with guidance to publish, then create a batch.
+- **Published** with no batches: prompt: "Product published. Create your first batch to make it available." → P9.
+- **Published** with batches: navigate to product detail (P7).
 
 ### 6.4 Edit a product
 
 - Same form as creation, pre-populated.
+- **Draft products:** **Save draft** updates without publishing; **Publish** activates the listing for browse (keyword alerts fire when a batch opens, not on publish).
+- **Active products:** **Save** updates listing; keyword alerts are not tied to product saves.
 - **Price locked** if any batch has an open bid (auction). Changing price affects new orders only.
 - **Mode locked** — batch mode is immutable after open; product mode is not a field.
-- **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them.
+- **Pause / unpause:** pausing a product pauses all its batches (blocks new orders, preserves existing orders). Unpausing resumes them. **Unpause** to `active` is blocked at the active product cap (§5.12.1).
 - **Delete:** not available from edit. Delete is available from product detail (P7) with strong confirmation. Deleting a product with active batches is blocked; must cancel batches first.
+
+**Duplicate a product:**
+- From product detail (P7), **Duplicate product** creates a **new** product in **`draft`** status. The producer is sent to the new product’s edit form (P6).
+- **Copied fields:** grouping; name with a disambiguating suffix (`" (copy)"`, truncated to the 120-character name limit if needed); description; size value, unit, and unit note; buy-now / trade / auction channel settings (same enabled flags and buy-now price); delivery availability and per-product delivery overrides; default batch quantity.
+- **Not copied:** product id; status (always `draft`); batches and orders; product subscriptions; keyword-alert linkage; trust data; pause state; timestamps; **all media** — no `ProductMedia` rows, no `mediaUploadIds`, and no reuse of source R2 or Mux upload ids. The source product’s gallery is unchanged.
+- **Keyword alerts:** none on duplicate (alerts fire when a **batch opens** for a product, not on product create/duplicate). Publishing the duplicate follows normal draft→active rules; alerts still fire only on batch open.
+- **Validation:** allowed for any product the producer owns (`draft`, `active`, or `paused`). A source with no enabled channels still produces a valid draft (draft channel rules apply until publish).
 
 ### 6.5 Manage batches
 
 **Creating a single batch (P9):**
 - Product select (from producer's active products).
 - Mode radio (Batch / Made to order). Warning: mode cannot be changed after open.
-- Quantity — required for `batch` mode; optional for `made_to_order` (safety cap).
+- Quantity — required for `batch` mode; optional for `made_to_order` (safety cap on the offering).
 - Pickup location — select from producer's active locations.
-- Pickup date — date picker.
-- Pickup hours — inherited from location; override option (`"arrange_directly"` or specific `{start, end}`).
-- Close-time pattern — 24h before pickup (default), 12h before pickup, or explicit.
-- Derived close time shown live.
+- **`batch` mode:** Pickup date — date picker. Pickup hours — inherited from location; override option (`"arrange_directly"` or specific `{start, end}`). Close-time pattern — 24h before pickup (default), 12h before pickup, or explicit. Derived close time shown live (relative to pickup).
+- **`made_to_order` (offering):** **Lead time (days)** — required (calendar days in producer timezone). **Max units per pickup day** — optional. **Max pickup days ahead** — optional (blank → `SystemConfig.mto_max_pickup_days_ahead`). **No pickup date** at create. **Listing closes** — explicit datetime or approved pattern relative to listing open (not primary “24h before pickup”). Derived **listing** `close_ts` preview shown live.
 - **Ordering opens** — optional datetime for `open_ts`. Blank → batch opens about one minute from creation. When set, must be in the future and before derived `close_ts`.
 - Batch notes — v1.16; greyed in v1.15.
 - Save → validates, creates batch, navigates to batch management (P11) with success toast.
+- **Per-product batch cap (§5.12.1):** rejected when non-terminal batch count is already at limit.
 
 **Creating multiple batches (P10):**
-- Same fields, but with a **date range** (From / To) and **frequency** (Daily / Weekdays / Specific days).
+- Applies to **`batch` mode** only (fixed pickup dates per row).
+- **Legacy path (default):** single **pickup location**, date range (From / To), frequency (Daily / Weekdays / Specific days), **quantity per batch** — no `BatchCapacityPool`; per-row `production_quantity` / `available_quantity` as today.
+- **Roving capacity-group path:** multi-select **pickup locations**, same date range/frequency, **one shared "Total quantity"** for the group; creates N rows (location × date) plus **`BatchCapacityPool`**; one shared **`close_ts`** on all rows; preview header calls out shared cap (e.g. "40 units total across 6 pickups"). Rows become separate buyable entries on product detail — no member location picker at checkout.
 - Live preview shows all batches that will be created, each validated individually.
 - Batches with derived close in the past (or pickup in the past) show warnings and are skipped on creation.
 - **Ordering opens** — same optional field as single creation. When set, the same `open_ts` applies to every batch in the group (validated against each batch's derived close).
 - CTA label shows valid count: "Create 6 batches."
 - Save → creates valid batches, groups them under a single `creation_event_id`, navigates to batch group management (P12).
+- Each preview row counts toward the same per-product batch cap; rows that would exceed the cap are marked invalid and skipped (or entire save fails if none valid).
+
+**Creating MTO offerings (P9) — roving (capacity group):**
+- Optional extension: multi-select locations in one flow with **one** shared `max_units_per_pickup_day`, lead time, listing window, and `max_pickup_days_ahead`; creates multiple offering rows + **`BatchCapacityPool`** (canonical MTO fields on pool). Per-location listing windows are **not** supported in v1.
+- Single-location offering create unchanged (no pool unless sharing explicitly requested in a future roving flow).
 
 **Managing a batch group (P12):**
 - Shows non-archived batches in the group with status and order counts; individual batches open P11.
+- When **`BatchCapacityPool`** exists: group header shows shared remaining quantity (e.g. "32 / 40 remaining") beside the **group** badge — **not** repeated on each batch row (rows may show location, date, status, compact "shared pool" hint only).
 - **Cancel all** — cancels each batch in `scheduled`, `open`, `closed`, or `ready` (skips already terminal batches); cascade per cancelling rules above; `POST /api/batches/group/{creation_event_id}/cancel`.
 - **Delete all** / **Archive all** — same eligibility as single-batch delete and archive (§5.3); **all-or-nothing** across the group. Success navigates to product detail (P7). Mixed groups require per-batch actions on P11.
 
@@ -688,6 +897,8 @@ At-a-glance operational view:
 
 **Support the community banner** (Home): opens M22 modal.
 
+**Sponsor producers** (Home footer and Browse secondary link): opens the sponsor directory (§7.26).
+
 **Empty states:**
 - No products at all: "No products available yet."
 - No results in current filter: "No products match your filters." + "Clear filters" link.
@@ -702,16 +913,19 @@ At-a-glance operational view:
   - No ZIP set: "Set your ZIP in settings to check delivery. [Update ZIP]"
   - ZIP set, doesn't match: "✗ Pickup only — no delivery to your ZIP [zip]. [Update ZIP]"
   - ZIP set, matches: "✓ Delivery available — $X.XX" (or "Free")
-- Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch."
-- No open batches: "No batches open right now. [Notify me when available]" (creates ProductSubscription).
+- **Open MTO offering** (`made_to_order`, offering row): **Made to order** section — lead time summary, pickup location/hours summary, optional capped quantity remaining; sticky CTA **Buy now** → checkout with `offeringBatchId` (earliest eligible pickup preview when API available). **Notify me** unchanged. Queue only if offering is capped and sold out (existing uncapped MTO queue rules).
+- **`batch` mode dated batches:** Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch." When a **capacity pool** is active, multiple rows the same day at different locations each show the **same** group "N left" and distinct pickup window labels; optional same-day multi-location callout when siblings exist.
+- Product may show **both** MTO offering section and dated `batch` mode list when both exist.
+- No open batches or offerings: "No batches open right now. [Notify me when available]" (creates ProductSubscription).
 - "No date works? [Notify me instead]" link below the batch list.
 - About producer section: name, description, top 3 skills wanted + "See all" link (opens M12 filtered to producer).
 - Sticky CTA: "Buy now — [selected batch date] · [price]" with quantity stepper.
 
 ### 7.3 Buy now
 
-- Taps "Buy now." Disabled if the batch's bid has active bids (§5.4).
+- Taps "Buy now." Disabled if the batch's bid has active bids (§5.4). **MTO offering:** checkout uses `offeringBatchId`; no pre-selected dated `batchId` until the server materializes a slice on commit.
 - Checkout flow (M6):
+  - **MTO offering:** **Pickup date** — default earliest eligible (server); member may choose a later eligible date within horizon (`max_pickup_days_ahead` / system default). Disabled days: before earliest, non-pickup weekdays, cap-full, beyond horizon.
   - Quantity selector (bounded by available quantity).
   - Fulfillment: Pickup or Delivery.
     - If Delivery selected, fee shown next to the radio ("Delivery — $5.00" or "Delivery — Free"). Order total updates live.
@@ -719,8 +933,8 @@ At-a-glance operational view:
   - Payment preference: Cash / Trade / Either. Trade-only products show Trade only.
   - Note (optional; required for trade).
   - Total display (items + delivery fee).
-- Confirm → order created with `sale_channel = buy_now`, `batch_id` set, stock reserved, producer notified.
-- Order confirmation screen (M7) shows what happens next.
+- Confirm → order created with `sale_channel = buy_now`, `batch_id` set (materialized slice id for MTO), stock and day-cap reserved in one transaction, producer notified.
+- Order confirmation screen (M7) shows what happens next. When same-day sibling locations exist in a capacity group, shows **non-blocking warning** per §5.3. After submit, members may switch among same-local-date sibling rows via **order edit** (M9) while `ordered`.
 
 ### 7.4 Place a bid
 
@@ -803,6 +1017,7 @@ At-a-glance operational view:
 - Note from buyer (if any).
 - Timeline of events.
 - Actions:
+  - "Edit order" (if `status = ordered` and before batch close): quantity, note; for MTO offering-backed orders also pickup date; for roving MTO groups also same-day pickup location among siblings.
   - "Cancel order" (if `status = ordered` and before batch close).
   - "Confirm receipt" (if `status = ready`).
 
@@ -901,6 +1116,22 @@ At-a-glance operational view:
 - Double-blind flow per §5.19; same for trade orders.
 - After reveal, counterparty rating visible only on that order's detail to the two parties.
 
+### 7.25 Report a problem (M27)
+
+- Settings hub → **Report a problem**.
+- Form: summary/title (required), description with **steps to reproduce** (required), page URL (optional, pre-filled from current page on the client), optional single screenshot (image only; direct-to-R2 signed upload, client resize to WebP before PUT).
+- Submit → `ProblemReport` with `status = open`; thank-you state (no SMS).
+- API: `POST /api/problem-reports` (member session required). Optional `screenshotMediaUploadId` must reference a `ready` upload owned by the submitter (`problem_report_screenshot`), not already attached to another report.
+- Screenshot upload init: `POST /api/media/uploads/problem-report-screenshot` (member session); complete via existing `POST /api/media/uploads/{id}/complete`.
+
+### 7.26 View sponsor producers directory
+
+- Route `/sponsors` (**logged-in members only**; unauthenticated → sign-in with `callbackUrl=/sponsors`).
+- Entry: Home footer link **Sponsor producers**, or Browse secondary link.
+- Lists producers with active sponsor visibility (§5.12): display name, tagline, grouping badges (from active products), optional logo, visible **Sponsored** label (not a trust badge), link to `/producers/{slug}`.
+- Sort: alphabetical by display name.
+- Empty state: no current sponsors; copy references $10/month offline sponsorship for producers and links to Support the community (`/?support=open`).
+
 ## 8. SMS notifications
 
 All SMS are outbound only. No inbound commands or reply parsing (except `STOP` / `HELP` / `START` compliance keywords).
@@ -924,19 +1155,19 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 - Admin action affecting user (removal, suspension) → user.
 
 **Marketing** (10/day cap per member; digest beyond):
-- New product matches keyword → member.
 - New batch opens matching keyword → member.
 - New skills-wanted matches keyword → member.
 - New batch of subscribed product → member.
 - Batch opening from favorites (v1.16).
 
-**Keyword sub-limit:** keyword alerts (product + batch + skills) are capped at 5/day per member within the 10/day marketing cap.
+**Keyword sub-limit:** keyword alerts (batch + skills) are capped at 5/day per member within the 10/day marketing cap.
 
 ### 8.2 Template list
 
 | Trigger | Recipient | Template |
 |---|---|---|
 | Order created | Producer | "New order from [member first name] ([channel]): [N items], [pickup/delivery]. [link]" |
+| Order updated (`ordered`) | Producer | "Order update from [member first name]: [qty / pickup date / pickup location summary]. [link]" |
 | Trade offer from skills-wanted | Producer | "New trade offer from [member] for [skills list]: '[short note]'. [link]" |
 | Member joins queue | Member | "You're #N in line for [product]. We'll text you when it's ready. [link]" |
 | Queue promoted to order | Member | "Your queue entry was promoted to an order! [product] from [producer], ready [date]. [link]" |
@@ -949,7 +1180,6 @@ All SMS are outbound only. No inbound commands or reply parsing (except `STOP` /
 | Bid closed — no winner | Producer | "Your bid for [product] ended with no winner. [link]" |
 | Buy-now or trade closed an open bid | Producer | "Your bid for [product] was closed by a [Buy Now / Trade] purchase. [link]" |
 | Bid cancelled | Active bidders | "The bid for [product] was cancelled. [link]" |
-| New product matches keyword | Member | "New in [grouping]: [Product name] from [producer] ([city, ZIP]). [link]" |
 | New batch matches keyword | Member | "New batch in [grouping]: [Product name] from [producer]. Ready [date]. [link]" |
 | New skills-wanted matches keyword | Member | "New skill wanted: [skill] from [producer]. [link]" |
 | New batch of subscribed product | Member | "New batch of [Product name] from [producer]. Ready [date]. [link]" |
@@ -983,7 +1213,7 @@ Members are not notified when they're outbid. They see the outbid state when the
 
 ### 8.6 No SMS for feedback, disputes, or admin actions beyond the ones listed
 
-Feedback has no SMS. Disputes have no SMS (admin-mediated). Admin actions that affect a user (removal, suspension) do notify the user, but routine admin actions (status changes, config updates) do not.
+Feedback has no SMS. **Problem reports** have no SMS. Disputes have no SMS (admin-mediated). Admin actions that affect a user (removal, suspension) do notify the user, but routine admin actions (status changes, config updates) do not.
 
 ---
 
@@ -1015,6 +1245,7 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
    - Payment QR codes soft-deleted.
    - Feedback submissions retained; author anonymized ("Removed member").
    - Feedback votes retained.
+   - Problem reports retained; submitter reference retained for admin audit (display name shown as "Removed member" on admin list if person removed).
    - Email notice.
 4. **If removing a producer:**
    - All their open batches cancelled (cascades per §5.3).
@@ -1028,6 +1259,26 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
    - Keyword alerts and product subscriptions for their products removed from members' lists (or retained but no longer fire — v1.15: retained but no longer fire).
    - Email notice.
 5. `AdminAction` logged.
+
+#### 9.2.1 Revoke producer (admin)
+
+Revokes **only** the `producer` role. The person remains a **member** (and keeps `admin` / `founder` roles if present). This is not account removal (§9.2) and does not demote admins (§9.3).
+
+1. Admin opens Users → user detail (A4); clicks **Revoke producer** when the target has the `producer` role, is not removed, and is **not** the founder.
+2. Enters required reason and confirms (same pattern as promote/demote/grant producer).
+3. **Producer removal cascade** — same effects as §9.2 item 4 (producer branch): open batches cancelled (§5.3 cascade), products paused, bids cancelled, queue entries cancelled, active orders from them cancelled, pickup locations and skills-wanted soft-deleted, payment QRs soft-deleted, keyword-alert/product-subscription behavior unchanged from full producer remove (retained but no longer fire).
+4. `producer` role removed; `member` role retained.
+5. `AdminAction` logged (`role_change`, reason documents revoke).
+6. Email notice to the person (producer access revoked; member account remains).
+
+**Contrast with related actions**
+
+| Action | Member account | Admin role | Producer role | Cascade |
+|--------|----------------|------------|---------------|---------|
+| **Remove** (§9.2) | Removed / anonymized | Removed | Removed (if present) | Member + producer cascades |
+| **Revoke producer** (this section) | Kept | Unchanged | Removed | Producer cascade only |
+| **Demote admin** (§9.3) | Kept | Removed | Unchanged | None |
+| **Grant producer** (user detail) | Kept | Unchanged | Granted | None (welcome email) |
 
 ### 9.3 Promote or demote an admin
 
@@ -1086,13 +1337,15 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
 
 ### 9.9 Manage producer plan
 
-1. Admin opens a producer's profile → Plan.
-2. Sees current tier, paid-through date, effective tier.
+1. Admin opens Subscriptions / plans (`/admin/subscriptions`) or a producer's profile → Plan.
+2. Sees stored tier, paid-through date, sponsor-through date, effective tier, `hasElevatedProducerLimits`, **active product count / limit**, optional over-free-limit flag after lapse, and notes.
 3. Actions (each requires reason, logged):
    - **Set paid-through date** (default renewal).
+   - **Set sponsor-through date** (`POST /api/admin/producer-plans/{producerId}/sponsor-through`; date-only body, end-of-day UTC; offline sponsor month independent of tier).
    - **Set tier to paid** (first-time upgrade).
    - **Set tier to free** (immediate downgrade, rare).
-4. SMS notification to producer on any plan change.
+4. Tier and paid-through changes preserve `sponsor_through_ts` unless sponsor-through is explicitly updated.
+5. SMS notification to producer on any plan or sponsor-through change. Clearing sponsor-through or allowing paid-through to lapse may trigger **LIFO auto-pause** (§5.12.1) on the next plan check job when elevated limits end.
 
 ### 9.10 Edit SystemConfig (founder only)
 
@@ -1105,6 +1358,8 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
    - Feedback vote daily limit (default 20).
    - Keyword alert rate limit (default 5/day) + digest threshold.
    - Media caps: free tier (images, videos, duration); paid tier (images, videos, duration).
+   - Producer capacity caps: free / elevated active products and non-terminal batches per product (§5.12.1 defaults).
+   - MTO default pickup horizon: `mto_max_pickup_days_ahead` (default **60**).
    - Auction confirm window default (24h) and minimum (1h).
    - Minimum bid increment ($1.00).
    - Cart hold duration (30 min).
@@ -1132,6 +1387,18 @@ Sections 9–19 (Admin flows, Payments, Plans, Tech Stack, Background jobs, Scre
    - Edits `admin_note` (visible to members).
 4. Cannot delete feedback; only mark `declined` with a note.
 5. Every change logs `AdminAction`.
+
+### 9.12.1 Manage problem reports
+
+1. Admin opens **Problem reports** from admin nav.
+2. Sees private bug reports sorted by `created_ts` descending, filterable by status (`open | investigating | resolved | closed`).
+3. Per item:
+   - Views submitter identity (for follow-up), description, optional page URL and user agent.
+   - Changes status — reason required.
+   - Edits internal `admin_note` — reason required (`admin_note` is not shown to members).
+4. Cannot delete reports in v1 (audit trail).
+5. Every change logs `AdminAction` (`problem_report_moderation`).
+6. No SMS to the member on any action.
 
 ### 9.13 Manage disputes
 
@@ -1265,12 +1532,12 @@ The platform takes no commission.
 No membership fee. All members can browse, buy, bid, trade, queue, set keyword alerts, submit feedback, and set a ZIP without payment.
 
 ### 12.2 Producer plans
-- Free tier: default.
-- Paid tier: higher media caps.
+- Free tier: default limits for media (§5.8), active products (**10** default), and non-terminal batches per product (**5** default).
+- **Elevated limits** while `hasElevatedProducerLimits` (paid-through current **or** sponsor-through current): higher media caps, **50** active products default, **10** non-terminal batches per product default (§5.12.1).
 - Admin-managed offline (no Stripe, no automated billing).
-- Effective tier computed from `tier` and `paid_through_ts`.
-- Expiry is automatic; existing media preserved.
-- Producer sees "My plan" in settings; no self-service.
+- Effective tier computed from `tier` and `paid_through_ts`; optional `sponsor_through_ts` for sponsor directory visibility per §5.12.
+- Expiry is automatic; existing media preserved; **LIFO pause** of excess active products when elevated limits lapse (not at initial cap ship).
+- Producer sees "My plan" (P19) in settings; no self-service.
 
 ### 12.3 Producer plan fees are the primary revenue
 - Paid producer plans are the only "pay to use" feature.
@@ -1336,7 +1603,7 @@ The stack was chosen for **a solo founder building a small community app**, prio
 | Queue expiry | Daily | Expire specific-date queue entries with no matching batch after 30 days; notify member |
 | Keyword alert rate-limit reset | Daily, midnight | Reset per-member daily keyword alert counters |
 | Media orphan cleanup | Daily | Delete `MediaUpload` rows not attached within 24h |
-| Producer plan expiry check | Daily, midnight | Recompute effective tier; send "plan expired" and "plan expiring soon" (T-14) SMS |
+| Producer plan expiry check | Daily, midnight | Recompute effective tier; run **producer cap LIFO auto-pause** when elevated limits lapse (§5.12.1); send "plan expired" and "plan expiring soon" (T-14) SMS |
 | Bid collusion + queue cancel flag computation | Daily | Compute flags for Triage |
 | Trust badge recompute | Daily | Recompute `Person.trust_badge_tier` from `OrderTrustRating` rows |
 
@@ -1379,6 +1646,7 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - Feedback vote daily limit (20)
 - Keyword alert rate limit (5) + digest threshold (5)
 - Media caps: free tier (images, videos, duration); paid tier (images, videos, duration)
+- Producer capacity: free / elevated max active products (defaults **10** / **50**); free / elevated max non-terminal batches per product (defaults **5** / **10**)
 - Auction confirm window default (24h) + minimum (1h)
 - Minimum bid increment ($1.00)
 - Cart hold duration (30 min)
@@ -1388,6 +1656,7 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - Queue cancel flag thresholds (3 in 30 days)
 - OTP rate limits (5/hour/phone; 10 attempts/code)
 - Trust rating window (`trust_rating_window_days`, default **14**)
+- MTO eligible-date horizon (`mto_max_pickup_days_ahead`, default **60** calendar days from earliest eligible pickup when offering `max_pickup_days_ahead` is null)
 - Trust badge thresholds (seed defaults; founder-editable):
   - `trust_badge_established_min_weighted` — min weighted rating count for **established**, default **3**
   - `trust_badge_trusted_min_weighted` — min weighted count for **trusted**, default **10**
@@ -1508,6 +1777,7 @@ Roughly **9–12 weeks part-time** with AI assistance.
 
 ### v1.17+
 
+- **Roving pickup — member row switch (optional):** while `order.status = ordered` and batch not `ready`, allow member to change pickup to another **same local calendar date** batch row in the same **capacity group**, re-locking group pool only (no extra stock). Blocked after `ready`; cancel-only path remains in v1.
 - **Discount promotions** — producer-defined discount rules (quantity thresholds "buy 5, save 10%", order-total thresholds "free delivery over $X", item pairing "buy 1 get 1 at 50%"). Requires a discount evaluation engine, order-level price snapshot, and explicit stacking rules. Until then, producers can approximate discounts by creating separate bundle product listings at reduced prices.
 - **Multi-winner bids** — multiple winners per lot, clearing at a uniform price.
 - **CSA shares** — seasonal share subscriptions.
@@ -1527,6 +1797,6 @@ Roughly **9–12 weeks part-time** with AI assistance.
 
 ---
 
-**Document status: v1.16 — APPROVED for build (approved 2026-11-19; amended 2026-11-20).**
+**Document status: v1.16 — APPROVED for build (approved 2026-11-19; amended 2026-11-20; amended 2026-12-17 — sponsor producers directory and `sponsor_through_ts`).**
 
 Sections 1–19 complete. This document is the source of truth for system behavior. Changes require approval and version increment.

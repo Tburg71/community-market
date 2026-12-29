@@ -2,8 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { MemberInlineSubmitError } from "@/components/layout/member-sticky-cta-bar";
+import {
+  ProducerStickyCtaBar,
+  producerFormFooterStackHeightRem,
+  producerStickyCtaContentPaddingStyle,
+  useMemberStickyCtaErrorScroll,
+} from "@/components/layout/producer-sticky-cta-bar";
 import { PickupHoursEditor } from "@/components/pickup-location/pickup-hours-editor";
 import { TextField } from "@/components/ui/text-field";
 import type { PickupHoursWindow } from "@/lib/pickup-location/types";
@@ -138,8 +145,19 @@ export function PickupLocationForm({
     setFormError(payload.error ?? "Could not delete this location.");
   }
 
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  useMemberStickyCtaErrorScroll(formError, submitErrorRef);
+
+  const footerButtonRows = canDelete ? 2 : 1;
+
   return (
-    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-6 p-4 pb-28">
+    <form
+      onSubmit={handleSubmit}
+      className="flex flex-1 flex-col gap-6 p-4"
+      style={producerStickyCtaContentPaddingStyle(false, {
+        stickyStackRem: producerFormFooterStackHeightRem(footerButtonRows),
+      })}
+    >
       <div className="flex items-center gap-3">
         <Link
           href="/producer/settings/locations"
@@ -230,12 +248,12 @@ export function PickupLocationForm({
       />
 
       {formError ? (
-        <p className="text-sm text-danger" role="alert">
+        <MemberInlineSubmitError ref={submitErrorRef}>
           {formError}
-        </p>
+        </MemberInlineSubmitError>
       ) : null}
 
-      <div className="fixed bottom-0 left-0 right-0 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-neutral-50 p-4 shadow-sticky">
+      <ProducerStickyCtaBar>
         {canDelete ? (
           <button
             type="button"
@@ -253,7 +271,7 @@ export function PickupLocationForm({
         >
           {submitting ? "Saving…" : "Save"}
         </button>
-      </div>
+      </ProducerStickyCtaBar>
     </form>
   );
 }

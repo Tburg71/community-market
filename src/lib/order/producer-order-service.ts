@@ -1,5 +1,12 @@
 import type { OrderStatus } from "@prisma/client";
 
+import {
+  formatProducerBatchGroupRowLabel,
+  formatProducerBatchPickupDetailLine,
+  MTO_OFFERING_GROUP_ROW_LABEL,
+} from "@/lib/batch/producer-batch-display";
+import { resolveProducerOrderFilterBatchIds } from "@/lib/batch/producer-batch-order-scope";
+import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { producerBatchStatusLine } from "@/lib/batch/producer-status-label";
 import { prisma } from "@/lib/db";
 import { formatPrice, formatSizeLine } from "@/lib/member/product-detail-service";
@@ -15,6 +22,7 @@ import {
   sortGroupsByBucket,
 } from "./producer-order-display";
 import type {
+  ProducerOrderBatchFilterHeaderDto,
   ProducerOrderDetailDto,
   ProducerOrderListGroupDto,
   ProducerOrderListItemDto,
@@ -22,6 +30,7 @@ import type {
 import {
   canMemberCancelOrder,
   formatOrderDisplayRef,
+  formatOrderPlacedLine,
   formatPaymentPreferenceLabel,
   formatPickupAddressLine,
   formatUsPhoneDisplay,
@@ -52,6 +61,9 @@ const orderListInclude = {
       },
     },
   },
+  skillsWanted: {
+    include: { skillWanted: { select: { skill: true } } },
+  },
 } as const;
 
 type ListRow = Awaited<
@@ -81,15 +93,27 @@ function formatPickupTimeRange(start: Date | null, end: Date | null): string {
   return `${startLabel}–${endLabel}`;
 }
 
+function skillLabelsFromOrder(row: {
+  skillsWanted: Array<{ skillWanted: { skill: string } }>;
+}): string[] {
+  return row.skillsWanted.map((entry) => entry.skillWanted.skill);
+}
+
 function productSummaryForOrder(row: ListRow): string {
   const item = row.items[0];
-  if (!item) return "Order";
-  const size = formatSizeLine(
-    item.product.sizeValue.toString(),
-    item.product.sizeUnit,
-    item.product.sizeUnitNote,
-  );
-  return `${item.product.name} · ${size}`;
+  if (item) {
+    const size = formatSizeLine(
+      item.product.sizeValue.toString(),
+      item.product.sizeUnit,
+      item.product.sizeUnitNote,
+    );
+    return `${item.product.name} · ${size}`;
+  }
+  const skills = skillLabelsFromOrder(row);
+  if (skills.length > 0) {
+    return skills.join(", ");
+  }
+  return "Order";
 }
 
 function totalQuantity(row: ListRow): number {
@@ -124,6 +148,7 @@ function listItemFromRow(
     productSummary: productSummaryForOrder(row),
     quantity: totalQuantity(row),
     pickupDateLabel,
+    placedLine: formatOrderPlacedLine(row.requestedAt.toISOString()),
     fulfillmentMethod: row.fulfillmentMethod,
     paymentLine: formatPaymentPreferenceLabel(row.paymentPreference, totalLabel),
     deliveryFeeLabel: deliveryFee,
@@ -137,13 +162,88 @@ function statusMatchesFilter(
   return filter === "all" || status === filter;
 }
 
+export type ListProducerOrdersOptions = {
+  batchId?: string;
+  now?: Date;
+};
+
+export async function loadProducerOrderBatchFilterHeader(
+  producerId: string,
+  batchId: string,
+): Promise<ProducerOrderBatchFilterHeaderDto | null> {
+  const batch = await prisma.batch.findFirst({
+    where: { id: batchId, product: { producerId } },
+    select: {
+      id: true,
+      mode: true,
+      sourceOfferingBatchId: true,
+      effectivePickupWindow: true,
+      product: { select: { name: true } },
+      pickupLocation: { select: { state: true } },
+    },
+  });
+  if (!batch) return null;
+
+  const usState = batch.pickupLocation?.state ?? "IL";
+  const subtitleLine =
+    isMtoOfferingBatch(batch) ?
+      MTO_OFFERING_GROUP_ROW_LABEL
+    : formatProducerBatchPickupDetailLine(batch, usState);
+
+  return {
+    batchId: batch.id,
+    productName: batch.product.name,
+    subtitleLine,
+  };
+}
+
 export async function listProducerOrders(
   producerId: string,
   statusFilter: OrderStatus | "all" = "all",
-  now: Date = new Date(),
-): Promise<{ groups: ProducerOrderListGroupDto[] }> {
+  options: ListProducerOrdersOptions = {},
+): Promise<{
+  groups: ProducerOrderListGroupDto[];
+  batchFilterHeader: ProducerOrderBatchFilterHeaderDto | null;
+}> {
+  const now = options.now ?? new Date();
+  let batchFilterHeader: ProducerOrderBatchFilterHeaderDto | null = null;
+  let batchIdIn: string[] | undefined;
+
+  if (options.batchId) {
+    const batch = await prisma.batch.findFirst({
+      where: { id: options.batchId, product: { producerId } },
+      select: {
+        id: true,
+        mode: true,
+        sourceOfferingBatchId: true,
+        effectivePickupWindow: true,
+        product: { select: { name: true } },
+        pickupLocation: { select: { state: true } },
+      },
+    });
+    if (!batch) {
+      return { groups: [], batchFilterHeader: null };
+    }
+    const usState = batch.pickupLocation?.state ?? "IL";
+    batchFilterHeader = {
+      batchId: batch.id,
+      productName: batch.product.name,
+      subtitleLine:
+        isMtoOfferingBatch(batch) ?
+          MTO_OFFERING_GROUP_ROW_LABEL
+        : formatProducerBatchPickupDetailLine(batch, usState),
+    };
+    batchIdIn = await resolveProducerOrderFilterBatchIds(prisma, batch);
+    if (batchIdIn.length === 0) {
+      return { groups: [], batchFilterHeader };
+    }
+  }
+
   const rows = await prisma.order.findMany({
-    where: { producerId },
+    where: {
+      producerId,
+      ...(batchIdIn ? { batchId: { in: batchIdIn } } : {}),
+    },
     include: orderListInclude,
     orderBy: { requestedAt: "desc" },
   });
@@ -153,7 +253,7 @@ export async function listProducerOrders(
   );
 
   if (filtered.length === 0) {
-    return { groups: [] };
+    return { groups: [], batchFilterHeader };
   }
 
   const enriched = filtered.map((row) => {
@@ -219,7 +319,7 @@ export async function listProducerOrders(
     });
   }
 
-  return { groups: sortGroupsByBucket(groups) };
+  return { groups: sortGroupsByBucket(groups), batchFilterHeader };
 }
 
 type PickupSnapshot = {
@@ -256,6 +356,10 @@ export async function loadProducerOrderDetail(
       producer: { select: { displayName: true } },
       batch: {
         select: {
+          id: true,
+          mode: true,
+          sourceOfferingBatchId: true,
+          openAt: true,
           status: true,
           paused: true,
           closeAt: true,
@@ -299,10 +403,14 @@ export async function loadProducerOrderDetail(
           },
         },
       },
+      skillsWanted: {
+        include: { skillWanted: { select: { skill: true } } },
+      },
     },
   });
 
-  if (!order || order.items.length === 0) {
+  const skillLabels = order ? skillLabelsFromOrder(order) : [];
+  if (!order || (order.items.length === 0 && skillLabels.length === 0)) {
     return null;
   }
 
@@ -345,6 +453,12 @@ export async function loadProducerOrderDetail(
     canTransitionOrderToPickedUp(order.status) &&
     order.status === "ready";
   const canEditSettled = order.status === "picked_up";
+
+  const batchUsState = order.batch?.pickupLocation.state ?? "IL";
+  const batchLabel =
+    order.batch ?
+      formatProducerBatchGroupRowLabel(order.batch, batchUsState)
+    : null;
 
   return {
     ref: order.id,
@@ -397,10 +511,12 @@ export async function loadProducerOrderDetail(
       pickedUpSource: order.pickedUpSource,
     }),
     batchId: order.batchId,
+    batchLabel,
     batchStatusLabel:
       order.batch ?
         producerBatchStatusLine(order.batch.status, order.batch.paused)
       : null,
+    mtoOfferingBatchId: order.batch?.sourceOfferingBatchId ?? null,
     canMarkPickedUp,
     canEditSettled,
     canCancel,
@@ -416,6 +532,7 @@ export async function loadProducerOrderDetail(
       producerDisplayName: order.producer.displayName,
       ratings: order.trustRatings,
     }),
+    skillLabels,
     items: order.items.map((item) => {
       const image =
         item.product.media.find((m) => m.kind === "image") ??

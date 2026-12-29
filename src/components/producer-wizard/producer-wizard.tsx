@@ -96,6 +96,9 @@ export function ProducerWizard({
     mode: "batch",
     productionQuantity: "10",
     pickupDate: defaultPickupDate(),
+    leadTimeDays: "3",
+    maxUnitsPerPickupDay: "",
+    maxPickupDaysAhead: "",
     closePattern: "24h_before",
     productId: products[0]?.id ?? "",
     pickupLocationId: locations[0]?.id ?? "",
@@ -200,6 +203,7 @@ export function ProducerWizard({
         sizeUnitNote: product.sizeUnitNote.trim() || null,
         priceCents,
         acceptTrade: product.acceptTrade,
+        publish: true,
       }),
     });
     setContinuing(false);
@@ -237,6 +241,18 @@ export function ProducerWizard({
       batch.mode === "batch"
         ? Number.parseInt(batch.productionQuantity, 10)
         : null;
+    const leadTimeDays =
+      batch.mode === "made_to_order"
+        ? Number.parseInt(batch.leadTimeDays, 10)
+        : undefined;
+    const maxUnitsPerPickupDay =
+      batch.mode === "made_to_order" && batch.maxUnitsPerPickupDay.trim() !== ""
+        ? Number.parseInt(batch.maxUnitsPerPickupDay, 10)
+        : null;
+    const maxPickupDaysAhead =
+      batch.mode === "made_to_order" && batch.maxPickupDaysAhead.trim() !== ""
+        ? Number.parseInt(batch.maxPickupDaysAhead, 10)
+        : null;
     const response = await fetch("/api/batches", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -244,8 +260,16 @@ export function ProducerWizard({
         productId: batch.productId,
         pickupLocationId: batch.pickupLocationId,
         mode: batch.mode,
-        productionQuantity: quantity,
-        pickupDate: batch.pickupDate,
+        ...(batch.mode === "batch"
+          ? { productionQuantity: quantity }
+          : {}),
+        ...(batch.mode === "batch"
+          ? { pickupDate: batch.pickupDate }
+          : {
+              leadTimeDays,
+              maxUnitsPerPickupDay,
+              maxPickupDaysAhead,
+            }),
         closePattern: batch.closePattern,
       }),
     });

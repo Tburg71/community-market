@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { BatchServiceError, archiveProducerBatch } from "@/lib/batch/service";
 
@@ -18,7 +20,7 @@ export async function POST(_request: Request, context: RouteContext) {
     if (error instanceof BatchServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("batches archive failed", error);
+    logApiRouteError("batches archive failed", error);
     return NextResponse.json({ error: "Could not archive batch" }, { status: 500 });
   }
 }

@@ -106,5 +106,10 @@ function channelsFind(
 }
 
 export function decimalFromSize(value: number): Prisma.Decimal {
+  if (!Number.isFinite(value) || value <= 0) {
+    throw Object.assign(new Error("Size must be greater than zero"), {
+      status: 422,
+    });
+  }
   return new Prisma.Decimal(value);
 }

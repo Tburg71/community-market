@@ -17,20 +17,30 @@ function parseFilter(raw: string | undefined): OrderStatus | "all" {
 async function OrdersContent({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; batchId?: string }>;
 }) {
   const { userId } = await requireProducerPage();
   const params = await searchParams;
   const filter = parseFilter(params.status);
-  const { groups } = await listProducerOrders(userId, filter);
+  const batchId = params.batchId?.trim() || undefined;
+  const { groups, batchFilterHeader } = await listProducerOrders(userId, filter, {
+    batchId,
+  });
 
-  return <ProducerOrdersList initialGroups={groups} initialFilter={filter} />;
+  return (
+    <ProducerOrdersList
+      initialGroups={groups}
+      initialFilter={filter}
+      batchFilterHeader={batchFilterHeader}
+      batchId={batchId}
+    />
+  );
 }
 
 export default function ProducerOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; batchId?: string }>;
 }) {
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-24">

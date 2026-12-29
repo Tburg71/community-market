@@ -1,7 +1,9 @@
 import type { BatchStatus } from "@prisma/client";
 
+import { loadCapacityPoolsByCreationEventIds } from "@/lib/batch/capacity-pool";
+import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
-import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
+import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { isBatchCloseDue } from "@/lib/batch/transitions";
 import { prisma } from "@/lib/db";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
@@ -11,6 +13,7 @@ import {
 } from "@/lib/member/browse-catalog";
 import { minimumBidCents } from "@/lib/bid/minimum";
 import { productDetailDeliveryLines } from "@/lib/member/delivery-eligibility";
+import { formatPaymentAcceptsLine } from "@/lib/payment-qr/display";
 import { batchIdsWithActiveBids } from "@/lib/order/batch-active-bid-flags";
 import { evaluateQueueJoinEligibility } from "@/lib/queue/eligibility";
 
@@ -23,6 +26,20 @@ export type ProductDetailOpenAuction = {
   minimumBidCents: number;
   memberHasActiveBid: boolean;
   memberBidRef: string | null;
+};
+
+export type ProductDetailMtoOffering = {
+  id: string;
+  leadTimeDays: number;
+  locationLabel: string;
+  city: string;
+  postalCode: string;
+  state: string;
+  availableQuantity: number | null;
+  acceptingOrders: boolean;
+  orderingClosed: boolean;
+  soldOut: boolean;
+  closeAt: string;
 };
 
 export type ProductDetailBatch = {
@@ -56,12 +73,17 @@ export type ProductDetailDto = {
   }>;
   deliveryLines: ReturnType<typeof productDetailDeliveryLines>;
   batches: ProductDetailBatch[];
+  /** All open MTO offering batches (e.g. one per roving location). */
+  mtoOfferings: ProductDetailMtoOffering[];
+  /** Primary offering for backward compatibility — first buyable, else first. */
+  mtoOffering: ProductDetailMtoOffering | null;
   subscribed: boolean;
   producerSkills: string[];
   producerTagline: string | null;
   canBid: boolean;
   canJoinQueue: boolean;
   memberQueueEntry: { id: string; position: number } | null;
+  paymentAcceptsLine: string | null;
 };
 
 export function buildProductDetailOpenAuction(input: {
@@ -122,7 +144,7 @@ export async function loadMemberProductDetail(
           where: {
             status: { in: DETAIL_BATCH_STATUSES },
             paused: false,
-            ...memberListableBatchWhere,
+            ...memberBuyableBatchWhere,
           },
           include: {
             pickupLocation: true,
@@ -167,9 +189,18 @@ export async function loadMemberProductDetail(
         },
       },
       producerDeliveryConfig: true,
+      paymentQrs: {
+        where: { status: "active" },
+        orderBy: { createdAt: "asc" },
+        select: { platform: true },
+      },
     },
   });
   if (!producer) return null;
+
+  const paymentAcceptsLine = formatPaymentAcceptsLine(
+    producer.paymentQrs.map((qr) => qr.platform),
+  );
 
   const skills = await prisma.skillWanted.findMany({
     where: { producerId: producer.id, status: "active" },
@@ -224,7 +255,33 @@ export async function loadMemberProductDetail(
     }),
   ]);
 
-  const batches: ProductDetailBatch[] = product.batches
+  const listingBatches = product.batches.filter(
+    (batch) =>
+      batch.mode === "batch" ||
+      (batch.mode === "made_to_order" && batch.sourceOfferingBatchId == null),
+  );
+
+  const mtoOfferingRows = listingBatches.filter(
+    (b) => b.mode === "made_to_order" && b.leadTimeDays != null,
+  );
+
+  const mtoDynamicCapacityByBatchId = new Map<
+    string,
+    Awaited<ReturnType<typeof loadMtoOfferingDynamicCapacity>>
+  >();
+  await Promise.all(
+    mtoOfferingRows.map(async (row) => {
+      const capacity = await loadMtoOfferingDynamicCapacity(row.id, detailNow);
+      mtoDynamicCapacityByBatchId.set(row.id, capacity);
+    }),
+  );
+
+  const capacityPools = await loadCapacityPoolsByCreationEventIds([
+    ...new Set(listingBatches.map((b) => b.creationEventId)),
+  ]);
+
+  const batches: ProductDetailBatch[] = listingBatches
+    .filter((batch) => batch.mode === "batch")
     .map((batch) => {
       const start = pickupWindowStart(batch.effectivePickupWindow);
       const end = pickupEndTs(batch.effectivePickupWindow);
@@ -238,15 +295,18 @@ export async function loadMemberProductDetail(
       const orderingClosed =
         batch.status === "open" &&
         isBatchCloseDue(batch.closeAt, detailNow);
+      const pool = capacityPools.get(batch.creationEventId);
+      const availableQuantity =
+        pool?.availableQuantity ?? batch.availableQuantity;
       const soldOut =
         acceptingOrders &&
         batch.mode === "batch" &&
-        (batch.availableQuantity ?? 0) <= 0;
+        (availableQuantity ?? 0) <= 0;
       return {
         id: batch.id,
         status: batch.status,
         mode: batch.mode,
-        availableQuantity: batch.availableQuantity,
+        availableQuantity,
         pickupStart: start?.toISOString() ?? null,
         pickupEnd: end?.toISOString() ?? null,
         pickupLabel: start
@@ -276,17 +336,60 @@ export async function loadMemberProductDetail(
       return ta - tb;
     });
 
-  const openBatchesForQueue = product.batches
+  const mtoOfferings: ProductDetailMtoOffering[] = mtoOfferingRows.map(
+    (batch) => {
+      const mtoDynamicCapacity = mtoDynamicCapacityByBatchId.get(batch.id);
+      const acceptingOrders = isBatchAcceptingOrders({
+        status: batch.status,
+        paused: batch.paused,
+        closeAt: batch.closeAt,
+        openAt: batch.openAt,
+        now: detailNow,
+      });
+      const orderingClosed =
+        batch.status === "open" && isBatchCloseDue(batch.closeAt, detailNow);
+      const soldOut =
+        acceptingOrders &&
+        mtoDynamicCapacity != null &&
+        !mtoDynamicCapacity.hasCapacityForQuantity(1);
+      const availableQuantity = mtoDynamicCapacity?.totalRemaining ?? null;
+      return {
+        id: batch.id,
+        leadTimeDays: batch.leadTimeDays ?? 0,
+        locationLabel:
+          batch.pickupLocation.label ?? batch.pickupLocation.streetAddress,
+        city: batch.pickupLocation.city,
+        postalCode: batch.pickupLocation.postalCode,
+        state: batch.pickupLocation.state,
+        availableQuantity,
+        acceptingOrders,
+        orderingClosed,
+        soldOut,
+        closeAt: batch.closeAt.toISOString(),
+      };
+    },
+  );
+
+  const mtoOfferingBuyable = (o: ProductDetailMtoOffering) =>
+    o.acceptingOrders && !o.soldOut && !o.orderingClosed;
+  const mtoOffering =
+    mtoOfferings.find(mtoOfferingBuyable) ?? mtoOfferings[0] ?? null;
+
+  const openBatchesForQueue = listingBatches
     .filter((b) => b.status === "open" && !b.paused)
-    .map((b) => ({
-      status: b.status,
-      mode: b.mode,
-      productionQuantity: b.productionQuantity,
-      availableQuantity: b.availableQuantity,
-      paused: b.paused,
-      closeAt: b.closeAt,
-      openAt: b.openAt,
-    }));
+    .map((b) => {
+      const pool = capacityPools.get(b.creationEventId);
+      return {
+        status: b.status,
+        mode: b.mode,
+        productionQuantity:
+          pool?.productionQuantity ?? b.productionQuantity,
+        availableQuantity: pool?.availableQuantity ?? b.availableQuantity,
+        paused: b.paused,
+        closeAt: b.closeAt,
+        openAt: b.openAt,
+      };
+    });
   const queueEligibility = evaluateQueueJoinEligibility(
     openBatchesForQueue,
     detailNow,
@@ -306,6 +409,8 @@ export async function loadMemberProductDetail(
       person.postalCode,
     ),
     batches,
+    mtoOfferings,
+    mtoOffering,
     subscribed: Boolean(subscription),
     producerSkills: skills.map((s) => s.skill),
     producerTagline: producer.producerProfile?.tagline ?? null,
@@ -314,6 +419,7 @@ export async function loadMemberProductDetail(
     memberQueueEntry: memberQueueEntry
       ? { id: memberQueueEntry.id, position: memberQueueEntry.position }
       : null,
+    paymentAcceptsLine,
   };
 }
 

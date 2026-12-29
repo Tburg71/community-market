@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireSession } from "@/lib/api/session-auth";
 import { confirmAuctionWinWithNotify } from "@/lib/auction/confirm-win";
 import { parseConfirmAuctionWinBody } from "@/lib/auction/confirm-validation";
@@ -48,7 +50,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (error instanceof AuctionServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("auctions confirm POST failed", error);
+    logApiRouteError("auctions confirm POST failed", error);
     return NextResponse.json({ error: "Could not confirm bid" }, { status: 500 });
   }
 }

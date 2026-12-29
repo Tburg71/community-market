@@ -14,7 +14,7 @@ import { serializeQueueEntrySummary } from "./serialize";
 import { QUEUE_ALREADY_ACTIVE_MESSAGE } from "./types";
 import type { JoinQueueBody } from "./validation";
 
-async function resolveTargetBatchId(
+export async function resolveTargetBatchId(
   productId: string,
   targetDateYmd: string | null | undefined,
 ): Promise<string | null> {

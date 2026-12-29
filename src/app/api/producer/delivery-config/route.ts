@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import {
   getProducerDeliveryConfig,
@@ -46,7 +48,7 @@ export async function PATCH(request: Request) {
     );
     return NextResponse.json({ config });
   } catch (error) {
-    console.error("producer delivery-config PATCH failed", error);
+    logApiRouteError("producer delivery-config PATCH failed", error);
     return NextResponse.json(
       { error: "Could not update delivery defaults" },
       { status: 500 },

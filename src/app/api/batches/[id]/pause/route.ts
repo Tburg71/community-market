@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { pauseProducerBatch } from "@/lib/batch/batch-control";
 import { BatchServiceError } from "@/lib/batch/service";
@@ -19,7 +21,7 @@ export async function POST(_request: Request, context: RouteContext) {
     if (error instanceof BatchServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("batches pause failed", error);
+    logApiRouteError("batches pause failed", error);
     return NextResponse.json({ error: "Could not pause batch" }, { status: 500 });
   }
 }

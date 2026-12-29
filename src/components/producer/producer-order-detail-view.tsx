@@ -3,10 +3,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
+import {
+  MemberInlineSubmitError,
+  memberStickyCtaContentPaddingStyle,
+  useMemberStickyCtaErrorScroll,
+} from "@/components/layout/member-sticky-cta-bar";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { SettledAmountDialog } from "@/components/producer/settled-amount-dialog";
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
 import type { ProducerOrderDetailDto } from "@/lib/order/producer-order-types";
 import { formatTimelineWhen } from "@/lib/order/order-member-display";
 import { showMarkReadyBeforePickupHint } from "@/lib/order/producer-order-display";
@@ -133,10 +145,34 @@ export function ProducerOrderDetailView({
     }
   };
 
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  useMemberStickyCtaErrorScroll(actionError, submitErrorRef);
+
   return (
     <>
-      <main className="flex flex-col gap-6 px-4 py-6 pb-[calc(4rem+11.25rem+env(safe-area-inset-bottom,0px))]">
+      <main
+        className="flex flex-col gap-6 px-4 py-6"
+        style={memberStickyCtaContentPaddingStyle(false, {
+          stickyStackRem: 11.25,
+        })}
+      >
         <StatusBadge label={order.statusLabel} />
+
+        {order.skillLabels.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <SectionTitle>SKILLS OFFERED</SectionTitle>
+            <ul className="flex flex-col gap-2">
+              {order.skillLabels.map((skill) => (
+                <li
+                  key={skill}
+                  className="rounded-md border border-neutral-200 bg-white p-3 text-sm font-semibold text-neutral-900"
+                >
+                  {skill}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-3">
           {order.items.map((item) => (
@@ -205,6 +241,36 @@ export function ProducerOrderDetailView({
           </div>
         ) : null}
 
+        {order.batchId ? (
+          <div className="flex flex-col gap-2">
+            <SectionTitle>BATCH</SectionTitle>
+            {order.batchLabel ? (
+              <p className="text-sm font-semibold text-neutral-900">
+                {order.batchLabel}
+              </p>
+            ) : null}
+            {order.batchStatusLabel ? (
+              <p className="text-sm capitalize text-neutral-600">
+                {order.batchStatusLabel}
+              </p>
+            ) : null}
+            <Link
+              href={`/producer/batches/${order.batchId}`}
+              className="min-h-11 text-sm font-semibold text-primary"
+            >
+              View batch
+            </Link>
+            {order.mtoOfferingBatchId ? (
+              <Link
+                href={`/producer/batches/${order.mtoOfferingBatchId}`}
+                className="min-h-11 text-sm font-semibold text-primary"
+              >
+                MTO listing
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="flex flex-col gap-1">
           <SectionTitle>PAYMENT</SectionTitle>
           <p className="text-sm text-neutral-800">{order.paymentLine}</p>
@@ -253,9 +319,9 @@ export function ProducerOrderDetailView({
         </div>
 
         {actionError ? (
-          <p className="text-sm text-danger" role="alert">
+          <MemberInlineSubmitError ref={submitErrorRef}>
             {actionError}
-          </p>
+          </MemberInlineSubmitError>
         ) : null}
       </main>
 
@@ -337,18 +403,17 @@ export function ProducerOrderDetailView({
         }}
       />
 
-      {cancelOpen ? (
-        <CancelOrderDialog
-          reason={cancelReason}
-          submitting={submitting}
-          onReasonChange={setCancelReason}
-          onConfirm={onCancel}
-          onCancel={() => {
-            if (submitting) return;
-            setCancelOpen(false);
-          }}
-        />
-      ) : null}
+      <CancelOrderDialog
+        open={cancelOpen}
+        reason={cancelReason}
+        submitting={submitting}
+        onReasonChange={setCancelReason}
+        onConfirm={onCancel}
+        onCancel={() => {
+          if (submitting) return;
+          setCancelOpen(false);
+        }}
+      />
 
       {toast ? (
         <div
@@ -362,29 +427,49 @@ export function ProducerOrderDetailView({
   );
 }
 
-function StickyActions({ children }: { children: React.ReactNode }) {
+const StickyActions = forwardRef<
+  HTMLDivElement,
+  {
+    alert?: ReactNode;
+    children: ReactNode;
+  }
+>(function StickyActions({ alert, children }, ref) {
   const items = Array.isArray(children) ? children.filter(Boolean) : [children];
-  if (items.length === 0) return null;
+  if (items.length === 0 && !alert) return null;
   return (
-    <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-white p-4">
+    <div
+      ref={ref}
+      className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto flex max-w-lg flex-col gap-2 border-t border-neutral-200 bg-white p-4 shadow-[var(--shadow-sticky)]"
+    >
+      {alert}
       {items}
     </div>
   );
-}
+});
 
 function CancelOrderDialog({
+  open,
   reason,
   submitting,
   onReasonChange,
   onConfirm,
   onCancel,
 }: {
+  open: boolean;
   reason: string;
   submitting: boolean;
   onReasonChange: (v: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const panelRef = useModalA11y({
+    open,
+    onClose: onCancel,
+    closeDisabled: submitting,
+  });
+
+  if (!open) return null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
@@ -395,11 +480,13 @@ function CancelOrderDialog({
         onClick={submitting ? undefined : onCancel}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="producer-cancel-order-title"
         className="relative z-10 w-full max-w-sm rounded-lg bg-white p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
       >
-        <h3 className="text-base font-semibold text-neutral-900">
+        <h3 id="producer-cancel-order-title" className="text-base font-semibold text-neutral-900">
           Cancel order?
         </h3>
         <p className="mt-3 text-sm text-neutral-600">

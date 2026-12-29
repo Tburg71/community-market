@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 
+import {
+  checkSignupByIp,
+  credentialRateLimitExceededMessage,
+} from "@/lib/auth/credential-rate-limits";
+import { getClientIpFromRequest } from "@/lib/auth/request-client-ip";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { parseSignupBody } from "@/lib/validation/signup";
@@ -8,6 +13,13 @@ const emailVerificationEnabled =
   process.env.ENABLE_EMAIL_VERIFICATION === "true";
 
 export async function POST(request: Request) {
+  if (!checkSignupByIp(getClientIpFromRequest(request))) {
+    return NextResponse.json(
+      { error: credentialRateLimitExceededMessage() },
+      { status: 429 },
+    );
+  }
+
   const json: unknown = await request.json().catch(() => null);
   const parsed = parseSignupBody(json);
   if (!parsed.ok) {

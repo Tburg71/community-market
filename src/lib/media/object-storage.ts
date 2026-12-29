@@ -10,10 +10,24 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import {
-  getLocalMediaRoot,
-  getMediaStorageMode,
-  getR2PublicBaseUrl,
-} from "@/lib/media/storage-config";
+  assertSafeMediaObjectKey,
+  MediaObjectKeyError,
+  resolveMediaLocalPath,
+} from "@/lib/media/local-path-jail";
+import {
+  extractObjectKeyFromPublicUrl,
+  mediaDeliveryUrl,
+  objectKeyToDeliveryPath,
+} from "@/lib/media/media-delivery-url";
+import { getMediaStorageMode } from "@/lib/media/storage-config";
+
+export {
+  extractObjectKeyFromPublicUrl,
+  mediaDeliveryUrl,
+  objectKeyToDeliveryPath,
+};
+
+export { MediaObjectKeyError };
 
 let s3Client: S3Client | null = null;
 
@@ -31,17 +45,13 @@ function getS3Client(): S3Client {
   return s3Client;
 }
 
+/** App-served URL for stored media (private R2 bucket; no public object URL). */
 function publicUrlForKey(objectKey: string): string {
-  const mode = getMediaStorageMode();
-  if (mode === "local") {
-    return `/api/media/files/${encodeURIComponent(objectKey)}`;
-  }
-  return `${getR2PublicBaseUrl()}/${objectKey}`;
+  return objectKeyToDeliveryPath(objectKey);
 }
 
 async function putLocal(objectKey: string, body: Buffer) {
-  const root = getLocalMediaRoot();
-  const target = path.join(root, objectKey);
+  const target = resolveMediaLocalPath(objectKey);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, body);
   return publicUrlForKey(objectKey);
@@ -52,6 +62,7 @@ export async function putObject(
   body: Buffer,
   contentType: string,
 ): Promise<string> {
+  assertSafeMediaObjectKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
     return putLocal(objectKey, body);
@@ -73,6 +84,7 @@ export async function createPresignedPutUrl(
   contentType: string,
   expiresInSeconds = 900,
 ): Promise<{ uploadUrl: string; publicUrl: string }> {
+  assertSafeMediaObjectKey(objectKey);
   const publicUrl = publicUrlForKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
@@ -93,10 +105,30 @@ export async function createPresignedPutUrl(
   return { uploadUrl, publicUrl };
 }
 
-export async function deleteObject(objectKey: string): Promise<void> {
+export async function createPresignedGetUrl(
+  objectKey: string,
+  expiresInSeconds = 900,
+): Promise<string> {
+  assertSafeMediaObjectKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
-    const target = path.join(getLocalMediaRoot(), objectKey);
+    return objectKeyToDeliveryPath(objectKey);
+  }
+  const bucket = process.env.R2_BUCKET_NAME ?? "media";
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: objectKey,
+  });
+  return getSignedUrl(getS3Client(), command, {
+    expiresIn: expiresInSeconds,
+  });
+}
+
+export async function deleteObject(objectKey: string): Promise<void> {
+  assertSafeMediaObjectKey(objectKey);
+  const mode = getMediaStorageMode();
+  if (mode === "local") {
+    const target = resolveMediaLocalPath(objectKey);
     await fs.rm(target, { force: true });
     return;
   }
@@ -106,23 +138,13 @@ export async function deleteObject(objectKey: string): Promise<void> {
   );
 }
 
-export function extractObjectKeyFromPublicUrl(url: string): string | null {
-  if (url.startsWith("/api/media/files/")) {
-    return decodeURIComponent(url.replace(/^\/api\/media\/files\//, ""));
-  }
-  const base = getR2PublicBaseUrl();
-  if (url.startsWith(`${base}/`)) {
-    return url.slice(base.length + 1);
-  }
-  return null;
-}
-
 export async function readLocalObject(objectKey: string): Promise<Buffer> {
-  const target = path.join(getLocalMediaRoot(), objectKey);
+  const target = resolveMediaLocalPath(objectKey);
   return fs.readFile(target);
 }
 
 export async function readObject(objectKey: string): Promise<Buffer> {
+  assertSafeMediaObjectKey(objectKey);
   const mode = getMediaStorageMode();
   if (mode === "local") {
     return readLocalObject(objectKey);

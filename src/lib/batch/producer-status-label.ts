@@ -24,19 +24,24 @@ export type ProductBatchListRow = {
   openAt: Date;
 };
 
+/** Collapsed batch rows on producer product detail before expanding. */
+export const PRODUCER_PRODUCT_BATCH_LIST_INITIAL_VISIBLE = 20;
+
 /** Paused (actionable) batches first, then by openAt ascending. */
 export function sortProductBatchListRows<T extends ProductBatchListRow>(
   rows: T[],
-  limit = 20,
+  limit?: number,
 ): T[] {
-  return [...rows]
-    .sort((a, b) => {
-      const aPaused = isBatchPauseVisible(a.status, a.paused) ? 1 : 0;
-      const bPaused = isBatchPauseVisible(b.status, b.paused) ? 1 : 0;
-      if (aPaused !== bPaused) {
-        return bPaused - aPaused;
-      }
-      return a.openAt.getTime() - b.openAt.getTime();
-    })
-    .slice(0, limit);
+  const sorted = [...rows].sort((a, b) => {
+    const aPaused = isBatchPauseVisible(a.status, a.paused) ? 1 : 0;
+    const bPaused = isBatchPauseVisible(b.status, b.paused) ? 1 : 0;
+    if (aPaused !== bPaused) {
+      return bPaused - aPaused;
+    }
+    return a.openAt.getTime() - b.openAt.getTime();
+  });
+  if (limit === undefined) {
+    return sorted;
+  }
+  return sorted.slice(0, limit);
 }

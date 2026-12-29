@@ -13,9 +13,11 @@ import {
   ProductMediaUploader,
   type StagedMedia,
 } from "@/components/product/product-media-uploader";
+import { validateProductPublishable } from "@/lib/product/product-validation";
 
 type ProductPayload = {
   id?: string;
+  status?: "draft" | "active" | "paused";
   name: string;
   description: string | null;
   grouping: ProductGrouping;
@@ -33,10 +35,17 @@ type ProductPayload = {
   mediaUploadIds: string[];
 };
 
+export type ProductCapacityUi = {
+  atActiveCap: boolean;
+  activeCount: number;
+  activeLimit: number;
+};
+
 type Props = {
   mode: "create" | "edit";
   initial?: ProductPayload;
   caps: { maxImages: number; maxVideos: number; maxVideoSeconds: number };
+  capacity?: ProductCapacityUi;
 };
 
 function dollarsFromCents(cents: number | null | undefined): string {
@@ -52,11 +61,16 @@ function centsFromDollars(value: string): number | null {
   return Math.round(num * 100);
 }
 
-export function ProductEditor({ mode, initial, caps }: Props) {
+export function ProductEditor({ mode, initial, caps, capacity }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<"core" | "more">("core");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState<
+    "draft" | "publish" | "paused" | null
+  >(null);
+  const isDraft =
+    mode === "create" || initial?.status === "draft" || initial?.status == null;
 
   const [core, setCore] = useState<ProductCoreValues>(() => ({
     name: initial?.name ?? "",
@@ -93,9 +107,25 @@ export function ProductEditor({ mode, initial, caps }: Props) {
     [stagedMedia],
   );
 
-  async function handleSubmit() {
+  const publishValidation = useMemo(() => {
+    return validateProductPublishable({
+      priceCents: centsFromDollars(core.priceDollars),
+      acceptTrade: core.acceptTrade,
+      auctionEnabled: core.auctionEnabled,
+      sizeUnit: core.sizeUnit,
+      sizeUnitNote:
+        core.sizeUnit === "other" ? core.sizeUnitNote.trim() || null : null,
+    });
+  }, [core]);
+
+  const canPublish = publishValidation.ok && !capacity?.atActiveCap;
+  const showPausedCreate =
+    mode === "create" && capacity?.atActiveCap === true;
+
+  async function handleSubmit(intent: "draft" | "publish" | "paused") {
     setFormError(null);
     setFieldErrors({});
+    setSubmitting(intent);
     const body = {
       name: core.name.trim(),
       description: core.description.trim() || null,
@@ -112,6 +142,8 @@ export function ProductEditor({ mode, initial, caps }: Props) {
         ? Number.parseInt(more.defaultBatchQuantity, 10)
         : null,
       mediaUploadIds,
+      ...(intent === "publish" ? { publish: true } : {}),
+      ...(intent === "paused" ? { status: "paused" as const } : {}),
     };
 
     const url =
@@ -138,9 +170,11 @@ export function ProductEditor({ mode, initial, caps }: Props) {
         setFieldErrors(next);
       }
       setFormError(json.error ?? "Could not save product");
+      setSubmitting(null);
       return;
     }
 
+    setSubmitting(null);
     const id = json.product?.id ?? initial?.id;
     if (id) {
       router.push(`/producer/products/${id}?saved=1`);
@@ -153,7 +187,6 @@ export function ProductEditor({ mode, initial, caps }: Props) {
       className="flex flex-col gap-4 pb-24"
       onSubmit={(e) => {
         e.preventDefault();
-        void handleSubmit();
       }}
     >
       <div className="flex gap-2">
@@ -235,12 +268,54 @@ export function ProductEditor({ mode, initial, caps }: Props) {
             More options →
           </button>
         ) : null}
-        <button
-          type="submit"
-          className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white"
-        >
-          {mode === "create" ? "Create product" : "Save"}
-        </button>
+        {isDraft ? (
+          <>
+            <button
+              type="button"
+              disabled={submitting != null || !canPublish}
+              className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white disabled:opacity-60"
+              onClick={() => void handleSubmit("publish")}
+            >
+              {submitting === "publish" ? "Publishing…" : "Publish"}
+            </button>
+            {!canPublish && capacity?.atActiveCap ? (
+              <p className="text-sm text-neutral-600">
+                Active listing limit reached ({capacity.activeCount}/
+                {capacity.activeLimit}). Pause another product or contact us to
+                upgrade.
+              </p>
+            ) : !canPublish && !publishValidation.ok ? (
+              <p className="text-sm text-neutral-600">{publishValidation.error}</p>
+            ) : null}
+            <button
+              type="button"
+              disabled={submitting != null}
+              className="flex h-12 w-full items-center justify-center rounded-md border border-neutral-200 bg-white text-base font-semibold text-neutral-900 disabled:opacity-60"
+              onClick={() => void handleSubmit("draft")}
+            >
+              {submitting === "draft" ? "Saving…" : "Save draft"}
+            </button>
+            {showPausedCreate ? (
+              <button
+                type="button"
+                disabled={submitting != null || !core.name.trim()}
+                className="flex h-12 w-full items-center justify-center rounded-md border border-amber-300 bg-amber-50 text-base font-semibold text-amber-950 disabled:opacity-60"
+                onClick={() => void handleSubmit("paused")}
+              >
+                {submitting === "paused" ? "Saving…" : "Save as paused"}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={submitting != null}
+            className="flex h-12 w-full items-center justify-center rounded-md bg-primary text-base font-semibold text-white disabled:opacity-60"
+            onClick={() => void handleSubmit("draft")}
+          >
+            {submitting === "draft" ? "Saving…" : "Save"}
+          </button>
+        )}
         {mode === "edit" ? (
           <Link
             href={`/producer/products/${initial?.id}`}

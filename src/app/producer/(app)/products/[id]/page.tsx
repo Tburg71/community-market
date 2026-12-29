@@ -6,9 +6,11 @@ import {
   type ProducerProductBatchListItem,
 } from "@/components/batch/producer-product-batch-list";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { ProductDuplicateButton } from "@/components/product/product-duplicate-button";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { producerVisibleBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
+import { loadProducerCapacityUsage } from "@/lib/producer/capacity-limits";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
 import { prisma } from "@/lib/db";
@@ -30,7 +32,10 @@ export default async function ProducerProductDetailPage({
   const { userId } = await requireProducerPage();
   const { id } = await params;
   const query = await searchParams;
-  const product = await getProducerProduct(userId, id);
+  const [product, usage] = await Promise.all([
+    getProducerProduct(userId, id),
+    loadProducerCapacityUsage(userId),
+  ]);
   if (!product) notFound();
 
   const [batchesRaw, batchGroups] = await Promise.all([
@@ -56,7 +61,7 @@ export default async function ProducerProductDetailPage({
     multiBatchGroups.map((group) => group.creationEventId),
   );
 
-  const batches = sortProductBatchListRows(batchesRaw, 20);
+  const batches = sortProductBatchListRows(batchesRaw);
   const batchListItems: ProducerProductBatchListItem[] = batches.map(
     (batch) => {
       const usState = batch.pickupLocation?.state ?? "IL";
@@ -89,12 +94,15 @@ export default async function ProducerProductDetailPage({
         >
           ← Products
         </Link>
-        <Link
-          href={`/producer/products/${id}/edit`}
-          className="text-sm font-semibold text-primary"
-        >
-          Edit
-        </Link>
+        <div className="flex items-center gap-2">
+          <ProductDuplicateButton productId={id} />
+          <Link
+            href={`/producer/products/${id}/edit`}
+            className="min-h-11 inline-flex items-center text-sm font-semibold text-primary"
+          >
+            Edit
+          </Link>
+        </div>
       </div>
 
       {query.saved === "1" ? (
@@ -102,7 +110,29 @@ export default async function ProducerProductDetailPage({
           className="rounded-md bg-primary-tint px-3 py-2 text-sm text-primary"
           role="status"
         >
-          Product saved. Create a batch to make it available.
+          {product.status === "draft"
+            ? "Draft saved. Publish when you're ready, then create a batch."
+            : "Product saved. Create a batch to make it available."}
+        </p>
+      ) : null}
+
+      {product.status === "draft" ? (
+        <p
+          className="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-800"
+          role="status"
+        >
+          This product is a draft. Members cannot see it until you publish. Create
+          batches after publishing.
+        </p>
+      ) : null}
+
+      {product.status === "paused" ? (
+        <p
+          className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+          role="status"
+        >
+          This product is paused. Buyers cannot place new orders until you unpause
+          it.
         </p>
       ) : null}
 
@@ -150,24 +180,44 @@ export default async function ProducerProductDetailPage({
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
         <ProducerProductBatchList batches={batchListItems} />
-        <Link
-          href={`/producer/batches/new?productId=${id}`}
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
-        >
-          Create batch
-        </Link>
-        <Link
-          href={`/producer/batches/new-week?productId=${id}`}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
-        >
-          Create batches for the week
-        </Link>
+        {product.status === "active" ? (
+          <>
+            <Link
+              href={`/producer/batches/new?productId=${id}`}
+              className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
+            >
+              Create batch
+            </Link>
+            <Link
+              href={`/producer/batches/new-week?productId=${id}`}
+              className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
+            >
+              Create batches for the week
+            </Link>
+          </>
+        ) : (
+          <p className="text-sm text-neutral-600">
+            Publish this product to create batches.
+          </p>
+        )}
       </section>
 
       <ProductDetailActions
         productId={product.id}
         status={product.status}
         canDelete={product.activeBatchCount === 0}
+        publishSnapshot={{
+          priceCents: product.channels.buyNow.priceCents,
+          acceptTrade: product.channels.trade.enabled,
+          auctionEnabled: product.channels.auction.enabled,
+          sizeUnit: product.sizeUnit,
+          sizeUnitNote: product.sizeUnitNote,
+        }}
+        capacity={{
+          atActiveCap: usage.atActiveCap,
+          activeCount: usage.activeCount,
+          activeLimit: usage.activeLimit,
+        }}
       />
     </main>
   );

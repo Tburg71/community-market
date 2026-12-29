@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
+
 type Mode = "as_confirmed" | "different_amount";
 
 type Props = {
@@ -35,6 +37,11 @@ export function SettledAmountDialog({
 }: Props) {
   const titleId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useModalA11y({
+    open,
+    onClose: onCancel,
+    closeDisabled: submitting,
+  });
   const [mode, setMode] = useState<Mode>(initialMode);
   const [amountDollars, setAmountDollars] = useState(initialAmountDollars);
   const [notes, setNotes] = useState(initialNotes);
@@ -48,15 +55,6 @@ export function SettledAmountDialog({
     setError(null);
     confirmRef.current?.focus();
   }, [open, initialMode, initialAmountDollars, initialNotes]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !submitting) onCancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting, onCancel]);
 
   if (!open) return null;
 
@@ -88,6 +86,7 @@ export function SettledAmountDialog({
         onClick={submitting ? undefined : onCancel}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

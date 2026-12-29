@@ -58,8 +58,8 @@ export async function pauseProducerBatch(
     };
   }
 
-  const { batch, auctionsCancelled, bidsLost } = await prisma.$transaction(
-    async (tx) => {
+  const { batch, auctionsCancelled, bidsLost, bidRecipients } =
+    await prisma.$transaction(async (tx) => {
       const auctionResult = await cancelOpenAuctionsOnBatch(tx, batchId, now);
 
       const updated = await tx.batch.update({
@@ -72,11 +72,15 @@ export async function pauseProducerBatch(
         batch: updated,
         auctionsCancelled: auctionResult.auctionsCancelled,
         bidsLost: auctionResult.bidsLost,
+        bidRecipients: auctionResult.bidRecipients,
       };
-    },
-  );
+    });
 
-  await dispatchBatchPauseAuctionNotifications(batchId, bidsLost);
+  await dispatchBatchPauseAuctionNotifications(
+    batchId,
+    bidsLost,
+    bidRecipients,
+  );
 
   return {
     batch: serializeBatch(batch),
@@ -189,19 +193,21 @@ export type CancelBatchResult = {
   membersNotified: number;
 };
 
-export async function cancelProducerBatch(
-  producerId: string,
-  batchId: string,
-  now: Date = new Date(),
-): Promise<CancelBatchResult> {
-  const existing = await prisma.batch.findFirst({
-    where: { id: batchId, product: { producerId } },
-    include: batchInclude,
-  });
+type BatchWithInclude = NonNullable<
+  Awaited<
+    ReturnType<
+      typeof prisma.batch.findFirst<{
+        include: typeof batchInclude;
+      }>
+    >
+  >
+>;
 
-  if (!existing) {
-    throw new BatchServiceError("Not found", 404);
-  }
+async function cancelBatchRecord(
+  existing: BatchWithInclude,
+  now: Date,
+): Promise<CancelBatchResult> {
+  const batchId = existing.id;
 
   if (existing.status === "cancelled") {
     return {
@@ -261,4 +267,37 @@ export async function cancelProducerBatch(
     bidsLost: cascade.bidsLost,
     membersNotified: notify.memberIds.length,
   };
+}
+
+export async function cancelBatchById(
+  batchId: string,
+  now: Date = new Date(),
+): Promise<CancelBatchResult> {
+  const existing = await prisma.batch.findUnique({
+    where: { id: batchId },
+    include: batchInclude,
+  });
+
+  if (!existing) {
+    throw new BatchServiceError("Not found", 404);
+  }
+
+  return cancelBatchRecord(existing, now);
+}
+
+export async function cancelProducerBatch(
+  producerId: string,
+  batchId: string,
+  now: Date = new Date(),
+): Promise<CancelBatchResult> {
+  const existing = await prisma.batch.findFirst({
+    where: { id: batchId, product: { producerId } },
+    include: batchInclude,
+  });
+
+  if (!existing) {
+    throw new BatchServiceError("Not found", 404);
+  }
+
+  return cancelBatchRecord(existing, now);
 }

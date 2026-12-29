@@ -31,6 +31,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-12 | Member | Orders | View my activity | §7.11 | Approved |
 | UC-B-13 | Member | Orders | View order detail (address, QR, handle, settled amount context) | §7.12, §5.9, §11.8 | Approved |
 | UC-B-14 | Member | Orders | Cancel an order | §7.12 | Approved |
+| UC-B-43 | Member | Orders | Edit an order while ordered | §5.3, §7.12 | Approved |
 | UC-B-15 | Member | Orders | Confirm receipt of order | §7.12, §5.16 | Approved |
 | UC-B-16 | Member | Orders | Copy pickup address | §7.12 | Approved |
 | UC-B-17 | Member | Orders | Copy payment handle | §7.12, §5.9 | Approved |
@@ -56,12 +57,19 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-37 | Any visitor | Profile | View producer public profile | §7.22, §5.18 | Approved |
 | UC-B-38 | Member | Profile | View member profile | §7.23, §5.19 | Approved |
 | UC-B-39 | Member | Trust | Rate producer after transaction | §7.24, §5.19 | Approved |
+| UC-B-40 | Member | Support | Report a problem (bug) | §7.25, §5.21 | Approved |
+| UC-B-41 | Member | Buy now | Select MTO pickup date at checkout | §7.3, §5.3 | Approved |
+| UC-B-42 | Member | Browse | View MTO offering on product detail | §7.2, §5.3 | Approved |
 | UC-P-01 | Producer | Setup | Complete getting-started wizard | §6.2 | Approved |
 | UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
 | UC-P-04 | Producer | Media | Manage product photos and video | §5.8 | Approved |
+| UC-P-27 | Producer | Products | Duplicate a product | §6.4 | Approved |
+| UC-P-28 | Producer | Products | Stay within active product capacity limit | §5.12.1, §6.3, §6.4 | Approved |
+| UC-P-29 | Producer | Batches | Stay within per-product batch capacity limit | §5.12.1, §6.5 | Approved |
 | UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3 | Approved |
 | UC-P-06 | Producer | Batches | Create multiple batches (week or two) | §6.5, §5.3 | Approved |
+| UC-P-06b | Producer | Batches | Create roving capacity group (multi-location shared cap) | §6.5, §5.3 | Approved |
 | UC-P-07 | Producer | Batches | Duplicate a batch | §6.5 | Approved |
 | UC-P-08 | Producer | Batches | Pause, close early, cancel a batch | §6.5, §5.3 | Approved |
 | UC-P-09 | Producer | Batches | Mark a batch ready | §6.5 | Approved |
@@ -86,6 +94,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-A-02 | Admin | Triage | Review Triage (open items + signals) | §9.16 | Approved |
 | UC-A-03 | Admin | Producers | Approve or deny a producer application | §9.1, §6.1 | Approved |
 | UC-A-04 | Admin | Members | Remove a member or producer | §9.2 | Approved |
+| UC-A-21 | Admin | Producers | Revoke producer access | §9.2.1 | Approved |
 | UC-A-05 | Admin | Admins | Promote or demote an admin | §9.3, §10.6 | Approved |
 | UC-A-06 | Founder | Admins | Transfer founder role | §9.3.1, §10.4 | Approved |
 | UC-A-07 | Admin | Visibility | View all orders, batches, bids, queues, keyword alerts | §9.4 | Approved |
@@ -102,6 +111,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-A-18 | Admin | Transparency | View transparency metrics | §9.15 | Approved |
 | UC-A-19 | Admin | Triage | Review bid collusion and queue cancel flags | §9.16, §5.16 | Approved |
 | UC-A-20 | Admin | Trust | Void order trust ratings (fraud) | §9.14, §5.19 | Approved |
+| UC-A-22 | Admin | Support | Manage problem reports | §9.12.1, §5.21 | Approved |
 | UC-S-01 | System | Batch | Open scheduled batches (batch open job) | §14, §5.3 | Approved |
 | UC-S-02 | System | Batch | Close open batches (batch close job) | §14, §5.3 | Approved |
 | UC-S-03 | System | Bid | Close bids at end time | §14, §5.4 | Approved |
@@ -116,7 +126,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-S-12 | System | Media | Process image upload | §5.8, §14 | Approved |
 | UC-S-13 | System | Media | Process video upload (Mux) | §5.8, §14 | Approved |
 | UC-S-14 | System | Media | Clean up orphaned uploads | §5.8, §14 | Approved |
-| UC-S-15 | System | Plans | Check producer plan expiry | §5.12, §14 | Approved |
+| UC-S-15 | System | Plans | Check producer plan expiry and cap LIFO pause | §5.12, §5.12.1, §14 | Approved |
 | UC-S-16 | System | Signals | Compute bid collusion and queue cancel flags | §14, §5.16 | Approved |
 | UC-S-17 | System | Rate limits | Reset keyword alert daily counters | §14, §8.4 | Approved |
 | UC-S-18 | System | Trust | Recompute trust badge tiers | §5.19, §14 | Approved |
@@ -341,6 +351,22 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A2: Order picked up → "Picked up" badge; no actions.
 - **Postconditions:** None.
 - **Traces to:** §7.12, §11.8
+
+### UC-B-43 — Edit an order while ordered
+
+- **Actor:** Member (order owner)
+- **Preconditions:** `order.status = ordered`; batch still open before close (same window as cancel).
+- **Main flow:**
+  1. Opens order detail (M9) and taps **Edit order**.
+  2. Changes one or more allowed fields: quantity; **`member_note`**; MTO pickup local date; roving MTO same-day pickup location (capacity group sibling).
+  3. Saves → `PATCH /api/orders/{ref}` revalidates stock / MTO day cap, updates order and snapshot when needed.
+  4. Producer receives transactional **`order_updated`** SMS when quantity, pickup date, or pickup location changed (not note-only).
+- **Alternates:**
+  - A1: Batch-mode dated row / delivery fulfillment → only quantity + note editable.
+  - A2: Skills trade order → note only.
+  - A3: Status not `ordered` or batch closed → edit blocked.
+- **Postconditions:** Order row reflects edits; reservations adjusted; producer notified per rules.
+- **Traces to:** §5.3, §7.12, §8.2
 
 ### UC-B-14 — Cancel an order
 - **Actor:** Member
@@ -604,6 +630,47 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** None.
 - **Traces to:** §7.18
 
+### UC-B-40 — Report a problem
+- **Actor:** Member
+- **Preconditions:** Logged in.
+- **Main flow:**
+  1. Opens Settings → **Report a problem** (M27).
+  2. Reads callout: bugs/broken behavior here; platform ideas on Feedback board; producer questions via order contact.
+  3. Enters summary/title (required) and description with steps to reproduce (required).
+  4. Optionally confirms or edits page URL (pre-filled from current page on client).
+  5. Optionally attaches one screenshot (image only; direct-to-R2 upload).
+  6. Submits → `ProblemReport` with `status = open`; user agent stored server-side from request header.
+  7. Sees thank-you state; **no SMS**.
+- **Alternates:**
+  - A1: Title or description empty → validation error.
+  - A2: Not logged in → redirect to sign-in.
+  - A3: Invalid or foreign `screenshotMediaUploadId` → submit rejected.
+- **Postconditions:** Private report visible to admins only; not listed on `/feedback`.
+- **Traces to:** §7.25, §5.21
+
+### UC-B-41 — Select MTO pickup date at checkout
+- **Actor:** Member
+- **Preconditions:** Open MTO **offering** for product; member authenticated; offering not paused; listing `close_ts` in future.
+- **Main flow:**
+  1. Opens checkout from MTO offering (`offeringBatchId` or product + offering resolution).
+  2. Sees **default pickup date** = earliest eligible within horizon (server; §5.3).
+  3. May open date picker and select **any enabled** future eligible date (not beyond `max_pickup_days_ahead` / system default).
+  4. Confirms quantity, fulfillment, payment → order created on **materialized** slice `batch_id`.
+- **Alternates:**
+  - A1: Selected date ineligible (past lead, wrong DOW, cap full, beyond horizon) → 422 specific error (distinct codes for cap vs horizon vs other).
+  - A2: No eligible date in horizon → empty state; cannot place order.
+  - A3: Offering paused/closed → checkout blocked (existing acceptance rules).
+- **Postconditions:** Order exists; slice batch exists or reused; stock + day cap reserved.
+- **Traces to:** §7.3, §5.3
+
+### UC-B-42 — View MTO offering on product detail
+- **Actor:** Member
+- **Preconditions:** Product has open MTO offering.
+- **Main flow:** Product detail shows **Made to order** section (lead time, location, buy CTA) instead of or alongside **AVAILABLE DATES** for `batch` mode rows; navigates to checkout with offering id.
+- **Alternates:** A1: Product also has dated `batch` mode batches → show both sections.
+- **Postconditions:** Member can start MTO checkout.
+- **Traces to:** §7.2, `docs/ui.md` M5
+
 ### UC-B-34 — Manage my ZIP code
 - **Actor:** Member
 - **Preconditions:** Logged in.
@@ -702,7 +769,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   1. Opens "New product."
   2. Fills Layer 1: grouping, name, description, size, price or trade, one photo.
   3. Optionally expands Layer 2: extra photos, video, delivery overrides, default batch quantity.
-  4. Saves → product `active`; keyword alerts fire if batch created.
+  4. Saves → product `active`; keyword alerts fire when a batch for that product opens (not on publish alone).
 - **Alternates:**
   - A1: No pickup location → prompt to create first.
   - A2: No channel (no price and no trade) → blocked.
@@ -738,19 +805,41 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Media updated.
 - **Traces to:** §5.8
 
+### UC-P-27 — Duplicate a product
+- **Actor:** Producer
+- **Preconditions:** Source product exists and belongs to the producer (`draft`, `active`, or `paused`).
+- **Main flow:**
+  1. Opens product detail (P7) → **Duplicate product**.
+  2. `POST /api/products/{id}/duplicate` runs → new product id returned.
+  3. Navigates to edit (P6) for the new product with status toast: draft created; add photos before publish.
+  4. Producer uploads fresh media on P6 (gallery empty; no images or video copied from source).
+- **Expected behavior:**
+  - New product is always **`draft`** with name suffixed `" (copy)"` (truncated within 120 characters if needed).
+  - Scalar fields and channel settings copy per §6.4; batches, orders, subscriptions, and pause state do not copy.
+  - **No keyword alerts** on duplicate; alerts remain tied to batch open, not product save or duplicate.
+  - Source product media and upload attachments are untouched.
+- **Alternates:**
+  - A1: Source has no enabled sales channels → duplicate draft still allowed (publish validation applies later).
+  - A2: Another producer’s product id → 404 (not found).
+- **Postconditions:** New draft product exists; source unchanged.
+- **Traces to:** §6.4
+
 ### UC-P-05 — Create a single batch
 - **Actor:** Producer
 - **Preconditions:** Product active.
 - **Main flow:**
   1. Opens "New batch."
-  2. Selects product, mode (Batch / Made to order), quantity, pickup location, pickup date, close-time pattern.
-  3. Derived close shown; pickup window inherited from location.
-  4. Save → batch created; if `open_ts ≤ now`, batch is `open`; keyword alerts fire.
+  2. Selects product, mode (**Batch** / **Made to order**), quantity, pickup location, close-time pattern (and **`batch` mode:** pickup date; **`made_to_order` offering:** **lead time (days)**, optional **`max_units_per_pickup_day`**, optional **`max_pickup_days_ahead`**, listing open/close — **no pickup date**).
+  3. **`batch` mode:** derived close from pickup shown; pickup window inherited from location. **`made_to_order`:** derived **listing** close shown.
+  4. Save → batch created (**`batch` mode** row or MTO **offering**); if `open_ts ≤ now`, batch is `open`; keyword alerts and product subscriptions fire on open (§5.20).
 - **Alternates:**
   - A1: Mode change attempted after open → blocked (immutable).
   - A2: Derived close in past → validation error.
-  - A3: Pickup date in past → validation error.
-  - A4: `ready_ts ≥ pickup_window_start` → validation error.
+  - A3: **`batch` mode:** pickup date in past → validation error.
+  - A4: **`batch` mode:** `ready_ts ≥ pickup_window_start` → validation error.
+  - A5: **`made_to_order`:** pickup date provided at create → validation error (offering must not fix pickup at create).
+  - A6: **`made_to_order`:** `lead_time_days` missing → validation error.
+  - A7: **`made_to_order`:** listing `close_ts` not after `open_ts` → validation error.
 - **Postconditions:** Batch created.
 - **Traces to:** §6.5, §5.3
 
@@ -759,7 +848,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Product active.
 - **Main flow:**
   1. Opens "Create batches for the week."
-  2. Enters date range, frequency (Daily / Weekdays / Specific days), mode, quantity, pickup location, close-time pattern.
+  2. Selects **`batch` mode** (date-range multi-create does not apply to MTO offerings — use P9 single offering). Enters date range, frequency (Daily / Weekdays / Specific days), mode, quantity, pickup location, close-time pattern.
   3. Live preview shows each batch validated individually.
   4. Valid batches created; grouped under one `creation_event_id`.
   5. Navigate to batch group management.
@@ -768,6 +857,26 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A2: Pickup hours don't match batch dates → warning shown.
   - A3: No valid batches → blocked.
 - **Postconditions:** N batches created.
+- **Traces to:** §6.5, §5.3
+
+### UC-P-06b — Create roving capacity group (shared pool)
+- **Actor:** Producer
+- **Preconditions:** Product active; at least two active pickup locations when using multi-location path.
+- **Main flow (`batch` mode):**
+  1. Opens roving multi-batch create (P10 capacity-sharing path) or equivalent from P9 link.
+  2. Selects **multiple pickup locations**, date range, frequency, **one total quantity**, close-time pattern.
+  3. Preview shows one row per (location × date) with shared cap in header; one shared **`close_ts`** on all rows.
+  4. Save → N batch rows + **`BatchCapacityPool`** under one `creation_event_id` → P12.
+- **Main flow (`made_to_order` offerings):**
+  1. Opens roving MTO create (P9 extension).
+  2. Selects multiple locations; **one** shared `max_units_per_pickup_day` (optional), lead time, listing window, `max_pickup_days_ahead`.
+  3. Save → multiple offering rows + pool with canonical MTO fields → P12.
+- **Alternates:**
+  - A1: Legacy P10 (single location, per-batch quantity) → no pool; unchanged UC-P-06 behavior.
+  - A2: Mixed `batch` + `made_to_order` in one group → validation error at create.
+  - A3: Mismatched MTO listing settings across locations in one roving group → validation error.
+  - A4: Invalid preview rows skipped; zero valid → blocked.
+- **Postconditions:** Capacity group exists; members see separate buyable rows per location/date with shared "N left" when pool active.
 - **Traces to:** §6.5, §5.3
 
 ### UC-P-07 — Duplicate a batch
@@ -786,9 +895,9 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Actor:** Producer
 - **Preconditions:** Batch exists.
 - **Main flow:**
-  - **Pause:** new orders blocked; existing orders unaffected; if bid open, bid cancelled.
-  - **Close early:** new orders blocked; existing orders unaffected.
-  - **Cancel:** orders cancelled, queue entries cancelled, bids cancelled, stock released, all affected members notified.
+  - **Pause:** new orders blocked; existing orders unaffected; if bid open, bid cancelled. On MTO **offerings**, blocks new checkout; materialized **slices** follow same pause on that batch row if paused individually.
+  - **Close early:** new orders blocked; existing orders unaffected. On MTO **offerings**, ends listing acceptance; in-flight orders on slices continue.
+  - **Cancel:** orders cancelled, queue entries cancelled, bids cancelled, stock released, all affected members notified. Applies to offerings and slices per existing cascade rules.
 - **Alternates:**
   - A1: Batch already closed/ready/picked up → some actions unavailable.
 - **Postconditions:** Batch status updated.
@@ -811,7 +920,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Batch group exists (from multi-batch creation).
 - **Main flow:**
   1. Opens batch group management (P12).
-  2. Sees all non-archived batches in group with status and order counts, plus group totals.
+  2. Sees all non-archived batches in group with status and order counts, plus group totals. When **`BatchCapacityPool`** exists, shared **quantity on the group header** only (e.g. "32 / 40 remaining") — not repeated on each batch row.
   3. Can tap individual batches to manage on P11.
   4. Can **Cancel all batches** when at least one batch is cancellable — strong confirmation → `POST /api/batches/group/{creation_event_id}/cancel` → eligible batches cancelled (orders, queue, bids cascaded; members notified); ineligible batches skipped; inline result on P12.
   5. Can **Delete all batches** when **every** batch in the group meets UC-P-26 delete rules (zero orders; `scheduled`, `open`, or `cancelled`) — destructive confirmation → `DELETE /api/batches/group/{creation_event_id}` → all batches hard-deleted → product detail (P7).
@@ -975,11 +1084,13 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Producer role.
 - **Main flow:**
   1. Opens Settings → My plan.
-  2. Sees effective tier, paid-through date, comparison table, renewal prompt.
+  2. Sees effective tier, paid/sponsor-through dates, **active product listings** usage vs limit, per-product batch limit, and free vs elevated comparison table (including **per-product** media limits).
+  3. Sees renewal / contact prompt when applicable.
 - **Alternates:**
   - A1: Paid-through in past or within 14 days → prominent "contact admin" prompt.
+  - A2: At active product cap → guidance to pause a listing, upgrade, or save draft / paused listings (§5.12.1).
 - **Postconditions:** None.
-- **Traces to:** §6.12, §12.2
+- **Traces to:** §6.12, §5.12.1, §12.2
 
 ### UC-P-24 — Manage public profile branding
 - **Actor:** Producer
@@ -1020,6 +1131,35 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A2: Archive not allowed (delete eligible or already archived) → 422.
 - **Postconditions:** Batch deleted or archived per rules in §5.3.
 - **Traces to:** §5.3, §6.5
+
+### UC-P-28 — Stay within active product capacity limit
+- **Actor:** Producer
+- **Preconditions:** Producer role; `hasElevatedProducerLimits` determines free vs elevated cap from `SystemConfig` (§5.12.1).
+- **Main flow:**
+  1. Producer views **My plan** (P19) for current `active_count / active_limit`.
+  2. While below cap, producer publishes a draft or unpauses a product → `Product.status = active`.
+  3. At cap, **Publish** and **Unpause** are disabled in UI; API rejects with `producer_active_product_cap` (422).
+- **Alternates:**
+  - A1: At active cap → create draft (`POST /api/products` default) still allowed.
+  - A2: At active cap → explicit **Save as paused** on create (`status: paused`) allowed (prep listing without an active slot).
+  - A3: Paid-through or sponsor-through current → elevated cap (default 50 active) and paid-tier media limits apply.
+  - A4: Producer pauses an active product → frees a slot; publish/unpause allowed again.
+- **Postconditions:** Active product count never exceeds current limit (except admin override with reason).
+- **Traces to:** §5.12.1, §6.3, §6.4
+
+### UC-P-29 — Stay within per-product batch capacity limit
+- **Actor:** Producer
+- **Preconditions:** Producer owns the product; non-terminal batch cap from `SystemConfig` + `hasElevatedProducerLimits` (§5.12.1).
+- **Main flow:**
+  1. Producer creates batches (P9 single or P10 multi) on a product.
+  2. While `non_terminal_count < limit`, create succeeds.
+  3. At cap, further creates rejected with `producer_batch_cap` (422); UI shows cap copy.
+- **Alternates:**
+  - A1: Multi-batch create (P10) → per-row validation; invalid rows skipped with warnings; 422 if zero valid rows remain due to cap.
+  - A2: Completing or cancelling a non-terminal batch frees a slot for new creates.
+  - A3: Elevated limits → higher default cap (10 non-terminal per product vs 5 free).
+- **Postconditions:** Per-product non-terminal batch count never exceeds current limit.
+- **Traces to:** §5.12.1, §6.5
 
 ---
 
@@ -1075,6 +1215,22 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A1: Target is founder → blocked.
 - **Postconditions:** Target removed; cascades applied.
 - **Traces to:** §9.2
+
+### UC-A-21 — Revoke producer access
+- **Actor:** Admin
+- **Preconditions:** Target exists, is not removed, has `producer` role, is not founder.
+- **Main flow:**
+  1. Opens Users → user detail (A4); clicks "Revoke producer."
+  2. Enters required reason and confirms.
+  3. Producer cascade applied per §9.2 item 4 (§9.2.1).
+  4. `producer` role removed; `member` role retained; admin/founder roles unchanged.
+  5. `AdminAction` logged; target notified by email.
+- **Alternates:**
+  - A1: Target is founder → blocked (422).
+  - A2: Target is not a producer → blocked (409).
+  - A3: Reason empty or too short → blocked (422).
+- **Postconditions:** Target is a member only (plus any admin role); producer inventory and in-flight sales cleared.
+- **Traces to:** §9.2.1
 
 ### UC-A-05 — Promote or demote an admin
 - **Actor:** Admin
@@ -1208,6 +1364,21 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A1: Attempt to delete feedback → not available (only `declined` status).
 - **Postconditions:** Feedback updated.
 - **Traces to:** §9.12, §5.14
+
+### UC-A-22 — Manage problem reports
+- **Actor:** Admin
+- **Preconditions:** Logged in as admin.
+- **Main flow:**
+  1. Opens **Problem reports** from admin nav (`/admin/problem-reports`).
+  2. Filters by status (`open | investigating | resolved | closed`).
+  3. Reviews report: submitter identity, description, optional page URL and user agent.
+  4. Changes status or edits internal admin note — each action requires a reason.
+  5. Each change logs `AdminAction` (`problem_report_moderation`). **No SMS** to member.
+- **Alternates:**
+  - A1: Non-admin → blocked (`requireAdmin`).
+  - A2: Empty filter → all reports, newest first.
+- **Postconditions:** Report updated; audit trail appended.
+- **Traces to:** §9.12.1, §5.21
 
 ### UC-A-16 — Manage a dispute
 - **Actor:** Admin
@@ -1351,7 +1522,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Traces to:** §14, §5.16
 
 ### UC-S-08 — Match and send keyword alerts
-- **Trigger:** Product creation (synchronous), batch opening (via UC-S-01), skills-wanted creation (synchronous).
+- **Trigger:** Batch opening (via UC-S-01) and skills-wanted creation (synchronous). Product publish and draft create/edit do not trigger keyword alerts.
 - **Main flow:**
   1. For each active KeywordAlert, check if keyword is a case-insensitive substring of product name or skill.
   2. Only for active records.
@@ -1430,16 +1601,18 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Postconditions:** Orphans cleaned.
 - **Traces to:** §5.8, §14
 
-### UC-S-15 — Check producer plan expiry
+### UC-S-15 — Check producer plan expiry and cap LIFO pause
 - **Trigger:** Daily, midnight.
 - **Main flow:**
-  1. For each ProducerPlan with `tier = paid`, computes effective tier.
-  2. If `paid_through_ts` passed since last check → "plan expired" SMS.
-  3. If within 14 days → "plan expiring soon" SMS.
+  1. For each producer, computes effective tier and `hasElevatedProducerLimits`.
+  2. When elevated limits **lapse** (`paid_through_ts` past and `sponsor_through_ts` not current, or equivalent admin downgrade) and `active_count > producer_free_max_active_products`, pauses excess **active** products **LIFO** (newest `created_ts` first) until within free cap; logs `producer_cap_lifo_pause` `AdminAction`; sends transactional SMS with count paused and link to My plan.
+  3. For each ProducerPlan with `tier = paid`, if `paid_through_ts` passed since last check → "plan expired" SMS.
+  4. If paid-through within 14 days → "plan expiring soon" SMS.
 - **Alternates:**
-  - A1: Plan renewed → no expiry SMS.
-- **Postconditions:** Producers notified.
-- **Traces to:** §5.12, §14
+  - A1: Plan renewed or sponsor-through extended before lapse → no LIFO pause; no expiry SMS.
+  - A2: Initial Phase 1 enforcement over free cap without a lapse event → LIFO **not** run (manual / voluntary pause only).
+- **Postconditions:** Producers notified; post-lapse active count ≤ free limit when LIFO ran.
+- **Traces to:** §5.12, §5.12.1, §14
 
 ### UC-S-16 — Compute bid collusion and queue cancel flags
 - **Trigger:** Daily.
@@ -1840,6 +2013,13 @@ Each constraint use case describes what the system must **prevent** — invalid 
 - **Rule:** Founder cannot be demoted.
 - **Expected behavior:** 422; message "The founder cannot be demoted."
 - **Traces to:** §9.3, §10.4
+
+### UC-SC-131 — Reject founder producer revocation
+- **Actor:** System
+- **Trigger:** `POST /admin/users/{id}/revoke-producer` when target is the founder
+- **Rule:** Founder cannot have producer access revoked separately.
+- **Expected behavior:** 422; message "The founder cannot have producer access revoked separately."
+- **Traces to:** §9.2.1, §10.4
 
 ---
 
@@ -2444,6 +2624,76 @@ Each constraint use case describes what the system must **prevent**. These becom
 - **Expected behavior:** 422; no update to `archived_at`.
 - **Traces to:** §5.3
 
+### UC-SC-132 — Reject active product cap violation
+- **Actor:** System
+- **Trigger:** Publish, create-with-publish, or `paused` → `active` when `active_count >= resolveProducerActiveProductLimit(producerId)`
+- **Rule:** Only `draft` create, explicit `paused` create, and `active` → `paused` allowed at cap (§5.12.1); admin override exempt.
+- **Expected behavior:** 422 with `code = producer_active_product_cap`, `limit`, `count`, `elevated`; UI toast uses `error` string.
+- **Traces to:** §5.12.1
+
+### UC-SC-133 — Reject per-product batch cap violation
+- **Actor:** System
+- **Trigger:** `POST /api/batches` or `POST /api/batches/multi` when non-terminal batch count for the product is already at limit
+- **Rule:** Count `scheduled`, `open`, `closed`, `ready` toward cap; `picked_up` and `cancelled` do not count (§5.12.1). MTO **materialized slices** do not count; only **offering** rows count (§5.3).
+- **Expected behavior:** 422 with `code = producer_batch_cap`, `limit`, `count`, `elevated`; multi-create skips capped rows or 422 when no valid rows remain.
+- **Traces to:** §5.12.1
+
+### UC-SC-134 — Reject order when MTO pickup day cap exceeded
+- **Actor:** System
+- **Trigger:** `POST /orders` (or checkout commit) with pickup local date where `requested_qty > dayCapRemaining(offering, d)`
+- **Rule:** Specific error (e.g. `mto_pickup_day_capacity_exceeded`); no partial reservation.
+- **Expected behavior:** 422; stock and day cap unchanged.
+- **Traces to:** §5.3
+
+### UC-SC-135 — Reject order when MTO pickup date ineligible
+- **Actor:** System
+- **Trigger:** Order for offering with pickup date before earliest eligible, non-pickup day, or offering paused/closed
+- **Rule:** Distinct error from day-cap and horizon cases.
+- **Expected behavior:** 422 with field-level guidance.
+- **Traces to:** §5.3, UC-B-41
+
+### UC-SC-136 — Reject order when MTO pickup date beyond horizon
+- **Actor:** System
+- **Trigger:** `POST /orders` with `pickupLocalDate` where `d > earliest + resolveMaxPickupDaysAhead(offering)` calendar days
+- **Rule:** Horizon = offering `max_pickup_days_ahead` when set, else `SystemConfig.mto_max_pickup_days_ahead` (default 60).
+- **Expected behavior:** 422 (e.g. `mto_pickup_date_beyond_horizon`); distinct from UC-SC-135.
+- **Traces to:** §5.3, §17
+
+### UC-SC-137 — Concurrent last unit on MTO pickup day
+- **Actor:** System
+- **Trigger:** Two simultaneous order commits for last `dayCapRemaining` on date `d` (or last offering stock)
+- **Rule:** Exactly one succeeds; other fails with day-cap or sold-out error; no oversell (row lock in one transaction).
+- **Expected behavior:** Integration test per AGENTS.md concurrency gate.
+- **Traces to:** §5.3, UC-SC-134
+
+### UC-SC-138 — Concurrent last unit on shared batch pool
+- **Actor:** System
+- **Trigger:** Two simultaneous order commits against **different** batch rows in the same **capacity group**, depleting the last pool unit
+- **Rule:** Exactly one succeeds; other fails with sold-out error; pool `FOR UPDATE` in one transaction.
+- **Expected behavior:** Integration test per AGENTS.md concurrency gate.
+- **Traces to:** §5.3 (capacity groups), UC-P-06b
+
+### UC-SC-139 — Auction reserves from shared batch pool
+- **Actor:** Producer / System
+- **Trigger:** Auction opened on one row in a capacity group
+- **Rule:** `quantity` reserved from **`BatchCapacityPool.available_quantity`**; sibling rows show reduced group availability.
+- **Expected behavior:** Other rows not buyable beyond pool; cancel auction restores pool.
+- **Traces to:** §5.3, §5.4
+
+### UC-SC-140 — Concurrent last slot on MTO group day cap (two locations)
+- **Actor:** System
+- **Trigger:** Two simultaneous MTO orders same **local pickup date** at **different** offering locations in one capacity group, one slot remaining on group day cap
+- **Rule:** Group **`MtoCapacityGroupDayCap`** lock; one succeeds; other `mto_pickup_day_capacity_exceeded`.
+- **Expected behavior:** Integration test.
+- **Traces to:** §5.3, UC-SC-134
+
+### UC-SC-141 — Reject roving group create with mixed modes or mismatched MTO settings
+- **Actor:** System
+- **Trigger:** Producer submits one `creation_event_id` group with both `batch` and `made_to_order` rows, or MTO offerings with different `max_units_per_pickup_day` / listing windows when pool-backed
+- **Rule:** Forbidden at API validation (§5.2).
+- **Expected behavior:** 422 with specific error; no partial pool.
+- **Traces to:** §5.2, §6.5, UC-P-06b
+
 ---
 
 ## Summary
@@ -2460,7 +2710,10 @@ Each constraint use case describes what the system must **prevent**. These becom
 | Time-based | UC-SC-109 to UC-SC-120 | 12 |
 | Transaction trust | UC-SC-121 to UC-SC-128 | 8 |
 | Batch retention | UC-SC-129 to UC-SC-130 | 2 |
-| **Total** | | **130** |
+| Producer capacity | UC-SC-132 to UC-SC-133 | 2 |
+| MTO pickup scheduling | UC-SC-134 to UC-SC-137 | 4 |
+| Shared capacity groups | UC-SC-138 to UC-SC-141 | 4 |
+| **Total** | | **140** |
 
 ---
 
@@ -2476,4 +2729,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.16: Part 1 (**102** actor use cases) + Part 2 (**128** constraint use cases, incl. UC-SC-121–128 transaction trust) = **230 total use cases**.
+`docs/use-cases.md` v1.16: Part 1 (**108** actor use cases, incl. UC-P-06b roving capacity group) + Part 2 (**140** constraint use cases, incl. UC-SC-138–141 shared capacity groups) = **248 total use cases**.

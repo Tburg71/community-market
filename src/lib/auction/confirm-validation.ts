@@ -1,6 +1,8 @@
 import { FulfillmentKind, PaymentPref } from "@prisma/client";
 import { z } from "zod";
 
+import { MEMBER_NOTE_MAX_LENGTH } from "@/lib/order/types";
+
 const fulfillmentSchema = z.enum([
   FulfillmentKind.pickup,
   FulfillmentKind.delivery,
@@ -15,7 +17,12 @@ const paymentSchema = z.enum([
 export const confirmAuctionWinBodySchema = z.object({
   fulfillmentMethod: fulfillmentSchema,
   paymentPreference: paymentSchema.default(PaymentPref.cash),
-  memberNote: z.string().trim().max(2000).optional().nullable(),
+  memberNote: z
+    .string()
+    .trim()
+    .max(MEMBER_NOTE_MAX_LENGTH)
+    .optional()
+    .nullable(),
 });
 
 export type ConfirmAuctionWinBody = z.infer<typeof confirmAuctionWinBodySchema>;

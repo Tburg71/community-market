@@ -1,5 +1,8 @@
+import { resolveEffectiveBatchAvailableQuantity } from "@/lib/batch/capacity-pool";
+import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
-import { memberListableBatchWhere } from "@/lib/batch/producer-batch-retention";
+import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
+import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { isBatchCloseDue } from "@/lib/batch/transitions";
 import { resolveEffectiveProductDelivery } from "@/lib/delivery-config/inheritance";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
@@ -34,6 +37,8 @@ function pickupEndTs(window: unknown): Date | null {
 }
 
 export type CheckoutContextDto = {
+  isMtoOffering: boolean;
+  offeringBatchId: string | null;
   product: {
     id: string;
     name: string;
@@ -68,7 +73,7 @@ export async function loadCheckoutContext(
         id: batchId,
         productId,
         paused: false,
-        ...memberListableBatchWhere,
+        ...memberBuyableBatchWhere,
       },
       include: {
         product: {
@@ -125,19 +130,37 @@ export async function loadCheckoutContext(
     person.postalCode,
   );
 
+  const isMtoOffering = isMtoOfferingBatch(batch);
+
+  const mtoDynamicCapacity = isMtoOffering
+    ? await loadMtoOfferingDynamicCapacity(batch.id, checkoutNow)
+    : null;
+
   const start = pickupWindowStart(batch.effectivePickupWindow);
   const end = pickupEndTs(batch.effectivePickupWindow);
-  const soldOut =
-    batch.mode === "batch" && (batch.availableQuantity ?? 0) <= 0;
+
+  const effectiveAvailableQuantity = isMtoOffering
+    ? null
+    : await resolveEffectiveBatchAvailableQuantity(
+        batch.creationEventId,
+        batch.availableQuantity,
+      );
+
+  const soldOut = isMtoOffering
+    ? mtoDynamicCapacity != null &&
+      !mtoDynamicCapacity.hasCapacityForQuantity(1)
+    : batch.mode === "batch" && (effectiveAvailableQuantity ?? 0) <= 0;
   const orderingClosed =
     batch.status === "open" && isBatchCloseDue(batch.closeAt, checkoutNow);
 
-  const maxQuantity =
-    batch.mode === "made_to_order" && batch.availableQuantity == null
-      ? 99
-      : batch.mode === "made_to_order" && batch.availableQuantity != null
-        ? batch.availableQuantity
-        : batch.availableQuantity;
+  const mtoMaxQty =
+    mtoDynamicCapacity?.maxSingleDayRemaining != null
+      ? Math.min(99, mtoDynamicCapacity.maxSingleDayRemaining)
+      : 99;
+  const maxQuantity = isMtoOffering ? mtoMaxQty : effectiveAvailableQuantity;
+  const displayAvailableQuantity = isMtoOffering
+    ? (mtoDynamicCapacity?.totalRemaining ?? null)
+    : effectiveAvailableQuantity;
 
   const hasActiveBid = await batchHasActiveBids(prisma, batch.id);
 
@@ -149,6 +172,8 @@ export async function loadCheckoutContext(
     : ["cash", "either"];
 
   return {
+    isMtoOffering,
+    offeringBatchId: isMtoOffering ? batch.id : null,
     product: {
       id: product.id,
       name: product.name,
@@ -166,16 +191,18 @@ export async function loadCheckoutContext(
       id: batch.id,
       status: batch.status,
       mode: batch.mode,
-      availableQuantity: batch.availableQuantity,
+      availableQuantity: displayAvailableQuantity,
       pickupStart: start?.toISOString() ?? null,
       pickupEnd: end?.toISOString() ?? null,
-      pickupLabel: start
-        ? new Intl.DateTimeFormat("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          }).format(start)
-        : "TBD",
+      pickupLabel: isMtoOffering
+        ? "Choose pickup date below"
+        : start
+          ? new Intl.DateTimeFormat("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+            }).format(start)
+          : "TBD",
       locationLabel:
         batch.pickupLocation.label ?? batch.pickupLocation.streetAddress,
       city: batch.pickupLocation.city,

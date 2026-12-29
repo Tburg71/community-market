@@ -6,6 +6,7 @@ import {
   List,
   MessageCircle,
   Search,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,6 +23,7 @@ const tabs: {
   { href: "/skills", label: "Skills", icon: Briefcase, match: (p) => p.startsWith("/skills") },
   { href: "/activity", label: "Activity", icon: List, match: (p) => p.startsWith("/activity") },
   { href: "/feedback", label: "Feedback", icon: MessageCircle, match: (p) => p.startsWith("/feedback") },
+  { href: "/settings", label: "Settings", icon: Settings, match: (p) => p.startsWith("/settings") },
 ];
 
 export function MemberBottomNav() {
@@ -32,7 +34,7 @@ export function MemberBottomNav() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-50 max-w-lg border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[var(--shadow-sticky)]"
     >
-      <ul className="grid h-16 grid-cols-5">
+      <ul className="grid h-16 grid-cols-6">
         {tabs.map(({ href, label, icon: Icon, match }) => {
           const active = match(pathname);
           return (

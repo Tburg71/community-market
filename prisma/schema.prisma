@@ -29,6 +29,7 @@ enum PickupLocationStatus {
 }
 
 enum ProductStatus {
+  draft
   active
   paused
 }
@@ -170,6 +171,7 @@ enum MediaUploadKind {
   qr
   producer_logo
   producer_profile_video
+  problem_report_screenshot
 }
 
 enum MediaUploadStatus {
@@ -188,6 +190,13 @@ enum FeedbackStatus {
   declined
 }
 
+enum ProblemReportStatus {
+  open
+  investigating
+  resolved
+  closed
+}
+
 enum AdminActionKind {
   producer_request_decision
   role_change
@@ -197,9 +206,11 @@ enum AdminActionKind {
   entity_cancellation
   trust_rating_void
   feedback_moderation
+  problem_report_moderation
   dispute_action
   system_config_change
   promotion_change
+  producer_cap_lifo_pause
   other
 }
 
@@ -212,14 +223,71 @@ enum TargetEntityType {
   order
   order_trust_rating
   feedback
+  problem_report
   dispute
   promotion
   system_config
+  triage_signal_flag
+}
+
+enum SmsDirection {
+  inbound
+  outbound
+}
+
+enum SmsDeliveryStatus {
+  queued
+  deferred
+  sent
+  delivered
+  failed
+}
+
+enum SmsCategory {
+  transactional
+  marketing
+  compliance
+}
+
+enum SmsMarketingKind {
+  keyword_alert
+  product_subscription
+  batch_opening
+  digest
+  general
 }
 
 enum ProducerPlanTier {
   free
   paid
+}
+
+enum ProducerApplicationStatus {
+  pending
+  approved
+  denied
+}
+
+enum DisputeStatus {
+  open
+  investigating
+  resolved
+  dismissed
+}
+
+enum TriageSignalKind {
+  bid_collusion
+  queue_cancel
+}
+
+enum TriageSignalStatus {
+  open
+  dismissed
+}
+
+enum DisputeNoShowParty {
+  buyer
+  producer
 }
 
 // --- Models ---
@@ -230,7 +298,10 @@ model Person {
   passwordHash      String          @map("password_hash")
   displayName       String          @map("display_name")
   phoneE164         String          @unique @map("phone_e164")
-  smsOptIn          Boolean         @default(true) @map("sms_opt_in")
+  smsOptIn              Boolean  @default(true) @map("sms_opt_in")
+  timezone              String   @default("America/Chicago") @map("timezone")
+  smsQuietHoursStart    Int      @default(21) @map("sms_quiet_hours_start")
+  smsQuietHoursEnd      Int      @default(8) @map("sms_quiet_hours_end")
   postalCode            String?  @map("postal_code") @db.VarChar(5)
   browseGroupingFilter  String?  @map("browse_grouping_filter") @db.VarChar(16)
   browseSortOption      String?  @map("browse_sort_option") @db.VarChar(32)
@@ -252,6 +323,7 @@ model Person {
   mediaUploads          MediaUpload[]
   feedbackPosts         Feedback[]
   feedbackVotes         FeedbackVote[]
+  problemReports        ProblemReport[]
   adminActions          AdminAction[]       @relation("AdminActor")
   adminActionTargets    AdminAction[]       @relation("AdminActionTargetPerson")
   bids                  Bid[]
@@ -262,6 +334,14 @@ model Person {
   ratingsReceived       OrderTrustRating[]  @relation("TrustRatingRatee")
   producerOnboarding    ProducerOnboarding?
   producerSlugRedirects ProducerProfileSlugRedirect[]
+  smsMessages           SmsMessage[]
+  smsMarketingDigestItems SmsMarketingDigestItem[]
+  producerApplications  ProducerApplication[]
+  disputesReported      Dispute[]           @relation("DisputeReporter")
+  disputesAgainst       Dispute[]           @relation("DisputeCounterparty")
+  triageSignalsAsMember   TriageSignalFlag[] @relation("TriageSignalMember")
+  triageSignalsAsProducer TriageSignalFlag[] @relation("TriageSignalProducer")
+  triageSignalsDismissed  TriageSignalFlag[] @relation("TriageSignalDismissedBy")
 
   @@map("person")
 }
@@ -356,12 +436,13 @@ model PickupLocation {
 }
 
 model ProducerPlan {
-  id           String           @id @default(cuid())
-  producerId   String           @unique @map("producer_id")
-  tier         ProducerPlanTier @default(free)
-  paidThrough  DateTime?        @map("paid_through_ts")
-  notes        String?
-  updatedAt    DateTime         @updatedAt @map("updated_ts")
+  id             String           @id @default(cuid())
+  producerId     String           @unique @map("producer_id")
+  tier           ProducerPlanTier @default(free)
+  paidThrough    DateTime?        @map("paid_through_ts")
+  sponsorThrough DateTime?        @map("sponsor_through_ts")
+  notes          String?
+  updatedAt      DateTime         @updatedAt @map("updated_ts")
 
   producer Person @relation(fields: [producerId], references: [id], onDelete: Cascade)
 
@@ -392,7 +473,7 @@ model Product {
   deliveryAvailable          Boolean         @default(false) @map("delivery_available")
   deliveryRadiusZipsOverride Json?           @map("delivery_radius_zips_override")
   deliveryFeeCentsOverride   Int?            @map("delivery_fee_cents_override")
-  status                     ProductStatus   @default(active)
+  status                     ProductStatus   @default(draft)
   createdAt                  DateTime        @default(now()) @map("created_ts")
 
   producer            Person               @relation(fields: [producerId], references: [id], onDelete: Cascade)
@@ -403,6 +484,7 @@ model Product {
   subscriptions       ProductSubscription[]
   mediaUploads        MediaUpload[]
   orderItems          OrderItem[]
+  triageSignalFlags     TriageSignalFlag[]
 
   @@index([producerId])
   @@map("product")
@@ -443,10 +525,14 @@ model Batch {
   mode                    BatchMode
   productionQuantity      Int?        @map("production_quantity")
   availableQuantity       Int?        @map("available_quantity")
+  leadTimeDays            Int?        @map("lead_time_days")
+  maxUnitsPerPickupDay    Int?        @map("max_units_per_pickup_day")
+  maxPickupDaysAhead      Int?        @map("max_pickup_days_ahead")
+  sourceOfferingBatchId   String?     @map("source_offering_batch_id")
   openAt                  DateTime    @map("open_ts")
   closeAt                 DateTime    @map("close_ts")
   readyAt                 DateTime    @map("ready_ts")
-  effectivePickupWindow   Json        @map("effective_pickup_window")
+  effectivePickupWindow   Json?       @map("effective_pickup_window")
   pickupWindowOverride    Json?       @map("pickup_window_override")
   paused                  Boolean     @default(false)
   notes                   String?
@@ -456,16 +542,61 @@ model Batch {
   pickedUpAt              DateTime?   @map("picked_up_ts")
   archivedAt              DateTime?   @map("archived_at")
 
-  product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
-  pickupLocation PickupLocation @relation(fields: [pickupLocationId], references: [id], onDelete: Restrict)
-  auctions       Auction[]
-  orders         Order[]
-  queueEntries   QueueEntry[]
+  product               Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pickupLocation        PickupLocation      @relation(fields: [pickupLocationId], references: [id], onDelete: Restrict)
+  sourceOfferingBatch   Batch?              @relation("MtoOfferingSlices", fields: [sourceOfferingBatchId], references: [id], onDelete: Restrict)
+  materializedSlices    Batch[]             @relation("MtoOfferingSlices")
+  mtoOfferingDayCaps    MtoOfferingDayCap[]
+  auctions              Auction[]
+  orders                Order[]
+  queueEntries          QueueEntry[]
 
   @@index([productId])
   @@index([creationEventId])
   @@index([status, openAt])
+  @@index([sourceOfferingBatchId])
+  @@index([productId, pickupLocationId, mode])
   @@map("batch")
+}
+
+model MtoOfferingDayCap {
+  offeringBatchId String   @map("offering_batch_id")
+  pickupLocalDate DateTime @map("pickup_local_date") @db.Date
+  committedUnits  Int      @default(0) @map("committed_units")
+
+  offeringBatch Batch @relation(fields: [offeringBatchId], references: [id], onDelete: Cascade)
+
+  @@id([offeringBatchId, pickupLocalDate])
+  @@map("mto_offering_day_cap")
+}
+
+/// Shared listing capacity for a creation group (CMC-169). Row presence = capacity sharing enabled.
+model BatchCapacityPool {
+  creationEventId       String   @id @map("creation_event_id")
+  productionQuantity    Int?     @map("production_quantity")
+  availableQuantity     Int?     @map("available_quantity")
+  maxUnitsPerPickupDay  Int?     @map("max_units_per_pickup_day")
+  leadTimeDays          Int?     @map("lead_time_days")
+  listingOpenAt         DateTime? @map("listing_open_ts")
+  listingCloseAt        DateTime? @map("listing_close_ts")
+  maxPickupDaysAhead    Int?     @map("max_pickup_days_ahead")
+  createdAt             DateTime @default(now()) @map("created_ts")
+
+  groupDayCaps MtoCapacityGroupDayCap[]
+
+  @@map("batch_capacity_pool")
+}
+
+/// MTO per-local-date throughput committed across all offerings in a capacity group.
+model MtoCapacityGroupDayCap {
+  creationEventId String   @map("creation_event_id")
+  pickupLocalDate DateTime @map("pickup_local_date") @db.Date
+  committedUnits  Int      @default(0) @map("committed_units")
+
+  pool BatchCapacityPool @relation(fields: [creationEventId], references: [creationEventId], onDelete: Cascade)
+
+  @@id([creationEventId, pickupLocalDate])
+  @@map("mto_capacity_group_day_cap")
 }
 
 model Auction {
@@ -534,6 +665,7 @@ model Order {
   items      OrderItem[]
   skillsWanted OrderSkillWanted[]
   trustRatings OrderTrustRating[]
+  disputes     Dispute[]
 
   @@unique([memberId, producerId, batchId])
   @@index([memberId])
@@ -666,8 +798,9 @@ model MediaUpload {
 
   person              Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
   product             Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
-  producerLogoFor     ProducerProfile[] @relation("ProducerLogo")
-  producerVideoFor    ProducerProfile[] @relation("ProducerProfileVideo")
+  producerLogoFor              ProducerProfile[] @relation("ProducerLogo")
+  producerVideoFor             ProducerProfile[] @relation("ProducerProfileVideo")
+  problemReportScreenshotFor   ProblemReport?
 
   @@index([personId])
   @@index([productId])
@@ -704,11 +837,33 @@ model FeedbackVote {
   @@map("feedback_vote")
 }
 
+model ProblemReport {
+  id          String              @id @default(cuid())
+  personId    String              @map("person_id")
+  title       String
+  description String
+  pageUrl     String?             @map("page_url")
+  userAgent   String?             @map("user_agent")
+  status      ProblemReportStatus @default(open)
+  adminNote               String?             @map("admin_note")
+  screenshotMediaUploadId String?             @unique @map("screenshot_media_upload_id")
+  createdAt               DateTime            @default(now()) @map("created_ts")
+  updatedAt               DateTime            @updatedAt @map("updated_ts")
+
+  person                Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  screenshotMediaUpload MediaUpload? @relation(fields: [screenshotMediaUploadId], references: [id], onDelete: SetNull)
+
+  @@index([personId])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("problem_report")
+}
+
 model SystemConfig {
   id                               Int      @id @default(1)
   homeCountry                      String   @default("US") @map("home_country")
   feedbackVoteDailyLimit           Int      @default(20) @map("feedback_vote_daily_limit")
   keywordRateLimitPerDay           Int      @default(5) @map("keyword_rate_limit_per_day")
+  marketingSmsLimitPerDay          Int      @default(10) @map("marketing_sms_limit_per_day")
   keywordDigestThreshold           Int      @default(5) @map("keyword_digest_threshold")
   auctionConfirmWindowHoursDefault Int      @default(24) @map("auction_confirm_window_hours_default")
   auctionMinConfirmWindowHours     Int      @default(1) @map("auction_min_confirm_window_hours")
@@ -746,9 +901,115 @@ model SystemConfig {
   trustBadgeEstablishedMinAverage    Int      @default(40) @map("trust_badge_established_min_average")
   trustBadgeTrustedMinAverage        Int      @default(45) @map("trust_badge_trusted_min_average")
   trustBadgeNewMaxWeighted           Int      @default(2) @map("trust_badge_new_max_weighted")
+  producerFreeMaxActiveProducts      Int      @default(10) @map("producer_free_max_active_products")
+  producerPaidMaxActiveProducts      Int      @default(50) @map("producer_paid_max_active_products")
+  producerFreeMaxBatchesPerProduct   Int      @default(5) @map("producer_free_max_batches_per_product")
+  producerPaidMaxBatchesPerProduct   Int      @default(10) @map("producer_paid_max_batches_per_product")
+  mtoMaxPickupDaysAhead              Int      @default(60) @map("mto_max_pickup_days_ahead")
   updatedAt                          DateTime @updatedAt @map("updated_ts")
 
   @@map("system_config")
+}
+
+model SmsMessage {
+  id            String             @id @default(cuid())
+  personId      String?            @map("person_id")
+  phoneE164     String             @map("phone_e164")
+  direction     SmsDirection
+  category      SmsCategory?
+  marketingKind SmsMarketingKind?  @map("marketing_kind")
+  templateKey   String?            @map("template_key")
+  body          String
+  providerSid   String?            @map("provider_sid")
+  status        SmsDeliveryStatus
+  scheduledFor  DateTime?          @map("scheduled_for_ts")
+  sentAt        DateTime?          @map("sent_at")
+  errorMessage  String?            @map("error_message")
+  createdAt     DateTime           @default(now()) @map("created_ts")
+
+  person Person? @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([personId, createdAt])
+  @@index([phoneE164, direction, category, createdAt])
+  @@index([status, scheduledFor])
+  @@map("sms_message")
+}
+
+model SmsMarketingDigestItem {
+  id                 String    @id @default(cuid())
+  personId           String    @map("person_id")
+  summary            String
+  deepLink           String?   @map("deep_link")
+  createdAt          DateTime  @default(now()) @map("created_ts")
+  includedInDigestAt DateTime? @map("included_in_digest_at")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, includedInDigestAt])
+  @@map("sms_marketing_digest_item")
+}
+
+model ProducerApplication {
+  id        String                    @id @default(cuid())
+  personId  String                    @map("person_id")
+  note      String?                   @db.VarChar(500)
+  status    ProducerApplicationStatus @default(pending)
+  createdAt DateTime                  @default(now()) @map("created_ts")
+  decidedAt DateTime?                 @map("decided_at_ts")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([personId, status])
+  @@map("producer_application")
+}
+
+model Dispute {
+  id             String              @id @default(cuid())
+  status         DisputeStatus       @default(open)
+  reporterId     String              @map("reporter_id")
+  counterpartyId String              @map("counterparty_id")
+  orderId        String?             @map("order_id")
+  note           String              @db.VarChar(2000)
+  resolutionNote String?             @map("resolution_note") @db.VarChar(2000)
+  noShowParty    DisputeNoShowParty? @map("no_show_party")
+  createdAt      DateTime            @default(now()) @map("created_ts")
+  resolvedAt     DateTime?           @map("resolved_ts")
+
+  reporter     Person @relation("DisputeReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  counterparty Person @relation("DisputeCounterparty", fields: [counterpartyId], references: [id], onDelete: Cascade)
+  order        Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@index([counterpartyId])
+  @@index([orderId])
+  @@map("dispute")
+}
+
+model TriageSignalFlag {
+  id                 String             @id @default(cuid())
+  kind               TriageSignalKind
+  status             TriageSignalStatus @default(open)
+  dedupeKey          String             @unique @map("dedupe_key")
+  memberId           String             @map("member_id")
+  producerId         String?            @map("producer_id")
+  productId          String?            @map("product_id")
+  winCount           Int?               @map("win_count")
+  badOrderCount      Int?               @map("bad_order_count")
+  queueCancelCount   Int?               @map("queue_cancel_count")
+  lastComputedAt     DateTime           @default(now()) @map("last_computed_ts")
+  createdAt          DateTime           @default(now()) @map("created_ts")
+  dismissedAt        DateTime?          @map("dismissed_ts")
+  dismissedByAdminId String?            @map("dismissed_by_admin_id")
+
+  member      Person   @relation("TriageSignalMember", fields: [memberId], references: [id], onDelete: Cascade)
+  producer    Person?  @relation("TriageSignalProducer", fields: [producerId], references: [id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  dismissedBy Person?  @relation("TriageSignalDismissedBy", fields: [dismissedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status, kind])
+  @@map("triage_signal_flag")
 }
 
 model AdminAction {

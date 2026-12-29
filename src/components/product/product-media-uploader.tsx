@@ -256,7 +256,7 @@ function MediaThumb({
       )}
       <button
         type="button"
-        className="absolute right-1 top-1 min-h-8 min-w-8 rounded bg-white/90 text-xs font-semibold"
+        className="absolute right-1 top-1 flex min-h-11 min-w-11 items-center justify-center rounded bg-white/90 text-xs font-semibold"
         onClick={onRemove}
         aria-label="Remove media"
       >

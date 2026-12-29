@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { BatchServiceError } from "@/lib/batch/service";
 import { markProducerBatchReady } from "@/lib/batch/mark-ready";
@@ -24,7 +26,7 @@ export async function POST(_request: Request, context: RouteContext) {
     if (error instanceof BatchServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("batches mark-ready failed", error);
+    logApiRouteError("batches mark-ready failed", error);
     return NextResponse.json(
       { error: "Could not mark batch ready" },
       { status: 500 },

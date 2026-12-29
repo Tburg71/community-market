@@ -3,6 +3,7 @@
 import { Star, X } from "lucide-react";
 import { useState } from "react";
 
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
 import type { OrderTrustRatingStateDto } from "@/lib/trust/trust-rating-types";
 
 function StarPicker({
@@ -67,6 +68,11 @@ export function OrderTrustRatingSection({
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ratingPanelRef = useModalA11y({
+    open: modalOpen,
+    onClose: () => setModalOpen(false),
+    closeDisabled: submitting,
+  });
 
   if (!trustRating.eligible) {
     return null;
@@ -175,6 +181,7 @@ export function OrderTrustRatingSection({
             }}
           />
           <div
+            ref={ratingPanelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="rate-counterparty-title"

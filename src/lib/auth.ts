@@ -2,6 +2,10 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 
+import { isRemovedPerson } from "@/lib/admin/user-management/constants";
+import {
+  checkCredentialLoginByIdentifier,
+} from "@/lib/auth/credential-rate-limits";
 import { authConfig } from "@/lib/auth.config";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
@@ -26,12 +30,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
+        if (!checkCredentialLoginByIdentifier(parsed.data.email)) {
+          return null;
+        }
+
         const person = await prisma.person.findUnique({
           where: { email: parsed.data.email },
           include: { roles: true },
         });
 
         if (!person) {
+          return null;
+        }
+
+        if (isRemovedPerson(person)) {
           return null;
         }
 

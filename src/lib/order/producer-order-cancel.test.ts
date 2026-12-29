@@ -2,25 +2,42 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ORDER_CANCEL_BLOCKED_MESSAGE } from "./order-member-display";
 import { cancelProducerOrder } from "./producer-order-cancel";
+import { dispatchOrderCancelledNotification } from "./order-notifications";
 
-const { findFirst, updateMany, transaction, releaseBatchStock } = vi.hoisted(
-  () => {
-    const releaseBatchStock = vi.fn();
-    const findFirst = vi.fn();
-    const updateMany = vi.fn();
-    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({ order: { updateMany } }),
-    );
-    return { findFirst, updateMany, transaction, releaseBatchStock };
-  },
-);
+const {
+  findFirst,
+  updateMany,
+  transaction,
+  releaseBatchStock,
+  releaseMtoDayCapForOrderBatch,
+} = vi.hoisted(() => {
+  const releaseBatchStock = vi.fn();
+  const releaseMtoDayCapForOrderBatch = vi.fn();
+  const findFirst = vi.fn();
+  const updateMany = vi.fn();
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({ order: { updateMany } }),
+  );
+  return {
+    findFirst,
+    updateMany,
+    transaction,
+    releaseBatchStock,
+    releaseMtoDayCapForOrderBatch,
+  };
+});
 
 vi.mock("@/lib/batch/stock-reservation", () => ({
   releaseBatchStock: (...args: unknown[]) => releaseBatchStock(...args),
 }));
 
+vi.mock("@/lib/batch/mto-day-cap-reservation", () => ({
+  releaseMtoDayCapForOrderBatch: (...args: unknown[]) =>
+    releaseMtoDayCapForOrderBatch(...args),
+}));
+
 vi.mock("./order-notifications", () => ({
-  dispatchOrderCancelledNotification: vi.fn(),
+  dispatchOrderCancelledNotification: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -57,6 +74,14 @@ describe("cancelProducerOrder", () => {
     );
     expect(result.status).toBe("cancelled");
     expect(releaseBatchStock).toHaveBeenCalled();
+    expect(dispatchOrderCancelledNotification).toHaveBeenCalledWith({
+      orderId: "order_1",
+      producerId: "producer_1",
+      memberId: "member_1",
+      batchId: "batch_1",
+      cancelReason: "out of stock",
+      cancelledBy: "producer",
+    });
   });
 
   it("rejects cancel when ready (UC-SC-110)", async () => {

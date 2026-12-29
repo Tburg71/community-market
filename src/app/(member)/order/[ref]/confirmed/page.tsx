@@ -5,6 +5,10 @@ import { CircleCheck } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
 import { auth } from "@/lib/auth";
 import { loadOrderConfirmation } from "@/lib/order/order-confirmation";
+import {
+  formatOrderItemQuantityLine,
+  formatOrderItemTotalLine,
+} from "@/lib/order/order-member-display";
 
 type PageProps = { params: Promise<{ ref: string }> };
 
@@ -49,8 +53,13 @@ export default async function OrderConfirmedPage({ params }: PageProps) {
             {confirmation.productName}
           </p>
           <p className="text-neutral-700">
-            {confirmation.quantity} {confirmation.sizeLine} ·{" "}
-            {confirmation.linePrice}
+            {formatOrderItemQuantityLine(
+              confirmation.quantity,
+              confirmation.sizeLine,
+            )}
+          </p>
+          <p className="font-medium text-neutral-900">
+            {formatOrderItemTotalLine(confirmation.lineTotalCents)}
           </p>
           <p className="mt-2 text-neutral-700">{fulfillmentLine}</p>
           {!confirmation.isDelivery ? (

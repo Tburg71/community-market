@@ -6,7 +6,7 @@ import {
   type MultiBatchFrequency,
 } from "./multi-batch-dates";
 import { timezoneForUsState } from "./state-timezone";
-import type { CloseTimePattern } from "./types";
+import type { PickupDerivedClosePattern } from "./types";
 import {
   BATCH_CLOSE_IN_PAST_MESSAGE,
   BATCH_PICKUP_IN_PAST_MESSAGE,
@@ -14,6 +14,9 @@ import {
 
 export const PICKUP_HOURS_MISMATCH_WARNING =
   "Pickup location hours may not match this day; using the nearest configured window.";
+
+export const BATCH_CAP_SKIP_WARNING =
+  "Batch limit reached for this product; skipped.";
 
 export type MultiBatchPreviewRow = {
   pickupDate: string;
@@ -27,11 +30,26 @@ export type MultiBatchPreviewRow = {
   pickupEnd: string | null;
 };
 
+export type MultiBatchPreviewRowKeyed = MultiBatchPreviewRow & {
+  pickupLocationId?: string;
+};
+
+/** Stable React list key; include location when multiple previews share a pickup date. */
+export function multiBatchPreviewRowReactKey(
+  row: Pick<MultiBatchPreviewRowKeyed, "pickupDate" | "pickupLocationId">,
+  index?: number,
+): string {
+  const base = row.pickupLocationId
+    ? `${row.pickupDate}-${row.pickupLocationId}`
+    : row.pickupDate;
+  return index === undefined ? base : `${base}-${index}`;
+}
+
 export type MultiBatchPreviewInput = {
   pickupDates: string[];
   pickupHours: PickupHoursWindow[];
   usState: string;
-  closePattern: CloseTimePattern;
+  closePattern: PickupDerivedClosePattern;
   openAt?: Date | null;
   now: Date;
 };
@@ -137,7 +155,7 @@ export type BuildMultiBatchPreviewInput = {
   toDate: string;
   frequency: MultiBatchFrequency;
   specificDays?: PickupDayOfWeek[] | null;
-  closePattern: CloseTimePattern;
+  closePattern: PickupDerivedClosePattern;
   pickupHours: PickupHoursWindow[];
   usState: string;
   openAt?: Date | null;

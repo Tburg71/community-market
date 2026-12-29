@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { formatOrderPlacedLine } from "@/lib/order/order-member-display";
+
 import {
   formatActivityOrderPickupLine,
   formatOrderDetailLine,
@@ -24,7 +26,7 @@ describe("formatOrderDetailLine", () => {
       formatOrderDetailLine([
         { quantity: 1, unitPriceCents: 800, sizeLine: "gallon" },
       ]),
-    ).toBe("1 gallon · $8.00");
+    ).toBe("Quantity: 1 × gallon · Total: $8.00");
   });
 
   it("summarizes multiple items", () => {
@@ -33,7 +35,15 @@ describe("formatOrderDetailLine", () => {
         { quantity: 1, unitPriceCents: 800, sizeLine: "gallon" },
         { quantity: 2, unitPriceCents: 600, sizeLine: "lb" },
       ]),
-    ).toBe("2 items · $20.00");
+    ).toBe("2 items · Total: $20.00");
+  });
+});
+
+describe("formatOrderPlacedLine", () => {
+  it("prefixes timeline-formatted requested time with Placed", () => {
+    const line = formatOrderPlacedLine("2026-11-12T15:42:00.000Z");
+    expect(line).toMatch(/^Placed /);
+    expect(line).toMatch(/Nov/);
   });
 });
 

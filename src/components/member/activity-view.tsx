@@ -77,7 +77,8 @@ function OrdersTab({ data }: { data: MemberActivityDto["orders"] }) {
                     {row.productTitle} · {row.producerName}
                   </p>
                   <p className="mt-1 text-sm text-neutral-700">{row.detailLine}</p>
-                  <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+                  <p className="mt-2 text-sm text-neutral-600">{row.placedLine}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
                     <span>{row.pickupLine}</span>
                     <StatusBadge label={row.statusLabel} />
                   </p>
@@ -99,7 +100,8 @@ function OrdersTab({ data }: { data: MemberActivityDto["orders"] }) {
                     {row.productTitle} · {row.producerName}
                   </p>
                   <p className="mt-1 text-sm text-neutral-700">{row.detailLine}</p>
-                  <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+                  <p className="mt-2 text-sm text-neutral-600">{row.placedLine}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
                     <span>{row.pickupLine}</span>
                     <StatusBadge label={row.statusLabel} />
                   </p>

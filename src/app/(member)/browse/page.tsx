@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BrowseView } from "@/components/member/browse-view";
@@ -12,19 +13,13 @@ export default async function BrowsePage() {
 
   return (
     <>
-      <AppHeader
-        title="Browse"
-        backHref="/"
-        action={
-          <a
-            href="/settings/profile"
-            className="flex h-11 w-11 items-center justify-center text-xs font-semibold text-primary"
-          >
-            ZIP
-          </a>
-        }
-      />
+      <AppHeader title="Browse" backHref="/" />
       <main>
+        <div className="border-b border-neutral-200 bg-neutral-50 px-4 py-2">
+          <Link href="/sponsors" className="text-sm font-semibold text-primary">
+            Sponsor producers
+          </Link>
+        </div>
         <BrowseView />
       </main>
     </>

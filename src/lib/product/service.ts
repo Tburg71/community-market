@@ -1,12 +1,14 @@
-import { Prisma, type MediaUploadKind } from "@prisma/client";
+import { Prisma, type MediaUploadKind, type ProductStatus } from "@prisma/client";
 
 import { getDeliveryDefaultsForNewProduct } from "@/lib/delivery-config/service";
 import { prisma } from "@/lib/db";
 import { syncProductMediaFromUploads } from "@/lib/media/attach-product-media";
 import { replaceProductChannels } from "@/lib/product/channels";
 import type { ProductCreateBody, ProductPatchBody } from "@/lib/product/product-validation";
+import { validateProductPublishable } from "@/lib/product/product-validation";
 import { decimalFromSize, serializeProduct } from "@/lib/product/serialize";
 import { isProductDeleteBlockingStatus } from "@/lib/product/active-batches";
+import { assertCanAddActiveProduct } from "@/lib/producer/capacity-limits";
 
 const productInclude = {
   channels: true,
@@ -82,6 +84,25 @@ export async function createProduct(
       ? deliveryDefaults.deliveryFeeCentsOverride
       : body.deliveryFeeCentsOverride;
 
+  const status: ProductStatus =
+    body.publish ? "active"
+    : body.initialStatus === "paused" ? "paused"
+    : "draft";
+
+  if (body.publish) {
+    await assertCanAddActiveProduct(producerId);
+    const publishCheck = validateProductPublishable({
+      priceCents: body.priceCents ?? null,
+      acceptTrade: body.acceptTrade,
+      auctionEnabled: body.auctionEnabled,
+      sizeUnit: body.sizeUnit,
+      sizeUnitNote: body.sizeUnitNote ?? null,
+    });
+    if (!publishCheck.ok) {
+      throw Object.assign(new Error(publishCheck.error), { status: 422 });
+    }
+  }
+
   return prisma.$transaction(async (tx) => {
     const created = await tx.product.create({
       data: {
@@ -97,7 +118,7 @@ export async function createProduct(
         deliveryRadiusZipsOverride:
           zipsOverride === null ? Prisma.DbNull : zipsOverride,
         deliveryFeeCentsOverride: feeOverride,
-        status: "active",
+        status,
       },
     });
 
@@ -142,6 +163,46 @@ export async function patchProduct(
     });
     if (!existing) return null;
 
+    const priorStatus = existing.status;
+    const publishing = body.publish === true;
+
+    if (publishing) {
+      await assertCanAddActiveProduct(producerId);
+      if (priorStatus !== "draft") {
+        throw Object.assign(
+          new Error("Only draft products can be published from this action"),
+          { status: 409 },
+        );
+      }
+      const mergedPrice =
+        body.priceCents !== undefined
+          ? body.priceCents
+          : readExistingPrice(existing.channels);
+      const mergedTrade =
+        body.acceptTrade ??
+        (existing.channels.find((c) => c.channel === "trade")?.enabled ??
+          false);
+      const mergedAuction =
+        body.auctionEnabled ??
+        (existing.channels.find((c) => c.channel === "auction")?.enabled ??
+          false);
+      const mergedSizeUnit = body.sizeUnit ?? existing.sizeUnit;
+      const mergedSizeNote =
+        body.sizeUnitNote !== undefined
+          ? body.sizeUnitNote
+          : existing.sizeUnitNote;
+      const publishCheck = validateProductPublishable({
+        priceCents: mergedPrice,
+        acceptTrade: mergedTrade,
+        auctionEnabled: mergedAuction,
+        sizeUnit: mergedSizeUnit,
+        sizeUnitNote: mergedSizeNote,
+      });
+      if (!publishCheck.ok) {
+        throw Object.assign(new Error(publishCheck.error), { status: 422 });
+      }
+    }
+
     const data: Prisma.ProductUpdateInput = {};
     if (body.name !== undefined) data.name = body.name;
     if (body.description !== undefined) data.description = body.description;
@@ -168,7 +229,18 @@ export async function patchProduct(
     if (body.deliveryFeeCentsOverride !== undefined) {
       data.deliveryFeeCentsOverride = body.deliveryFeeCentsOverride;
     }
-    if (body.status !== undefined) {
+    if (publishing) {
+      data.status = "active";
+    } else if (body.status !== undefined) {
+      if (body.status === "paused" && priorStatus === "draft") {
+        throw Object.assign(
+          new Error("Publish the product before pausing"),
+          { status: 422 },
+        );
+      }
+      if (body.status === "active" && priorStatus !== "active") {
+        await assertCanAddActiveProduct(producerId);
+      }
       data.status = body.status;
       if (body.status === "paused") {
         await tx.batch.updateMany({
@@ -198,9 +270,9 @@ export async function patchProduct(
     if (channelTouched) {
       const current = {
         priceCents:
-          body.priceCents ??
-          readExistingPrice(existing.channels) ??
-          null,
+          body.priceCents !== undefined
+            ? body.priceCents
+            : (readExistingPrice(existing.channels) ?? null),
         acceptTrade:
           body.acceptTrade ??
           (existing.channels.find((c) => c.channel === "trade")?.enabled ??
@@ -210,6 +282,21 @@ export async function patchProduct(
           (existing.channels.find((c) => c.channel === "auction")?.enabled ??
             false),
       };
+      if (priorStatus !== "draft" && !publishing) {
+        const channelCheck = validateProductPublishable({
+          priceCents: current.priceCents,
+          acceptTrade: current.acceptTrade,
+          auctionEnabled: current.auctionEnabled,
+          sizeUnit: body.sizeUnit ?? existing.sizeUnit,
+          sizeUnitNote:
+            body.sizeUnitNote !== undefined
+              ? body.sizeUnitNote
+              : existing.sizeUnitNote,
+        });
+        if (!channelCheck.ok) {
+          throw Object.assign(new Error(channelCheck.error), { status: 422 });
+        }
+      }
       await replaceProductChannels(tx, productId, current);
     }
 
@@ -232,10 +319,11 @@ export async function patchProduct(
       include: productInclude,
     });
     const counts = await getBatchCounts([productId]);
-    return serializeProduct(
+    const dto = serializeProduct(
       full,
       counts.get(productId) ?? { batchCount: 0, activeBatchCount: 0 },
     );
+    return dto;
   });
 }
 
@@ -246,6 +334,65 @@ function readExistingPrice(
   if (!buyNow?.enabled) return null;
   const config = buyNow.config as { price_cents?: number };
   return typeof config.price_cents === "number" ? config.price_cents : null;
+}
+
+const COPY_SUFFIX = " (copy)";
+const PRODUCT_NAME_MAX = 120;
+
+export function duplicateProductName(sourceName: string): string {
+  const base = sourceName.trimEnd();
+  const withSuffix = `${base}${COPY_SUFFIX}`;
+  if (withSuffix.length <= PRODUCT_NAME_MAX) return withSuffix;
+  const allowedBase = PRODUCT_NAME_MAX - COPY_SUFFIX.length;
+  return `${base.slice(0, Math.max(1, allowedBase)).trimEnd()}${COPY_SUFFIX}`;
+}
+
+export async function duplicateProduct(producerId: string, sourceProductId: string) {
+  return prisma.$transaction(async (tx) => {
+    const source = await tx.product.findFirst({
+      where: { id: sourceProductId, producerId },
+      include: { channels: true },
+    });
+    if (!source) return null;
+
+    const priceCents = readExistingPrice(source.channels);
+    const acceptTrade =
+      source.channels.find((c) => c.channel === "trade")?.enabled ?? false;
+    const auctionEnabled =
+      source.channels.find((c) => c.channel === "auction")?.enabled ?? false;
+
+    const created = await tx.product.create({
+      data: {
+        producerId,
+        name: duplicateProductName(source.name),
+        description: source.description,
+        grouping: source.grouping,
+        sizeValue: source.sizeValue,
+        sizeUnit: source.sizeUnit,
+        sizeUnitNote: source.sizeUnitNote,
+        defaultBatchQuantity: source.defaultBatchQuantity,
+        deliveryAvailable: source.deliveryAvailable,
+        deliveryRadiusZipsOverride:
+          source.deliveryRadiusZipsOverride === null
+            ? Prisma.DbNull
+            : source.deliveryRadiusZipsOverride,
+        deliveryFeeCentsOverride: source.deliveryFeeCentsOverride,
+        status: "draft",
+      },
+    });
+
+    await replaceProductChannels(tx, created.id, {
+      priceCents,
+      acceptTrade,
+      auctionEnabled,
+    });
+
+    const full = await tx.product.findUniqueOrThrow({
+      where: { id: created.id },
+      include: productInclude,
+    });
+    return serializeProduct(full, { batchCount: 0, activeBatchCount: 0 });
+  });
 }
 
 export async function deleteProduct(producerId: string, productId: string) {

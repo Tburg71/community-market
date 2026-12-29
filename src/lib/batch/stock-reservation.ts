@@ -7,6 +7,7 @@ import {
   isBatchAcceptingOrders,
   isBatchEligibleForAuctionStockReserve,
 } from "./order-acceptance";
+import { lockCapacityPoolForUpdate } from "./capacity-pool";
 import { BATCH_SOLD_OUT_MESSAGE } from "./types";
 
 export class BatchStockError extends Error {
@@ -21,6 +22,7 @@ export class BatchStockError extends Error {
 
 type LockedBatchRow = {
   id: string;
+  creation_event_id: string;
   mode: Batch["mode"];
   status: Batch["status"];
   available_quantity: number | null;
@@ -37,6 +39,7 @@ export async function lockBatchRowForUpdate(
   const rows = await tx.$queryRaw<LockedBatchRow[]>`
     SELECT
       id,
+      creation_event_id,
       mode::text as mode,
       status::text as status,
       available_quantity,
@@ -99,7 +102,21 @@ export async function reserveBatchStock(
       throw new BatchStockError(message, 409);
     }
 
-    if (row.mode === "made_to_order" && row.available_quantity == null) {
+    if (row.mode === "made_to_order") {
+      committed = true;
+      return;
+    }
+
+    const pool = await lockCapacityPoolForUpdate(tx, row.creation_event_id);
+    if (pool) {
+      const available = pool.available_quantity ?? 0;
+      if (quantity > available) {
+        throw new BatchStockError(BATCH_SOLD_OUT_MESSAGE, 409);
+      }
+      await tx.batchCapacityPool.update({
+        where: { creationEventId: row.creation_event_id },
+        data: { availableQuantity: available - quantity },
+      });
       committed = true;
       return;
     }
@@ -164,7 +181,21 @@ export async function reserveBatchStockForAuctionOpen(
       throw new BatchStockError(message, 409);
     }
 
-    if (row.mode === "made_to_order" && row.available_quantity == null) {
+    if (row.mode === "made_to_order") {
+      committed = true;
+      return;
+    }
+
+    const pool = await lockCapacityPoolForUpdate(tx, row.creation_event_id);
+    if (pool) {
+      const available = pool.available_quantity ?? 0;
+      if (quantity > available) {
+        throw new BatchStockError(BATCH_SOLD_OUT_MESSAGE, 409);
+      }
+      await tx.batchCapacityPool.update({
+        where: { creationEventId: row.creation_event_id },
+        data: { availableQuantity: available - quantity },
+      });
       committed = true;
       return;
     }
@@ -199,7 +230,22 @@ export async function releaseBatchStock(
   const row = await lockBatchRowForUpdate(tx, batchId);
   if (!row) return;
 
-  if (row.mode === "made_to_order" && row.available_quantity == null) {
+  if (row.mode === "made_to_order") {
+    return;
+  }
+
+  const pool = await lockCapacityPoolForUpdate(tx, row.creation_event_id);
+  if (pool) {
+    const cap = pool.production_quantity;
+    const current = pool.available_quantity ?? 0;
+    let next = current + quantity;
+    if (cap != null && next > cap) {
+      next = cap;
+    }
+    await tx.batchCapacityPool.update({
+      where: { creationEventId: row.creation_event_id },
+      data: { availableQuantity: next },
+    });
     return;
   }
 

@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Source spec:** Design Brief v1.16
-**Status:** Approved for build (v1.16; amended 2026-11-20)
+**Status:** Approved for build (v1.16; amended 2026-11-20; amended 2026-12-17 — M28 sponsor producers directory; amended 2026-12-21 — CMC-169 shared capacity groups / roving pickup)
 
 **Document structure:**
 - **Part 1 (this document):** Design tokens, layout and navigation, component library.
@@ -169,7 +169,7 @@ All member and producer screens are designed mobile-first and must work cleanly 
 │ [Primary action]                │
 ├─────────────────────────────────┤
 │ Bottom nav (sticky, 64px)       │
-│ Home Browse Skills Activity ... │
+│ Home Browse Skills Activity Feedback Settings │
 └─────────────────────────────────┘
 ```
 
@@ -189,14 +189,14 @@ All member and producer screens are designed mobile-first and must work cleanly 
 - Shadow `shadow-sticky` above it to separate from content.
 
 **Bottom nav (sticky, 64px + safe-area)**
-- 5 tabs, equal width, icon (24px) + label (12px) stacked vertically.
+- 6 tabs (member), 5 tabs (producer), equal width, icon (24px) + label (12px) stacked vertically.
 - Active tab: primary color icon and label.
 - Inactive tab: neutral-700 icon and label.
 - Tap target: full 64px height, min 44px width per tab.
 
 ### 2.3 Navigation models
 
-**Member bottom nav (5 tabs)**
+**Member bottom nav (6 tabs)**
 
 | Tab | Icon | Destination |
 |---|---|---|
@@ -205,6 +205,7 @@ All member and producer screens are designed mobile-first and must work cleanly 
 | Skills | `briefcase` | Skills wanted board |
 | Activity | `list` | Orders, bids, queue |
 | Feedback | `message-circle` | Feedback board |
+| Settings | `settings` | Settings hub (`/settings`) |
 
 **Producer bottom nav (5 tabs)**
 
@@ -238,7 +239,7 @@ All member and producer screens are designed mobile-first and must work cleanly 
 
 **Admin sidebar items (in order)**
 
-Triage · Users · Stores · Batches · Orders · Auctions · Moderation · Disputes · Feedback · Subscriptions · Featured Placement · Media · Keyword Alerts · Skills Wanted · Audit Log · Settings (founder only)
+Triage · Users · Stores · Batches · Orders · Auctions · Moderation · Disputes · Feedback · Problem reports · Subscriptions · Featured Placement · Media · Keyword Alerts · Skills Wanted · Audit Log · Settings (founder only)
 
 ### 2.4 Modal patterns
 
@@ -763,6 +764,8 @@ This part covers the member-facing screens. All screens inherit from Part 1 (§1
 | M24 | Producer profile (public) | `/producers/[slug]` | Public; tagline, logo, video, trust badge, products |
 | M25 | Member profile | `/members/[personId]` | Logged-in members only; display name + trust badge |
 | M26 | Rate counterparty | modal on M9 | Double-blind; score + private feedback |
+| M27 | Report a problem | `/settings/report-problem` | Private bug report from Settings |
+| M28 | Sponsor producers | `/sponsors` | Directory of current market sponsors; sign-in required |
 
 Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does not want in-app notifications beyond SMS, it can be omitted.
 
@@ -898,7 +901,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **Layout**
 ```
 ┌─────────────────────────────────────────┐
-│ ☰  Community Food Co-op        🔍  ⚙  │  Header
+│ ☰  Community Food Co-op        🔍       │  Header
 ├─────────────────────────────────────────┤
 │                                         │
 │  ┌───────────────────────────────────┐  │
@@ -944,7 +947,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  [Load more producers]                  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │  Bottom nav
+│  🏠      🔍      ⭐      📋      💬      ⚙  │  Bottom nav
 └─────────────────────────────────────────┘
 ```
 
@@ -956,11 +959,12 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **Actions**
 - Tap support banner → Support modal (M22).
+- Footer link **Sponsor producers** → M28.
 - Tap category chip → filters the feed (client-side).
 - Tap product card → product detail (M5).
 - Tap "Queue" on sold-out card → queue entry flow.
 - Tap search icon → search overlay (v1.15 scope TBD — may be an inline search).
-- Tap settings icon → Settings (M17).
+- Tap **Settings** tab in bottom nav → Settings hub (M17).
 - Scroll to load more producers.
 
 **Accessibility**
@@ -982,7 +986,9 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **Layout**
 ```
 ┌─────────────────────────────────────────┐
-│ ← Browse                     🔍         │
+│ ← Browse                                │
+├─────────────────────────────────────────┤
+│  Sponsor producers                      │  Secondary link → M28
 ├─────────────────────────────────────────┤
 │  ┌───────────────────────────────────┐  │
 │  │ 🔍 Search products...             │  │  Search bar
@@ -1014,7 +1020,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  [Load more]                            │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -1023,11 +1029,13 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Search and filters are more prominent.
 - Sort options (Recommended, Newest, Price low-high, Price high-low, Availability).
 - Supports "load more" pagination.
+- Header has back only (no header actions); reach Settings via bottom nav.
 
 **States**
 - **Default, filtered, empty (no results), loading, error.**
 
 **Actions**
+- Tap **Sponsor producers** (bar below header) → M28.
 - Search input filters (debounced 300ms).
 - Category chip filters results.
 - Sort dropdown reorders.
@@ -1102,8 +1110,11 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **States**
-- **Default (available batches):** first available batch pre-selected; sticky CTA reflects selected date.
-- **No open batches:** available dates section replaced with empty state "No batches open right now." + [Notify me when available].
+- **Open MTO offering:** **MADE TO ORDER** section — lead time, location/hours summary, optional units remaining if capped; sticky CTA "Buy now" (optional subcopy "Earliest pickup {date}" from preview API). No **AVAILABLE DATES** list for the offering itself.
+- **Default (available `batch` mode batches):** first available batch pre-selected; sticky CTA reflects selected date.
+- **Capacity group (shared pool):** each buyable row shows the **same** group "N available" count; rows the same local day at different locations show distinct window/location lines. Optional informational callout when multiple same-day locations exist ("Other pickups this day: …").
+- **Both MTO offering and dated batches:** show MTO section above **AVAILABLE DATES**.
+- **No open batches or offerings:** available dates section replaced with empty state "No batches open right now." + [Notify me when available].
 - **All batches sold out:** batch list shows sold-out rows with queue actions; sticky CTA hidden.
 - **Delivery available (ZIP match):** "✓ Delivery available — $X.XX" in delivery section.
 - **Delivery unavailable (ZIP mismatch):** "✗ Pickup only — no delivery to your ZIP [zip]. [Update ZIP]"
@@ -1153,6 +1164,12 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  │ 8:00–11:00am · The farm stand     │  │
 │  └───────────────────────────────────┘  │
 │                                         │
+│  PICKUP DATE                            │  MTO offering checkout only
+│  Sat, Dec 21 · 8:00–11:00am             │  Selected date + window
+│  [ Choose a later date ]                │  Opens calendar/list; disabled
+│                                         │  days: before earliest, wrong DOW,
+│                                         │  cap-full, beyond horizon
+│                                         │
 │  QUANTITY                               │
 │  [−]  1  [+]                            │
 │                                         │
@@ -1191,7 +1208,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **States**
-- **Default:** pickup preselected if delivery not eligible; otherwise pickup also default (buyer chooses).
+- **MTO offering checkout:** pickup date section visible; default earliest eligible; picker updates order summary and sticky CTA pickup line.
+- **Default (`batch` mode):** pickup preselected if delivery not eligible; otherwise pickup also default (buyer chooses).
 - **Delivery eligible:** delivery radio available.
 - **Quantity > available:** + stepper disables at max; quantity adjusts automatically if max drops.
 - **Trade-only product:** payment radio shows only "Trade."
@@ -1204,7 +1222,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Fulfillment radio selection (delivery fee updates total live).
 - Payment preference radio.
 - Note textarea (required for trade — validation shows error if trade selected and note empty).
-- Place order → creates order, reserves stock, notifies producer.
+- Place order → creates order, reserves stock (and MTO day cap when applicable), materializes slice batch when needed, notifies producer.
 
 **Copy notes**
 - Delivery fee line shows only when delivery is selected.
@@ -1215,6 +1233,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Radio groups: `<fieldset>` + `<legend>`.
 - Total is a live region (`aria-live="polite"`) so total updates are announced.
 - Stepper: `aria-label` on both buttons.
+- MTO date picker: disabled days `aria-disabled`; selected pickup date announced via sticky CTA / summary `aria-live="polite"`.
 
 ---
 
@@ -1254,6 +1273,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **States**
 - **Success:** as shown.
+- **Same-day roving siblings:** when the order's batch belongs to a **capacity group** and other **open** group rows share the same **local pickup date** at different locations, show a **non-blocking warning** below the summary card (e.g. "You're ordering for {location A}. Same day, other pickups for this product: {B, C}."). Not a blocking dialog; **`member_note`** on checkout remains the coordination field. No v1 control to change pickup row after submit.
 - **Edge case (delivery):** "They'll contact you to arrange delivery."
 
 **Actions**
@@ -1278,11 +1298,13 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  ┌───────────────────────────────────┐  │
 │  │ Raw milk · Rosa's Kitchen         │  │  Order row
 │  │ 1 gallon · $8.00                  │  │
-│  │ Pickup Sat, Nov 14 · [Ready]      │  │  Status badge
+│  │ Placed Nov 12, 3:42 PM              │  │  Order placed (timeline format)
+│  │ Pickup Sat, Nov 14 · [Ready]      │  │  Pickup + status badge
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
 │  │ Butter · Rosa's Kitchen           │  │
 │  │ 1 lb · $12.00                     │  │
+│  │ Placed Nov 13, 10:15 AM             │  │
 │  │ Pickup Sat, Nov 21 · [Ordered]    │  │
 │  └───────────────────────────────────┘  │
 │                                         │
@@ -1290,16 +1312,17 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  ┌───────────────────────────────────┐  │
 │  │ Eggs · Sarah's Farm               │  │
 │  │ 1 dozen · $6.00                   │  │
+│  │ Placed Oct 10, 2:00 PM              │  │
 │  │ Picked up Oct 12 · [Picked up]    │  │
 │  └───────────────────────────────────┘  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
 **Tabs**
-- **Orders:** list of orders grouped by Active / Past.
+- **Orders:** list of orders grouped by Active / Past. Each order row shows **order placed** date/time on its own line (`Placed` + timeline format), then pickup or picked-up date and status badge.
 - **Bids:** active bids (auction open, member is high bidder or not) and past bids (won, lost).
 - **Queue:** active queue entries with target date and position.
 
@@ -1350,6 +1373,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  NOTE                                   │  Section (if note exists)
 │  "I'll be there around 9am."            │
 │                                         │
+│  [ Edit order ]                         │  When status = ordered (inline form)
+│                                         │
 │  TIMELINE                               │  Section
 │  ● Order placed          Nov 12 3:42pm  │  Timeline
 │  ● Producer accepted     Nov 12 5:10pm  │
@@ -1361,13 +1386,14 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **States**
-- **Ordered:** can cancel; no QR codes needed yet (buyer hasn't been notified of pickup).
+- **Ordered:** can **edit order** (quantity, note; MTO pickup date; roving MTO same-day location) and cancel; no QR codes needed yet (buyer hasn't been notified of pickup).
 - **Ready:** cancel disabled; QR codes shown.
 - **Picked up:** cancel disabled; QR codes hidden; "Picked up" badge.
 - **Cancelled:** cancel disabled; "Cancelled" badge.
 - **Delivery order:** "DELIVERY" section instead of pickup address; shows buyer's ZIP only; "arrange directly with producer".
 
 **Actions**
+- **Edit order** (only while `ordered` and batch open): opens inline panel — quantity stepper; note textarea; **MTO:** pickup date picker (`MtoPickupDatePicker`); **roving MTO group:** pickup location select (same local date only). Save → `PATCH /api/orders/[ref]`; toast "Order updated."
 - Tap QR code tile → modal with full-size QR + platform name.
 - Cancel order (only if cancellable) → confirmation dialog → cancel. 
 - Tap producer phone → opens phone dialer (mobile).
@@ -1640,7 +1666,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  [Load more]                            │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -1722,16 +1748,72 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  │ 💳 Payment QR codes        (2) →  │  │
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
+│  │ 🐛 Report a problem           →   │  │  Bugs only — not Feedback
+│  └───────────────────────────────────┘  │
+│  ┌───────────────────────────────────┐  │
 │  │ 📍 My ZIP code      62704     →   │  │  Shows current ZIP
 │  └───────────────────────────────────┘  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
 **Notes**
 - If the member is also a producer, an additional group "Producer settings" appears above with dashboard-related links.
+- **Report a problem** opens M27 (private bug channel). Platform ideas stay on the Feedback board (M15/M16).
+- **Settings** bottom-nav tab is active on `/settings` and all settings sub-routes.
+
+---
+
+## §21a M27 — Report a problem
+
+**Purpose:** Let members report bugs and broken behavior privately (not on the Feedback board).
+
+**Route:** `/settings/report-problem`
+
+**Layout**
+```
+┌─────────────────────────────────────────┐
+│ ← Report a problem                        │
+├─────────────────────────────────────────┤
+│  [ Info callout: bugs here; ideas on     │
+│    Feedback board; producer Qs on order ] │
+│                                         │
+│  Summary *                              │
+│  ┌───────────────────────────────────┐  │
+│  │ Checkout spinner never finishes   │  │
+│  └───────────────────────────────────┘  │
+│                                         │
+│  What happened? *                       │
+│  ┌───────────────────────────────────┐  │
+│  │ 1. Add item to cart               │  │
+│  │ 2. Tap Checkout                   │  │
+│  │ 3. Spinner…                       │  │
+│  └───────────────────────────────────┘  │
+│  Include steps to reproduce.            │
+│                                         │
+│  Page URL (optional)                    │
+│  ┌───────────────────────────────────┐  │
+│  │ https://…/cart  (pre-filled)      │  │
+│  └───────────────────────────────────┘  │
+│                                         │
+│  Screenshot (optional)                  │
+│  [ Add screenshot ] or thumb + Remove   │
+│  One image; resized before upload.      │
+│                                         │
+├─────────────────────────────────────────┤
+│  [ Submit report ]                      │  Sticky CTA
+└─────────────────────────────────────────┘
+```
+
+**States**
+- **Default**, **validation** (title or description empty), **submitting**, **thank-you** (inline — no SMS; link back to Settings).
+
+**Notes**
+- No member list of past reports in v1.
+- User agent is captured server-side on submit (not shown to the member).
+- Screenshot uses the same direct-to-R2 flow as payment QR/product images (client WebP resize; no bytes through API).
 
 ---
 
@@ -1829,7 +1911,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ┌─────────────────────────────────────────┐
 │ ← Keyword alerts             [ + New ]  │
 ├─────────────────────────────────────────┤
-│  We'll text you when a new product or   │
+│  We'll text you when a new batch or    │
 │  skill matches one of these keywords.   │
 │  Up to 5 alerts per day.                │
 ├─────────────────────────────────────────┤
@@ -1848,7 +1930,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  └───────────────────────────────────┘  │
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -1901,7 +1983,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  (2 of 10 max)                          │  Cap indicator
 │                                         │
 ├─────────────────────────────────────────┤
-│  🏠      🔍      ⭐      📋      💬     │
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
 └─────────────────────────────────────────┘
 ```
 
@@ -2034,6 +2116,48 @@ If in-app notifications are enabled in v1.15, this screen lists them. If not, th
 
 ---
 
+## §28d M28 — Sponsor producers
+
+**Route:** `/sponsors` — **requires sign-in** (else redirect M2 with `callbackUrl=/sponsors`).
+
+**Purpose:** Directory of producers who currently support the market; links to public producer profiles (M24). Distinct from organic browse — no sponsored product cards on Browse/Home in v1.16.
+
+**Layout**
+```
+┌─────────────────────────────────────────┐
+│ ← Sponsor producers                     │
+├─────────────────────────────────────────┤
+│  Intro copy (Sponsored ≠ trust badge)   │
+│                                         │
+│  ┌───────────────────────────────────┐  │
+│  │ [logo] Display name  [Sponsored]   │  │
+│  │        Tagline…                    │  │
+│  │        [Food] [Livestock]          │  │
+│  └───────────────────────────────────┘  │
+│  … alphabetical list …                  │
+├─────────────────────────────────────────┤
+│  🏠      🔍      ⭐      📋      💬      ⚙  │
+└─────────────────────────────────────────┘
+```
+
+**States**
+- **Default:** alphabetical list of sponsor-visible producers (§5.12 in `docs/design.md`).
+- **Empty:** dashed card; copy that no sponsors are listed; $10/month offline sponsor note for producers; link to Support the community (`/?support=open`, M22).
+
+**Components**
+- **Sponsored** chip: amber pill (`bg-amber-100` / `text-amber-900`), separate from trust badge (§3.13).
+- Grouping badges: same tokens as browse grouping labels.
+
+**Actions**
+- Tap row → M24 (`/producers/{slug}`).
+- Back → Browse (header back).
+
+**Entry points**
+- M3 footer **Sponsor producers**.
+- M4 secondary link below header.
+
+---
+
 **End of Part 2.**
 
 Part 3 (producer and admin screens) follows.
@@ -2091,6 +2215,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 | A11 | Disputes list | `/admin/disputes` | All disputes |
 | A12 | Dispute detail | `/admin/disputes/[id]` | Manage, resolve |
 | A13 | Feedback | `/admin/feedback` | Status changes, admin notes |
+| A13a | Problem reports | `/admin/problem-reports` | Private bug reports; submitter visible |
 | A14 | Subscriptions / plans | `/admin/subscriptions` | Producer plan management |
 | A15 | Featured placement | `/admin/featured` | v1.16 — deferred |
 | A16 | Media | `/admin/media` | Product images, videos, QR codes |
@@ -2299,7 +2424,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 - Filter tabs.
 
 **Notes**
-- Each row shows: image, name, size, price, grouping badge, open batch count, orders this week, and pause state if paused.
+- Each row shows: image, name, size, price, grouping badge, open batch count, orders this week, **Draft** badge when `draft`, and pause state if paused.
 - Grouping badge uses neutral style with the grouping name.
 
 ---
@@ -2351,7 +2476,8 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 │                                         │
 ├─────────────────────────────────────────┤
 │  [ More options → ]                     │  Link to Layer 2
-│  [ Create product ]                     │  Primary CTA
+│  [ Publish ]                            │  Primary CTA (lists product)
+│  [ Save draft ]                         │  Secondary
 └─────────────────────────────────────────┘
 ```
 
@@ -2370,8 +2496,10 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **Actions**
 - "More options →" → Layer 2 (P5) with Layer 1 fields preserved.
-- "Create product" → validates, saves, navigates to P7 (product detail producer view) with toast "Product created. Now create a batch to make it available."
-- After Layer 1 save, if no batches exist, prompt to create the first batch.
+- **Publish** → validates (same as today's create), sets product `active`, navigates to P7 with toast "Product published. Now create a batch to make it available." **Disabled** while the form fails publish validation (no price > 0, trade, or auction; or size unit `other` without a note). **Also disabled** at the active listing cap (§5.12.1); show P19 blocked copy.
+- **Save draft** → saves as `draft`, navigates to P7 with toast "Draft saved. Publish when ready." Draft rules unchanged (price may be blank). **Always allowed**, including at active cap.
+- **Save as paused** (when at active cap, optional advanced path) → creates or updates with `status = paused` so the producer can prep a listing without using an active slot (§5.12.1).
+- After publish, if no batches exist, prompt to create the first batch.
 
 **Copy notes**
 - "Leave blank if this is trade-only." — explains the price field behavior.
@@ -2429,7 +2557,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 │  a batch. Leave blank to skip.          │
 │                                         │
 ├─────────────────────────────────────────┤
-│  [ Save ]                               │  Primary CTA
+│  [ Publish ]  [ Save draft ]            │  Same CTAs as P4 when product is draft
 └─────────────────────────────────────────┘
 ```
 
@@ -2451,8 +2579,10 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 **Notes**
 - If the product has active batches, editing price affects **new orders only** — existing orders keep their snapshot.
 - If the product's auction is open, price is locked (per §5.3).
-- Pause/unpause toggle is visible at the top.
+- **Draft products:** **Publish** and **Save draft** CTAs (same as create). **Publish** is **disabled** until publish validation passes (same rules as P4) and when at active cap. **Save draft** is always available when the draft form is valid. Pause is not available until published.
+- **Active/paused products:** **Save** only; pause/unpause from P7 actions. **Unpause** disabled at active cap with P19 blocked copy.
 - Delete is not available from edit; delete is available from P7 (product detail) with strong confirmation.
+- **Opened after duplicate (`?duplicated=1`):** primary-tint status banner — draft created from duplicate; add photos before publish; media is not copied. Media picker shows empty gallery until the producer uploads new files.
 
 ---
 
@@ -2502,14 +2632,17 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 **Actions**
 - Tap batch → P11 (batch management).
-- Menu (⋯) → edit, pause, delete.
+- Header: **Edit** → P6; **Duplicate product** (secondary outline) → `POST /api/products/{id}/duplicate` → navigates to P6 for the new product with `?duplicated=1` and status toast: draft created; add photos before publish (media is not copied).
+- Menu (⋯) → edit, pause, delete (where implemented; duplicate is also on the header).
 - "Create batch" → P9.
 - "Create batches for the week" → P10.
 - "Manage skills" → P20.
 
 **States**
 - **No batches:** empty state with CTAs.
+- **Draft product:** banner "Publish before members can see this product or you can create batches." When stored channels fail publish validation, **Publish product** (actions section) is **disabled** with helper text (e.g. missing price/trade/auction) pointing the producer to **Edit**.
 - **Paused product:** badge + banner "This product is paused. Buyers can't see it."
+- **After duplicate:** producer lands on P6 for the new draft with an empty media section (no photos or video from the source). Toast reminds them to upload fresh media before publish.
 
 **Producer product batch list notes**
 - Lists only non-archived batches (`archived_at` null).
@@ -2573,7 +2706,7 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 ### P9 — Batch creation — single
 
-**Purpose:** Create one batch for a product.
+**Purpose:** Create one batch for a product (`batch` mode) or one MTO **offering** (`made_to_order`).
 
 **Layout**
 
@@ -2582,14 +2715,13 @@ Already drafted in the earlier wireframe example (State A). Summary:
 - Batch mode radio (Batch / Made to order) + immutability warning
 - Quantity (with contextual helper per mode)
 - Pickup location select
-- Pickup date picker
-- Pickup hours display (inherited from location) + override link
-- Close-time pattern selector (24h / 12h / explicit)
-- Derived close-time display
+- **`batch` mode:** Pickup date picker; pickup hours display (inherited from location) + override link; close-time pattern selector (24h / 12h / explicit); derived close-time display (relative to pickup).
+- **`made_to_order` (offering):** **Lead time (days)** — required numeric. Helper: "Members can pick up earliest this many calendar days after they order." **Max units per pickup day** — optional numeric. Helper: "Members cannot pick a day once this many units are already scheduled that day." **Max pickup days ahead** — optional numeric. Helper: "How far ahead members may choose a pickup date (blank uses community default, 60 days)." **Pickup date hidden.** **Listing closes** — explicit datetime or pattern (when orders stop); derived **listing** `close_ts` preview (not pickup-derived). Note in UI that per-order materialized slices still use pickup-relative cutoff at commit.
 - **Ordering opens** — optional datetime-local; helper: leave blank to open ~1 minute from now; must be future and before derived close
 - Batch notes (v1.16 — greyed in v1.15)
 - Primary CTA "Create batch"
-- Secondary "Create batches for the week →" link
+- Secondary "Create batches for the week →" link ( **`batch` mode** only; MTO offerings are single-create on P9)
+- **Roving MTO (capacity group):** optional "Multiple locations, shared daily cap" path — multi-select locations, one shared max-units-per-day and listing window (see `docs/design.md` §6.5); not the default single-offering P9 flow.
 
 **Actions**
 - "Create batch" → validates, creates, navigates to P11 (batch management) with toast "Batch created."
@@ -2602,17 +2734,17 @@ Already drafted in the earlier wireframe example (State A). Summary:
 
 ### P10 — Batch creation — multi
 
-**Purpose:** Create multiple batches for a week.
+**Purpose:** Create multiple **`batch` mode** batches for a week (not used for MTO offerings). Supports **legacy** single-location (per-batch quantity) and **roving capacity group** (multi-location, one shared total quantity).
 
 **Layout**
 
 Already drafted in the earlier wireframe example (State B). Summary:
 - Product select
-- Batch mode radio
-- Quantity per batch
+- Batch mode radio (**`batch` mode**; MTO → link to P9)
+- **Capacity sharing** toggle or mode (when on: multi-select **pickup locations**; **one total quantity** for the group; preview header "N units total across M pickups"). When off: legacy **quantity per batch** + single pickup location.
 - Date range (From / To)
 - Frequency (Daily / Weekdays / Specific days)
-- Pickup location
+- Pickup location(s) — single select (legacy) or multi-select (roving)
 - Pickup hours warning if days don't match
 - Close-time pattern
 - **Ordering opens** — optional shared datetime for all batches in the group; same validation as P9; preview rows show per-batch open time when set
@@ -2708,6 +2840,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 ├─────────────────────────────────────────┤
 │  Raw milk                               │
 │  6 batches created Nov 13 at 3:42pm     │
+│  [Group]  32 / 40 remaining             │  Shared pool only on header when pool exists
 │                                         │
 │  BATCHES                                │
 │  ┌───────────────────────────────────┐  │
@@ -2753,6 +2886,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 
 **Notes**
 - This screen is only reachable from the batch creation success flow (after P10), the **Batch groups** section on P7, or the **Group** chip on a product batch list row.
+- When **`BatchCapacityPool`** exists, show **shared remaining quantity beside the group badge/header only** — do **not** repeat the numeric cap on every batch row (rows show date, location label, status, orders; optional compact "Shared pool" text without duplicating numbers).
 - Lists only non-archived batches in the group.
 - Individual batches are tapped to go to P11.
 - **Group actions** section appears above the batch list (same retention rules as P11 per UC-P-26 / §5.3).
@@ -2781,11 +2915,13 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │  TODAY (pickup)                         │  Group by batch date
 │  ┌───────────────────────────────────┐  │
 │  │ Alice · Raw milk · 1 gallon       │  │  Order row
-│  │ Sat, Nov 14 · Pickup · [Ready]    │  │
+│  │ Placed Nov 12, 3:42 PM            │  │  Order placed (timeline format)
+│  │ Sat, Nov 14 · Pickup · [Ready]    │  │  Pickup date + fulfillment + badge
 │  │ Cash                              │  │
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
 │  │ Bob · Butter · 1 lb               │  │
+│  │ Placed Nov 12, 4:10 PM            │  │
 │  │ Sat, Nov 14 · Delivery · [Ready]  │  │
 │  │ Cash · $5 delivery fee            │  │
 │  └───────────────────────────────────┘  │
@@ -2793,6 +2929,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │  NEXT                                   │
 │  ┌───────────────────────────────────┐  │
 │  │ Carol · Raw milk · 1 gallon       │  │
+│  │ Placed Nov 13, 9:05 AM            │  │
 │  │ Sun, Nov 15 · Pickup · [Ordered]  │  │
 │  │ Trade                             │  │
 │  └───────────────────────────────────┘  │
@@ -2804,7 +2941,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 
 **Notes**
 - Producer sees only their orders.
-- Each row shows: member first name, product, quantity, batch pickup date, fulfillment method, status badge, payment preference.
+- Each row shows: member first name, product, quantity, **order placed** date/time (`Placed` + same format as order detail timeline), batch pickup date, fulfillment method, status badge, payment preference.
 - Orders grouped by batch pickup date (Today / Next / Later / Past).
 - Tap order → P14.
 
@@ -3029,7 +3166,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 
 ### P19 — My plan
 
-**Purpose:** Read-only view of producer's plan.
+**Purpose:** Read-only view of producer's plan, **usage vs limits**, and upgrade path.
 
 **Layout**
 ```
@@ -3037,38 +3174,51 @@ Already drafted in the earlier wireframe example (State B). Summary:
 │ ← My plan                               │
 ├─────────────────────────────────────────┤
 │                                         │
-│  [Paid]                                 │  Current plan badge
-│  Paid through Dec 15, 2026              │  Expiry
+│  [Free] or [Paid] or [Sponsor benefits] │  Badge(s) from effective tier +
+│  Paid through Dec 15, 2026              │  sponsor_through when relevant
+│  Sponsor through Jan 10, 2027           │
+│                                         │
+│  Usage                                  │
+│  Active listings: 8 / 10                │  live count vs active_limit
+│  Batches: up to 5 per active product    │  show limits from SystemConfig
 │                                         │
 │  ┌───────────────────────────────────┐  │
-│  │ Free plan                         │  │  Plan comparison
-│  │ - 6 photos, 1 video, 60s          │  │
-│  │ - Unlimited products, batches     │  │
+│  │ Free plan                         │  │  Plan comparison (values from
+│  │ - 6 photos, 1 video, 60s          │  │  SystemConfig defaults §5.12.1)
+│  │ - 10 active listings              │  │
+│  │ - 5 open batches per product      │  │
 │  │                                   │  │
 │  │ [Current plan]                    │  │
 │  └───────────────────────────────────┘  │
 │  ┌───────────────────────────────────┐  │
-│  │ Paid plan                $15/mo   │  │
+│  │ Paid / sponsor benefits   ~$10/mo │  │
 │  │ - 12 photos, 3 videos, 180s       │  │
-│  │ - Unlimited products, batches     │  │
+│  │ - 50 active listings              │  │
+│  │ - 10 open batches per product     │  │
 │  │                                   │  │
 │  │ [Current plan] ✓                  │  │
 │  └───────────────────────────────────┘  │
 │                                         │
-│  Paid plan is billed directly by the    │  Footer note
-│  platform team. Contact us to renew.    │
+│  Billed offline by the platform team.   │  Footer note
+│  Contact us to upgrade or sponsor.    │
 │                                         │
 └─────────────────────────────────────────┘
 ```
 
 **States**
-- **Free tier:** Free plan highlighted as current; "Contact us to upgrade" note.
-- **Paid tier (active):** Paid plan current; expiry date shown; renewal note.
-- **Paid tier (expired):** "Your paid plan expired on [date]. Existing media preserved; new media limited to free caps until you renew."
+- **Free limits:** Free plan highlighted; active count shown; upgrade CTA when near or at cap.
+- **Elevated limits (paid-through or sponsor-through current):** elevated row marked current; show whichever end date applies.
+- **Paid tier expired (no sponsor):** "Your paid plan expired on [date]. Existing media preserved; new media and listings follow free limits until you renew."
+- **At active cap (not elevated):** usage line shows `10 / 10`; helper: "Pause a listing or contact us to upgrade. You can still save **drafts** or create **paused** listings to prepare new products."
+
+**Blocked states (copy surfaced on P4/P6/P7/P9/P10 when API returns cap errors)**
+- **Publish / unpause blocked:** "Active listing limit reached ([count]/[limit]). Pause another product or contact us to upgrade."
+- **Batch create blocked:** "Batch limit reached for this product ([count]/[limit]). Cancel or complete a batch first."
 
 **Notes**
-- No self-service payment — admin marks paid-through.
-- Producer sees their status clearly and knows what to do (contact admin).
+- No self-service payment — admin sets paid-through and sponsor-through (A14).
+- Limits and counts are server-sourced; UI does not compute caps client-only.
+- Do **not** show browse **Sponsored product** slots or featured placement here (deferred / not shipped).
 
 ---
 
@@ -3316,8 +3466,8 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 │          │  Joined Oct 15, 2026                     │
 │          │                                          │
 │          │  ACTIONS                                 │
-│          │  [ Approve as producer ]  (if pending)   │
-│          │  [ Suspend ]                              │
+│          │  [ Grant producer ]  (if member, not producer) │
+│          │  [ Revoke producer ]  (if producer, not founder) │
 │          │  [ Remove ]                               │
 │          │  [ Promote to admin ] / [Demote]          │
 │          │                                          │
@@ -3340,7 +3490,10 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 ```
 
 **Actions**
-- Approve / suspend / remove / promote / demote (each requires reason).
+- **Grant producer** — visible when the user is an active member without the `producer` role. Required reason + confirmation checkbox. Same welcome notifications as approving an application (§9.2.1 contrast table in `docs/design.md`).
+- **Revoke producer** — visible when the user has the `producer` role, is not removed, and is not the founder. Required reason + confirmation checkbox. Runs the producer removal cascade (§9.2 item 4 / §9.2.1); keeps the person as a member; does not demote admin.
+- **Remove** — full account removal (§9.2). Required reason + confirmation checkbox.
+- **Promote / demote admin** — required reason; demote does not remove producer or member access (§9.3).
 - Manage plan → A14.
 - View orders → A7 filtered to this user.
 
@@ -3354,6 +3507,7 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 - Similar to P3 but scoped to all producers.
 - Filter by producer, grouping (Food / Livestock), status.
 - Tap product → view with admin actions (remove media, pause product, remove product).
+- List rows show product thumbnail when available (first image or video poster).
 
 ---
 
@@ -3490,21 +3644,63 @@ Same pattern as member sign in (M2) but styled for admin context. Separate auth 
 - List of feedback items sorted by score descending, filter by status.
 - Per item: change status (open / planned / in_progress / done / declined) with reason; edit admin_note (visible to members).
 - Cannot delete feedback (transparency).
+- **Scope:** platform improvements and feature requests only — not bugs (see A13a).
+
+---
+
+### A13a — Problem reports
+
+**Purpose:** Triage private bug and broken-behavior reports from members.
+
+**Route:** `/admin/problem-reports`
+
+**Layout**
+```
+┌──────────┬──────────────────────────────────────────┐
+│ Sidebar  │  Problem reports                         │
+│          │  Filter: All | Open | Investigating | …  │
+│          │  ┌────────────────────────────────────┐  │
+│          │  │ Checkout spinner…        [Open]    │  │
+│          │  │ Alice (alice@…) · 2h ago             │  │
+│          │  │ Steps…                               │  │
+│          │  │ Page: /cart · UA: …                  │  │
+│          │  │ Screenshot: [thumb] Open full image   │  │
+│          │  │ Status ▾  Reason…  [Update]          │  │
+│          │  │ Internal note…  [Save]               │  │
+│          │  └────────────────────────────────────┘  │
+└──────────┴──────────────────────────────────────────┘
+```
+
+**Notes**
+- Newest first; filter by `open | investigating | resolved | closed`.
+- Submitter name and email visible (link to user detail) for follow-up — not anonymous like Feedback.
+- `admin_note` is internal only (not shown on member screens).
+- Status changes and note edits require reason; each logs `AdminAction`.
+- No SMS. Reports are never shown on `/feedback`.
 
 ---
 
 ### A14 — Subscriptions (plans) management
 
-**Purpose:** Manage producer plan states.
+**Purpose:** Manage producer plan states and monitor capacity usage.
+
+**Row fields (minimal)**
+- Producer display name + link to profile.
+- Stored tier; effective tier; `hasElevatedProducerLimits` (yes/no).
+- `paid_through_ts`; `sponsor_through_ts` (when set).
+- **Active listings:** `count / limit` (e.g. `12 / 50`).
+- Flag when `count > free_max` and not elevated (post-lapse remediation / manual follow-up).
 
 **Notes**
 - List of all producers with plan status (free / paid / expired).
-- Filter by plan status, past-due.
+- Filter by plan status, past-due, over free cap without elevation.
 - Actions per producer:
+  - Set sponsor-through date (with reason); `POST /api/admin/producer-plans/{producerId}/sponsor-through`.
   - Set paid-through date (with reason).
   - Set tier to paid (first-time upgrade, with reason).
   - Set tier to free (immediate downgrade, with reason).
-- All actions log `AdminAction` and SMS the producer.
+- Tier and paid-through changes do not clear sponsor-through unless admin sets sponsor-through explicitly.
+- All actions log `AdminAction` and SMS the producer. Ending elevation may trigger LIFO auto-pause on the next plan job (§5.12.1).
 
 ---
 
@@ -3520,6 +3716,7 @@ Not in v1.15 scope. Wireframe for v1.16.
 
 **Notes**
 - Filterable by producer, product, media type.
+- Each row shows a preview thumbnail (product image, video poster, or payment QR image) before remove actions.
 - Actions: remove (with reason).
 - Removing product media updates the product; removing QR code soft-deletes the `PaymentQR`.
 
@@ -3601,6 +3798,12 @@ Not in v1.15 scope. Wireframe for v1.16.
 │          │  [60s] max video                         │
 │          │  Paid tier: [12] images, [3] videos,     │
 │          │  [180s] max video                        │
+│          │                                          │
+│          │  PRODUCER CAPACITY (Phase 1)             │
+│          │  Free: [10] active listings, [5] batches │
+│          │  per product (non-terminal)              │
+│          │  Elevated: [50] active listings, [10]    │
+│          │  batches per product                     │
 │          │                                          │
 │          │  AUCTIONS                                │
 │          │  Default confirm window: [24] hours      │

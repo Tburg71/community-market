@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { AuctionServiceError } from "@/lib/auction/errors";
 import {
@@ -34,7 +36,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (error instanceof AuctionServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("auctions PATCH failed", error);
+    logApiRouteError("auctions PATCH failed", error);
     return NextResponse.json({ error: "Could not update bid" }, { status: 500 });
   }
 }
@@ -64,7 +66,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     if (error instanceof AuctionServiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("auctions DELETE failed", error);
+    logApiRouteError("auctions DELETE failed", error);
     return NextResponse.json({ error: "Could not cancel bid" }, { status: 500 });
   }
 }

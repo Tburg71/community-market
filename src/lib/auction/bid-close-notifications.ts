@@ -1,23 +1,11 @@
-import { prisma } from "@/lib/db";
-import { resolveAppBaseUrl } from "@/lib/sms/app-base-url";
+import { loadTransactionalSmsTarget } from "@/lib/sms/person-phone";
 import { sendTransactionalSms } from "@/lib/sms/send-transactional";
-
-import { formatBidMoney } from "@/lib/bid/types";
-
-function formatHours(hours: number): string {
-  return hours === 1 ? "1h" : `${hours}h`;
-}
-
-async function loadPersonPhone(personId: string): Promise<string | null> {
-  const row = await prisma.person.findUnique({
-    where: { id: personId },
-    select: { phoneE164: true, smsOptIn: true },
-  });
-  if (!row?.phoneE164?.trim() || row.smsOptIn === false) {
-    return null;
-  }
-  return row.phoneE164.trim();
-}
+import {
+  renderBidClosedNextProvisionalBody,
+  renderBidClosedNoWinnerBody,
+  renderBidClosedProvisionalWinnerBody,
+} from "@/lib/sms/templates";
+import { SMS_TEMPLATE_KEYS } from "@/lib/sms/templates/keys";
 
 /** §8.2 — bid closed provisional winner. */
 export async function notifyProvisionalBidWinner(input: {
@@ -27,14 +15,21 @@ export async function notifyProvisionalBidWinner(input: {
   amountCents: number;
   confirmWindowHours: number;
 }): Promise<void> {
-  const phone = await loadPersonPhone(input.memberId);
-  if (!phone) return;
+  const target = await loadTransactionalSmsTarget(input.memberId);
+  if (!target) return;
 
-  const link = `${resolveAppBaseUrl()}/bid/${input.bidId}`;
-  const amount = formatBidMoney(input.amountCents);
-  const windowLabel = formatHours(input.confirmWindowHours);
-  const body = `You won the bid for ${input.productName} at ${amount}! Confirm within ${windowLabel}: ${link}`;
-  await sendTransactionalSms({ to: phone, body });
+  const body = renderBidClosedProvisionalWinnerBody({
+    productName: input.productName,
+    amountCents: input.amountCents,
+    confirmWindowHours: input.confirmWindowHours,
+    bidId: input.bidId,
+  });
+  await sendTransactionalSms({
+    to: target.phone,
+    personId: target.personId,
+    templateKey: SMS_TEMPLATE_KEYS.bidClosedProvisionalWinner,
+    body,
+  });
 }
 
 /** §8.2 — previous winner lapsed; next bidder is provisional. */
@@ -45,14 +40,21 @@ export async function notifyNextProvisionalBidWinner(input: {
   amountCents: number;
   confirmWindowHours: number;
 }): Promise<void> {
-  const phone = await loadPersonPhone(input.memberId);
-  if (!phone) return;
+  const target = await loadTransactionalSmsTarget(input.memberId);
+  if (!target) return;
 
-  const link = `${resolveAppBaseUrl()}/bid/${input.bidId}`;
-  const amount = formatBidMoney(input.amountCents);
-  const windowLabel = formatHours(input.confirmWindowHours);
-  const body = `The previous winner didn't confirm. You're the provisional winner for ${input.productName} at ${amount}. Confirm within ${windowLabel}: ${link}`;
-  await sendTransactionalSms({ to: phone, body });
+  const body = renderBidClosedNextProvisionalBody({
+    productName: input.productName,
+    amountCents: input.amountCents,
+    confirmWindowHours: input.confirmWindowHours,
+    bidId: input.bidId,
+  });
+  await sendTransactionalSms({
+    to: target.phone,
+    personId: target.personId,
+    templateKey: SMS_TEMPLATE_KEYS.bidClosedNextProvisional,
+    body,
+  });
 }
 
 /** §8.2 — bid closed with no winner (producer). */
@@ -61,10 +63,17 @@ export async function notifyProducerBidNoWinner(input: {
   productName: string;
   batchId: string;
 }): Promise<void> {
-  const phone = await loadPersonPhone(input.producerId);
-  if (!phone) return;
+  const target = await loadTransactionalSmsTarget(input.producerId);
+  if (!target) return;
 
-  const link = `${resolveAppBaseUrl()}/producer/batches/${input.batchId}`;
-  const body = `Your bid for ${input.productName} ended with no winner. ${link}`;
-  await sendTransactionalSms({ to: phone, body });
+  const body = renderBidClosedNoWinnerBody({
+    productName: input.productName,
+    batchId: input.batchId,
+  });
+  await sendTransactionalSms({
+    to: target.phone,
+    personId: target.personId,
+    templateKey: SMS_TEMPLATE_KEYS.bidClosedNoWinner,
+    body,
+  });
 }

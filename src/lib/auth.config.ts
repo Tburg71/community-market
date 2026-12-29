@@ -1,12 +1,30 @@
 import type { RoleKind } from "@prisma/client";
 import type { NextAuthConfig } from "next-auth";
 
+const useSecureCookies = process.env.NODE_ENV === "production";
+
+const sessionCookieOptions = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  path: "/",
+  secure: useSecureCookies,
+};
+
 export const authConfig = {
   pages: {
     signIn: "/signin",
   },
   session: {
     strategy: "jwt",
+  },
+  cookies: {
+    sessionToken: { options: sessionCookieOptions },
+    callbackUrl: { options: sessionCookieOptions },
+    csrfToken: { options: sessionCookieOptions },
+    pkceCodeVerifier: { options: sessionCookieOptions },
+    state: { options: sessionCookieOptions },
+    nonce: { options: sessionCookieOptions },
+    webauthnChallenge: { options: sessionCookieOptions },
   },
   callbacks: {
     jwt({ token, user }) {

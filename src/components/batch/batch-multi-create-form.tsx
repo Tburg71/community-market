@@ -8,10 +8,20 @@ import { useEffect, useMemo, useState } from "react";
 import { validateBatchCreateScheduleClient } from "@/lib/batch/batch-schedule";
 import {
   buildMultiBatchPreview,
-  type MultiBatchPreviewRow,
+  multiBatchPreviewRowReactKey,
+  type MultiBatchPreviewRowKeyed,
 } from "@/lib/batch/multi-batch-preview";
+import {
+  computeMtoOfferingListingSchedule,
+  zonedDateTimeToUtc,
+} from "@/lib/batch/batch-schedule";
 import { timezoneForUsState } from "@/lib/batch/state-timezone";
 import type { MultiBatchFrequency } from "@/lib/batch/multi-batch-dates";
+import { closePatternAfterCapacitySharingToggle } from "@/lib/batch/multi-batch-close-pattern";
+import type {
+  MtoListingClosePattern,
+  PickupDerivedClosePattern,
+} from "@/lib/batch/types";
 import { PICKUP_DAYS_OF_WEEK, type PickupDayOfWeek } from "@/lib/pickup-location/types";
 import { TextField } from "@/components/ui/text-field";
 
@@ -62,7 +72,7 @@ function addDaysYmd(base: string, days: number): string {
 }
 
 function formatPreviewPickup(
-  row: MultiBatchPreviewRow,
+  row: MultiBatchPreviewRowKeyed,
   timeZone: string,
 ): string {
   if (!row.pickupStart) return row.pickupDate;
@@ -89,6 +99,10 @@ export function BatchMultiCreateForm({
   const [productId, setProductId] = useState(
     initialProductId ?? products[0]?.id ?? "",
   );
+  const [capacitySharing, setCapacitySharing] = useState(false);
+  const [locationIds, setLocationIds] = useState<string[]>(() =>
+    locations.slice(0, 2).map((l) => l.id),
+  );
   const [pickupLocationId, setPickupLocationId] = useState(
     locations[0]?.id ?? "",
   );
@@ -103,9 +117,12 @@ export function BatchMultiCreateForm({
     "wednesday",
     "friday",
   ]);
-  const [closePattern, setClosePattern] = useState<"24h_before" | "12h_before">(
-    "24h_before",
-  );
+  const [closePattern, setClosePattern] = useState<
+    PickupDerivedClosePattern | MtoListingClosePattern
+  >("24h_before");
+  const [leadTimeDays, setLeadTimeDays] = useState("3");
+  const [maxUnitsPerPickupDay, setMaxUnitsPerPickupDay] = useState("");
+  const [maxPickupDaysAhead, setMaxPickupDaysAhead] = useState("");
   const [openAtLocal, setOpenAtLocal] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -122,9 +139,128 @@ export function BatchMultiCreateForm({
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }, [openAtLocal]);
 
+  const rovingLocations = useMemo(
+    () => locations.filter((l) => locationIds.includes(l.id)),
+    [locations, locationIds],
+  );
+
+  const isMto = mode === "made_to_order";
+
   const preview = useMemo(() => {
-    if (!selectedLocation || !fromDate || !toDate || fromDate > toDate) {
-      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+    if (!fromDate || !toDate || fromDate > toDate) {
+      return {
+        preview: [] as MultiBatchPreviewRowKeyed[],
+        validCount: 0,
+        skippedCount: 0,
+      };
+    }
+    if (isMto && !capacitySharing) {
+      if (!selectedLocation) {
+        return {
+          preview: [] as MultiBatchPreviewRowKeyed[],
+          validCount: 0,
+          skippedCount: 0,
+        };
+      }
+      try {
+        const timeZone = timezoneForUsState(selectedLocation.usState);
+        const [fy, fm, fd] = fromDate.split("-").map(Number);
+        const [ty, tm, td] = toDate.split("-").map(Number);
+        const listing = computeMtoOfferingListingSchedule({
+          usState: selectedLocation.usState,
+          closePattern: "explicit",
+          explicitCloseAt: zonedDateTimeToUtc(ty, tm, td, 23, 59, timeZone),
+          openAt:
+            sharedOpenAt ?? zonedDateTimeToUtc(fy, fm, fd, 0, 0, timeZone),
+          now: new Date(),
+        });
+        return {
+          preview: [
+            {
+              pickupDate: fromDate,
+              dayOfWeek: "monday" as const,
+              valid: true,
+              warning: null,
+              error: null,
+              openAt: listing.openAt.toISOString(),
+              closeAt: listing.closeAt.toISOString(),
+              pickupStart: null,
+              pickupEnd: null,
+            },
+          ],
+          validCount: 1,
+          skippedCount: 0,
+        };
+      } catch {
+        return {
+          preview: [] as MultiBatchPreviewRowKeyed[],
+          validCount: 0,
+          skippedCount: 0,
+        };
+      }
+    }
+    if (capacitySharing) {
+      if (rovingLocations.length < 2) {
+        return {
+          preview: [] as MultiBatchPreviewRowKeyed[],
+          validCount: 0,
+          skippedCount: 0,
+        };
+      }
+      if (isMto) {
+        return {
+          preview: rovingLocations.map((loc) => ({
+            pickupDate: fromDate,
+            dayOfWeek: "monday" as const,
+            valid: true,
+            warning: null,
+            error: null,
+            openAt: null,
+            closeAt: null,
+            pickupStart: null,
+            pickupEnd: null,
+            pickupLocationId: loc.id,
+          })),
+          validCount: rovingLocations.length,
+          skippedCount: 0,
+        };
+      }
+      let previewRows: MultiBatchPreviewRowKeyed[] = [];
+      let validCount = 0;
+      let skippedCount = 0;
+      for (const loc of rovingLocations) {
+        try {
+          const built = buildMultiBatchPreview({
+            fromDate,
+            toDate,
+            frequency,
+            specificDays:
+              frequency === "specific_days" ? specificDays : undefined,
+            closePattern: closePattern as PickupDerivedClosePattern,
+            pickupHours: loc.pickupHours,
+            usState: loc.usState,
+            openAt: sharedOpenAt,
+          });
+          previewRows = previewRows.concat(
+            built.preview.map((row) => ({
+              ...row,
+              pickupLocationId: loc.id,
+            })),
+          );
+          validCount += built.validCount;
+          skippedCount += built.skippedCount;
+        } catch {
+          /* skip location */
+        }
+      }
+      return { preview: previewRows, validCount, skippedCount };
+    }
+    if (!selectedLocation) {
+      return {
+        preview: [] as MultiBatchPreviewRowKeyed[],
+        validCount: 0,
+        skippedCount: 0,
+      };
     }
     try {
       return buildMultiBatchPreview({
@@ -133,15 +269,22 @@ export function BatchMultiCreateForm({
         frequency,
         specificDays:
           frequency === "specific_days" ? specificDays : undefined,
-        closePattern,
+        closePattern: closePattern as PickupDerivedClosePattern,
         pickupHours: selectedLocation.pickupHours,
         usState: selectedLocation.usState,
         openAt: sharedOpenAt,
       });
     } catch {
-      return { preview: [] as MultiBatchPreviewRow[], validCount: 0, skippedCount: 0 };
+      return {
+        preview: [] as MultiBatchPreviewRowKeyed[],
+        validCount: 0,
+        skippedCount: 0,
+      };
     }
   }, [
+    capacitySharing,
+    isMto,
+    rovingLocations,
     selectedLocation,
     fromDate,
     toDate,
@@ -150,6 +293,12 @@ export function BatchMultiCreateForm({
     closePattern,
     sharedOpenAt,
   ]);
+
+  function toggleRovingLocation(id: string) {
+    setLocationIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
 
   useEffect(() => {
     setSubmitError(null);
@@ -186,7 +335,7 @@ export function BatchMultiCreateForm({
       }
     }
 
-    if (selectedLocation && preview.preview.length > 0) {
+    if (!isMto && selectedLocation && preview.preview.length > 0) {
       const sampleDate =
         preview.preview.find((row) => row.valid)?.pickupDate ??
         preview.preview[0]?.pickupDate;
@@ -195,7 +344,7 @@ export function BatchMultiCreateForm({
           pickupDate: sampleDate,
           pickupHours: selectedLocation.pickupHours,
           usState: selectedLocation.usState,
-          closePattern,
+          closePattern: closePattern as PickupDerivedClosePattern,
           openAtLocal,
         });
         if (clientErrors.openAt) {
@@ -205,7 +354,31 @@ export function BatchMultiCreateForm({
       }
     }
 
-    if (preview.validCount === 0) {
+    if (isMto) {
+      const parsedLead = Number.parseInt(leadTimeDays, 10);
+      if (!Number.isFinite(parsedLead) || parsedLead < 0) {
+        setFieldErrors({ leadTimeDays: "Enter a valid lead time in days" });
+        return;
+      }
+      if (maxUnitsPerPickupDay.trim() !== "") {
+        const cap = Number.parseInt(maxUnitsPerPickupDay, 10);
+        if (!Number.isFinite(cap) || cap < 1) {
+          setFieldErrors({
+            maxUnitsPerPickupDay: "Must be at least 1 when set",
+          });
+          return;
+        }
+      }
+      if (maxPickupDaysAhead.trim() !== "") {
+        const horizon = Number.parseInt(maxPickupDaysAhead, 10);
+        if (!Number.isFinite(horizon) || horizon < 1) {
+          setFieldErrors({
+            maxPickupDaysAhead: "Must be at least 1 when set",
+          });
+          return;
+        }
+      }
+    } else if (preview.validCount === 0) {
       setSubmitError(
         "No valid batches in this range. Adjust dates, open time, or close-time pattern.",
       );
@@ -216,21 +389,40 @@ export function BatchMultiCreateForm({
 
     const body: Record<string, unknown> = {
       productId,
-      pickupLocationId,
       mode,
-      fromDate,
-      toDate,
-      frequency,
       closePattern,
     };
 
+    if (isMto) {
+      body.leadTimeDays = Number.parseInt(leadTimeDays, 10);
+      if (maxUnitsPerPickupDay.trim() !== "") {
+        body.maxUnitsPerPickupDay = Number.parseInt(maxUnitsPerPickupDay, 10);
+      }
+      if (maxPickupDaysAhead.trim() !== "") {
+        body.maxPickupDaysAhead = Number.parseInt(maxPickupDaysAhead, 10);
+      }
+      if (!capacitySharing) {
+        body.fromDate = fromDate;
+        body.toDate = toDate;
+      }
+    } else {
+      body.fromDate = fromDate;
+      body.toDate = toDate;
+      body.frequency = frequency;
+    }
+
+    if (capacitySharing) {
+      body.capacitySharing = true;
+      body.locationIds = locationIds;
+    } else {
+      body.pickupLocationId = pickupLocationId;
+    }
+
     if (mode === "batch") {
-      body.productionQuantity = Number(productionQuantity);
-    } else if (productionQuantity.trim() !== "") {
       body.productionQuantity = Number(productionQuantity);
     }
 
-    if (frequency === "specific_days") {
+    if (!isMto && frequency === "specific_days") {
       body.specificDays = specificDays;
     }
 
@@ -310,15 +502,46 @@ export function BatchMultiCreateForm({
             type="radio"
             name="multiBatchMode"
             checked={mode === "made_to_order"}
-            onChange={() => setMode("made_to_order")}
+            onChange={() => {
+              setMode("made_to_order");
+              setClosePattern((prev) =>
+                capacitySharing
+                  ? closePatternAfterCapacitySharingToggle(
+                      true,
+                      "made_to_order",
+                      prev,
+                    )
+                  : "24h_before",
+              );
+            }}
           />
           <span className="text-sm">Made to order</span>
         </label>
       </fieldset>
 
+      <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+        <input
+          type="checkbox"
+          checked={capacitySharing}
+          onChange={(e) => {
+            const checked = e.target.checked;
+            setCapacitySharing(checked);
+            setClosePattern((prev) =>
+              closePatternAfterCapacitySharingToggle(checked, mode, prev),
+            );
+          }}
+          disabled={locations.length < 2}
+        />
+        <span className="text-sm">
+          Multiple locations, shared total quantity (roving pickup)
+        </span>
+      </label>
+
       {mode === "batch" ? (
         <TextField
-          label="Quantity per batch"
+          label={
+            capacitySharing ? "Total quantity (shared pool)" : "Quantity per batch"
+          }
           name="productionQuantity"
           required
           inputMode="numeric"
@@ -326,106 +549,163 @@ export function BatchMultiCreateForm({
           onChange={(e) => setProductionQuantity(e.target.value)}
         />
       ) : (
-        <TextField
-          label="Safety cap per batch (optional)"
-          name="productionQuantity"
-          inputMode="numeric"
-          value={productionQuantity}
-          onChange={(e) => setProductionQuantity(e.target.value)}
-        />
+        <>
+          <TextField
+            label="Lead time (days)"
+            name="leadTimeDays"
+            required
+            inputMode="numeric"
+            value={leadTimeDays}
+            onChange={(e) => setLeadTimeDays(e.target.value)}
+            error={fieldErrors.leadTimeDays}
+          />
+          <p className="text-sm text-neutral-600">
+            Members can pick up earliest this many calendar days after they
+            order.
+          </p>
+          <TextField
+            label="Max units per pickup day (optional)"
+            name="maxUnitsPerPickupDay"
+            inputMode="numeric"
+            value={maxUnitsPerPickupDay}
+            onChange={(e) => setMaxUnitsPerPickupDay(e.target.value)}
+            error={fieldErrors.maxUnitsPerPickupDay}
+          />
+          <TextField
+            label="Max pickup days ahead (optional)"
+            name="maxPickupDaysAhead"
+            inputMode="numeric"
+            value={maxPickupDaysAhead}
+            onChange={(e) => setMaxPickupDaysAhead(e.target.value)}
+            error={fieldErrors.maxPickupDaysAhead}
+          />
+          <p className="text-sm text-neutral-600">
+            Leave blank to use the community default (60 days).
+          </p>
+        </>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <TextField
-          label="From"
-          name="fromDate"
-          type="date"
-          required
-          value={fromDate}
-          onChange={(e) => setFromDate(e.target.value)}
-        />
-        <TextField
-          label="To"
-          name="toDate"
-          type="date"
-          required
-          value={toDate}
-          onChange={(e) => setToDate(e.target.value)}
-        />
-      </div>
-
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-semibold">Frequency</legend>
-        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
-          <input
-            type="radio"
-            name="frequency"
-            checked={frequency === "daily"}
-            onChange={() => setFrequency("daily")}
+      {!isMto || !capacitySharing ? (
+        <div className="grid grid-cols-2 gap-3">
+          <TextField
+            label={isMto ? "Listing from" : "From"}
+            name="fromDate"
+            type="date"
+            required
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
           />
-          <span className="text-sm">Daily</span>
-        </label>
-        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
-          <input
-            type="radio"
-            name="frequency"
-            checked={frequency === "weekdays"}
-            onChange={() => setFrequency("weekdays")}
+          <TextField
+            label={isMto ? "Listing to" : "To"}
+            name="toDate"
+            type="date"
+            required
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
           />
-          <span className="text-sm">Weekdays (Mon–Fri)</span>
-        </label>
-        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
-          <input
-            type="radio"
-            name="frequency"
-            checked={frequency === "specific_days"}
-            onChange={() => setFrequency("specific_days")}
-          />
-          <span className="text-sm">Specific days</span>
-        </label>
-      </fieldset>
-
-      {frequency === "specific_days" ? (
-        <div className="flex flex-wrap gap-2">
-          {PICKUP_DAYS_OF_WEEK.map((day) => (
-            <button
-              key={day}
-              type="button"
-              className={`min-h-11 min-w-11 rounded-md border px-3 text-sm font-semibold ${
-                specificDays.includes(day)
-                  ? "border-primary bg-primary-tint text-primary"
-                  : "border-neutral-200 bg-white text-neutral-800"
-              }`}
-              onClick={() => toggleDay(day)}
-            >
-              {DAY_LABELS[day]}
-            </button>
-          ))}
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor="multiPickupLocation" className="text-sm font-semibold">
-          Pickup location
-        </label>
-        <select
-          id="multiPickupLocation"
-          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
-          value={pickupLocationId}
-          onChange={(e) => setPickupLocationId(e.target.value)}
-        >
+      {!isMto ? (
+        <>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-semibold">Frequency</legend>
+            <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+              <input
+                type="radio"
+                name="frequency"
+                checked={frequency === "daily"}
+                onChange={() => setFrequency("daily")}
+              />
+              <span className="text-sm">Daily</span>
+            </label>
+            <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+              <input
+                type="radio"
+                name="frequency"
+                checked={frequency === "weekdays"}
+                onChange={() => setFrequency("weekdays")}
+              />
+              <span className="text-sm">Weekdays (Mon–Fri)</span>
+            </label>
+            <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+              <input
+                type="radio"
+                name="frequency"
+                checked={frequency === "specific_days"}
+                onChange={() => setFrequency("specific_days")}
+              />
+              <span className="text-sm">Specific days</span>
+            </label>
+          </fieldset>
+
+          {frequency === "specific_days" ? (
+            <div className="flex flex-wrap gap-2">
+              {PICKUP_DAYS_OF_WEEK.map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  className={`min-h-11 min-w-11 rounded-md border px-3 text-sm font-semibold ${
+                    specificDays.includes(day)
+                      ? "border-primary bg-primary-tint text-primary"
+                      : "border-neutral-200 bg-white text-neutral-800"
+                  }`}
+                  onClick={() => toggleDay(day)}
+                >
+                  {DAY_LABELS[day]}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {capacitySharing ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-semibold">
+            Pickup locations ({locationIds.length} selected)
+          </legend>
           {locations.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label ?? l.city}
-            </option>
+            <label
+              key={l.id}
+              className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3"
+            >
+              <input
+                type="checkbox"
+                checked={locationIds.includes(l.id)}
+                onChange={() => toggleRovingLocation(l.id)}
+              />
+              <span className="text-sm">{l.label ?? l.city}</span>
+            </label>
           ))}
-        </select>
-        {selectedLocation ? (
-          <p className="text-sm text-neutral-600">
-            Pickup hours: {selectedLocation.hoursLabel}
-          </p>
-        ) : null}
-      </div>
+          {locationIds.length < 2 ? (
+            <p className="text-sm text-amber-800">Select at least two locations.</p>
+          ) : null}
+        </fieldset>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="multiPickupLocation" className="text-sm font-semibold">
+            Pickup location
+          </label>
+          <select
+            id="multiPickupLocation"
+            className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+            value={pickupLocationId}
+            onChange={(e) => setPickupLocationId(e.target.value)}
+          >
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label ?? l.city}
+              </option>
+            ))}
+          </select>
+          {selectedLocation ? (
+            <p className="text-sm text-neutral-600">
+              Pickup hours: {selectedLocation.hoursLabel}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       {mismatchDays.length > 0 ? (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -449,26 +729,59 @@ export function BatchMultiCreateForm({
         </p>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor="multiClosePattern" className="text-sm font-semibold">
-          Orders close
-        </label>
-        <select
-          id="multiClosePattern"
-          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
-          value={closePattern}
-          onChange={(e) =>
-            setClosePattern(e.target.value as "24h_before" | "12h_before")
-          }
-        >
-          <option value="24h_before">24 hours before pickup</option>
-          <option value="12h_before">12 hours before pickup</option>
-        </select>
-      </div>
+      {isMto && capacitySharing ? (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="multiClosePattern" className="text-sm font-semibold">
+            Listing closes
+          </label>
+          <select
+            id="multiClosePattern"
+            className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+            value={closePattern}
+            onChange={(e) =>
+              setClosePattern(e.target.value as MtoListingClosePattern)
+            }
+          >
+            <option value="7d_after_open">7 days after listing opens</option>
+            <option value="30d_after_open">30 days after listing opens</option>
+            <option value="60d_after_open">60 days after listing opens</option>
+            <option value="90d_after_open">90 days after listing opens</option>
+          </select>
+        </div>
+      ) : !isMto ? (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="multiClosePattern" className="text-sm font-semibold">
+            Orders close
+          </label>
+          <select
+            id="multiClosePattern"
+            className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+            value={closePattern}
+            onChange={(e) =>
+              setClosePattern(e.target.value as PickupDerivedClosePattern)
+            }
+          >
+            <option value="24h_before">24 hours before pickup</option>
+            <option value="12h_before">12 hours before pickup</option>
+          </select>
+        </div>
+      ) : (
+        <p className="text-sm text-neutral-600">
+          Listing closes at the end of the &quot;Listing to&quot; date in your
+          pickup location&apos;s timezone.
+        </p>
+      )}
 
       <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-3">
         <h2 className="text-sm font-semibold text-neutral-900">
-          Preview ({preview.validCount} valid
+          Preview
+          {capacitySharing && mode === "batch" ? (
+            <span className="font-normal text-neutral-600">
+              {" "}
+              · {productionQuantity || "?"} units total across pickups
+            </span>
+          ) : null}{" "}
+          ({preview.validCount} valid
           {preview.skippedCount > 0
             ? `, ${preview.skippedCount} skipped`
             : ""}
@@ -476,13 +789,15 @@ export function BatchMultiCreateForm({
         </h2>
         {preview.preview.length === 0 ? (
           <p className="text-sm text-neutral-600">
-            Choose dates to preview batches.
+            {isMto
+              ? "Choose listing dates to preview."
+              : "Choose dates to preview batches."}
           </p>
         ) : (
           <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto">
             {preview.preview.map((row) => (
               <li
-                key={row.pickupDate}
+                key={multiBatchPreviewRowReactKey(row)}
                 className={`rounded-md px-2 py-2 text-sm ${
                   row.valid
                     ? "bg-neutral-50 text-neutral-800"
@@ -490,7 +805,23 @@ export function BatchMultiCreateForm({
                 }`}
               >
                 <p className="font-medium">
-                  {formatPreviewPickup(row, timeZone)}
+                  {isMto
+                    ? capacitySharing
+                      ? `Made-to-order offering · ${
+                          locations.find(
+                            (l) =>
+                              l.id ===
+                              (row as MultiBatchPreviewRowKeyed).pickupLocationId,
+                          )?.label ??
+                          locations.find(
+                            (l) =>
+                              l.id ===
+                              (row as MultiBatchPreviewRowKeyed).pickupLocationId,
+                          )?.city ??
+                          "Location"
+                        }`
+                      : "Made-to-order offering"
+                    : formatPreviewPickup(row, timeZone)}
                 </p>
                 {row.valid && row.openAt ? (
                   <p className="text-neutral-600">
@@ -538,13 +869,18 @@ export function BatchMultiCreateForm({
           submitting ||
           preview.validCount === 0 ||
           products.length === 0 ||
-          locations.length === 0
+          locations.length === 0 ||
+          (capacitySharing && locationIds.length < 2)
         }
         className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
       >
         {submitting
           ? "Creating…"
-          : `Create ${preview.validCount} batch${preview.validCount === 1 ? "" : "es"}`}
+          : isMto
+            ? capacitySharing
+              ? `Create ${preview.validCount} offering${preview.validCount === 1 ? "" : "s"}`
+              : "Create offering"
+            : `Create ${preview.validCount} batch${preview.validCount === 1 ? "" : "es"}`}
       </button>
 
       <p className="text-center text-sm text-neutral-600">

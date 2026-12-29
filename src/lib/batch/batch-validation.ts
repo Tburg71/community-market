@@ -7,7 +7,15 @@ import {
   MULTI_BATCH_FREQUENCIES,
   countCalendarDaysInclusive,
 } from "./multi-batch-dates";
-import { CLOSE_TIME_PATTERNS } from "./types";
+import {
+  CLOSE_TIME_PATTERNS,
+  MTO_LISTING_CLOSE_PATTERNS,
+  MTO_LEAD_TIME_REQUIRED_MESSAGE,
+  MTO_PICKUP_DATE_FORBIDDEN_MESSAGE,
+  MTO_LISTING_CLOSE_PATTERN_INVALID_MESSAGE,
+  MTO_PICKUP_WINDOW_OVERRIDE_FORBIDDEN_MESSAGE,
+  PICKUP_DERIVED_CLOSE_PATTERNS,
+} from "./types";
 
 const pickupWindowOverrideSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("arrange_directly") }),
@@ -18,20 +26,107 @@ const pickupWindowOverrideSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-const batchCreateBodySchema = z.object({
-  productId: z.string().trim().min(1),
-  pickupLocationId: z.string().trim().min(1),
-  mode: z.nativeEnum(BatchMode),
-  productionQuantity: z.number().int().positive().optional().nullable(),
-  pickupDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD for pickup date"),
-  closePattern: z.enum(CLOSE_TIME_PATTERNS),
-  closeAt: z.string().datetime().optional().nullable(),
-  pickupWindowOverride: pickupWindowOverrideSchema.optional().nullable(),
-  openAt: z.string().datetime().optional().nullable(),
-  notes: z.string().max(2000).optional().nullable(),
-});
+const ymdSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD for pickup date");
+
+const batchCreateBodySchema = z
+  .object({
+    productId: z.string().trim().min(1),
+    pickupLocationId: z.string().trim().min(1),
+    mode: z.nativeEnum(BatchMode),
+    productionQuantity: z.number().int().positive().optional().nullable(),
+    pickupDate: ymdSchema.optional().nullable(),
+    leadTimeDays: z.number().int().min(0).optional(),
+    maxUnitsPerPickupDay: z.number().int().positive().optional().nullable(),
+    maxPickupDaysAhead: z.number().int().positive().optional().nullable(),
+    closePattern: z.enum(CLOSE_TIME_PATTERNS),
+    closeAt: z.string().datetime().optional().nullable(),
+    pickupWindowOverride: pickupWindowOverrideSchema.optional().nullable(),
+    openAt: z.string().datetime().optional().nullable(),
+    notes: z.string().max(2000).optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.mode === "batch") {
+      if (!data.pickupDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Pickup date is required for batch mode",
+          path: ["pickupDate"],
+        });
+      }
+      if (
+        data.closePattern !== "24h_before" &&
+        data.closePattern !== "12h_before" &&
+        data.closePattern !== "explicit"
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid close pattern for batch mode",
+          path: ["closePattern"],
+        });
+      }
+      if (data.leadTimeDays != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Lead time applies to made-to-order offerings only",
+          path: ["leadTimeDays"],
+        });
+      }
+      if (data.maxUnitsPerPickupDay != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Max units per pickup day applies to made-to-order only",
+          path: ["maxUnitsPerPickupDay"],
+        });
+      }
+      if (data.maxPickupDaysAhead != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Max pickup days ahead applies to made-to-order only",
+          path: ["maxPickupDaysAhead"],
+        });
+      }
+    } else {
+      if (data.pickupDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: MTO_PICKUP_DATE_FORBIDDEN_MESSAGE,
+          path: ["pickupDate"],
+        });
+      }
+      if (data.leadTimeDays == null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: MTO_LEAD_TIME_REQUIRED_MESSAGE,
+          path: ["leadTimeDays"],
+        });
+      }
+      const mtoClose = MTO_LISTING_CLOSE_PATTERNS as readonly string[];
+      if (!mtoClose.includes(data.closePattern)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: MTO_LISTING_CLOSE_PATTERN_INVALID_MESSAGE,
+          path: ["closePattern"],
+        });
+      }
+      if (data.pickupWindowOverride) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: MTO_PICKUP_WINDOW_OVERRIDE_FORBIDDEN_MESSAGE,
+          path: ["pickupWindowOverride"],
+        });
+      }
+      if (data.productionQuantity != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Made-to-order offerings use per-day caps; listing capacity is computed from the listing window.",
+          path: ["productionQuantity"],
+        });
+      }
+    }
+  });
 
 export type BatchCreateBody = z.infer<typeof batchCreateBodySchema>;
 
@@ -48,16 +143,73 @@ const batchPatchBodySchema = z
 
 export type BatchPatchBody = z.infer<typeof batchPatchBodySchema>;
 
-const wizardBatchBodySchema = z.object({
-  productId: z.string().trim().min(1),
-  pickupLocationId: z.string().trim().min(1),
-  mode: z.nativeEnum(BatchMode),
-  productionQuantity: z.number().int().positive().optional().nullable(),
-  pickupDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD for pickup date"),
-  closePattern: z.enum(["24h_before", "12h_before"]),
-});
+const wizardBatchBodySchema = z
+  .object({
+    productId: z.string().trim().min(1),
+    pickupLocationId: z.string().trim().min(1),
+    mode: z.nativeEnum(BatchMode),
+    productionQuantity: z.number().int().positive().optional().nullable(),
+    pickupDate: ymdSchema.optional().nullable(),
+    leadTimeDays: z.number().int().min(0).optional(),
+    maxUnitsPerPickupDay: z.number().int().positive().optional().nullable(),
+    maxPickupDaysAhead: z.number().int().positive().optional().nullable(),
+    closePattern: z.enum([
+      ...PICKUP_DERIVED_CLOSE_PATTERNS.filter((p) => p !== "explicit"),
+      ...MTO_LISTING_CLOSE_PATTERNS.filter((p) => p !== "explicit"),
+    ] as [
+      "24h_before",
+      "12h_before",
+      "7d_after_open",
+      "30d_after_open",
+      "60d_after_open",
+      "90d_after_open",
+    ]),
+    closeAt: z.string().datetime().optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.mode === "batch") {
+      if (!data.pickupDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Pickup date is required for batch mode",
+          path: ["pickupDate"],
+        });
+      }
+      if (
+        data.closePattern !== "24h_before" &&
+        data.closePattern !== "12h_before"
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid close pattern for batch mode",
+          path: ["closePattern"],
+        });
+      }
+    } else {
+      if (data.pickupDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: MTO_PICKUP_DATE_FORBIDDEN_MESSAGE,
+          path: ["pickupDate"],
+        });
+      }
+      if (data.leadTimeDays == null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: MTO_LEAD_TIME_REQUIRED_MESSAGE,
+          path: ["leadTimeDays"],
+        });
+      }
+      const mtoWizard = ["7d_after_open", "30d_after_open", "60d_after_open", "90d_after_open"];
+      if (!mtoWizard.includes(data.closePattern)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: MTO_LISTING_CLOSE_PATTERN_INVALID_MESSAGE,
+          path: ["closePattern"],
+        });
+      }
+    }
+  });
 
 export type WizardBatchBody = z.infer<typeof wizardBatchBodySchema>;
 
@@ -143,43 +295,160 @@ export function parseWizardBatchBody(data: unknown) {
   return { ok: true as const, value: parsed.data };
 }
 
-const ymdSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD for date");
+const multiBatchClosePatternSchema = z.enum([
+  "24h_before",
+  "12h_before",
+  ...MTO_LISTING_CLOSE_PATTERNS,
+]);
 
 const multiBatchBodySchema = z
   .object({
     productId: z.string().trim().min(1),
-    pickupLocationId: z.string().trim().min(1),
+    pickupLocationId: z.string().trim().min(1).optional(),
     mode: z.nativeEnum(BatchMode),
     productionQuantity: z.number().int().positive().optional().nullable(),
-    fromDate: ymdSchema,
-    toDate: ymdSchema,
-    frequency: z.enum(MULTI_BATCH_FREQUENCIES),
+    fromDate: ymdSchema.optional(),
+    toDate: ymdSchema.optional(),
+    frequency: z.enum(MULTI_BATCH_FREQUENCIES).optional(),
     specificDays: z
       .array(z.enum(PICKUP_DAYS_OF_WEEK))
       .optional()
       .nullable(),
-    closePattern: z.enum(["24h_before", "12h_before"]),
+    closePattern: multiBatchClosePatternSchema,
+    closeAt: z.string().datetime().optional().nullable(),
     openAt: z.string().datetime().optional().nullable(),
     previewOnly: z.boolean().optional(),
+    capacitySharing: z.boolean().optional(),
+    locationIds: z.array(z.string().trim().min(1)).optional(),
+    leadTimeDays: z.number().int().min(0).optional(),
+    maxUnitsPerPickupDay: z.number().int().positive().optional().nullable(),
+    maxPickupDaysAhead: z.number().int().positive().optional().nullable(),
   })
   .superRefine((data, ctx) => {
-    if (data.toDate < data.fromDate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "End date must be on or after start date",
-        path: ["toDate"],
-      });
+    const sharing = data.capacitySharing === true;
+
+    if (!sharing) {
+      if (!data.pickupLocationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Pickup location is required",
+          path: ["pickupLocationId"],
+        });
+      }
+      if (data.mode === "made_to_order") {
+        if (data.leadTimeDays == null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: MTO_LEAD_TIME_REQUIRED_MESSAGE,
+            path: ["leadTimeDays"],
+          });
+        }
+        if (!data.fromDate || !data.toDate) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Listing date range is required",
+            path: ["fromDate"],
+          });
+        }
+        if (data.productionQuantity != null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Made-to-order offerings use per-day caps, not production quantity.",
+            path: ["productionQuantity"],
+          });
+        }
+      } else if (!data.fromDate || !data.toDate || !data.frequency) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Date range is required",
+          path: ["fromDate"],
+        });
+        return;
+      }
+      if (data.mode === "batch") {
+        if (
+          data.closePattern !== "24h_before" &&
+          data.closePattern !== "12h_before"
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Invalid close pattern for batch mode",
+            path: ["closePattern"],
+          });
+        }
+      }
+    } else {
+      if (!data.locationIds || data.locationIds.length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Select at least two pickup locations for shared capacity",
+          path: ["locationIds"],
+        });
+      }
+      if (data.mode === "batch") {
+        if (!data.fromDate || !data.toDate || !data.frequency) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Date range is required",
+            path: ["fromDate"],
+          });
+        }
+        if (
+          data.closePattern !== "24h_before" &&
+          data.closePattern !== "12h_before"
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Invalid close pattern for batch mode",
+            path: ["closePattern"],
+          });
+        }
+      } else {
+        if (data.leadTimeDays == null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: MTO_LEAD_TIME_REQUIRED_MESSAGE,
+            path: ["leadTimeDays"],
+          });
+        }
+        const mtoClose = MTO_LISTING_CLOSE_PATTERNS as readonly string[];
+        if (!mtoClose.includes(data.closePattern)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: MTO_LISTING_CLOSE_PATTERN_INVALID_MESSAGE,
+            path: ["closePattern"],
+          });
+        }
+        if (data.productionQuantity != null) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Made-to-order roving groups use per-day caps, not production quantity.",
+            path: ["productionQuantity"],
+          });
+        }
+      }
     }
-    const span = countCalendarDaysInclusive(data.fromDate, data.toDate);
-    if (span > 14) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Date range cannot exceed 14 days",
-        path: ["toDate"],
-      });
+
+    if (data.fromDate && data.toDate) {
+      if (data.toDate < data.fromDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "End date must be on or after start date",
+          path: ["toDate"],
+        });
+      }
+      const span = countCalendarDaysInclusive(data.fromDate, data.toDate);
+      if (span > 14) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Date range cannot exceed 14 days",
+          path: ["toDate"],
+        });
+      }
     }
+
     if (data.frequency === "specific_days") {
       if (!data.specificDays?.length) {
         ctx.addIssue({
@@ -193,17 +462,43 @@ const multiBatchBodySchema = z
 
 export type MultiBatchBody = z.infer<typeof multiBatchBodySchema>;
 
+export type RovingMultiBatchBody = MultiBatchBody & {
+  capacitySharing: true;
+  locationIds: string[];
+};
+
+export function isRovingMultiBatchBody(
+  body: MultiBatchBody,
+): body is RovingMultiBatchBody {
+  return body.capacitySharing === true && Array.isArray(body.locationIds);
+}
+
 export function parseMultiBatchBody(data: unknown) {
   const parsed = multiBatchBodySchema.safeParse(data);
   if (!parsed.success) {
     return { ok: false as const, error: parsed.error.flatten() };
   }
-  const qtyCheck = validateModeQuantity(
-    parsed.data.mode,
-    parsed.data.productionQuantity,
-  );
-  if (!qtyCheck.ok) {
-    return { ok: false as const, error: { fieldErrors: qtyCheck.fieldErrors } };
+  if (parsed.data.mode === "batch") {
+    const qtyCheck = validateModeQuantity(
+      parsed.data.mode,
+      parsed.data.productionQuantity,
+    );
+    if (!qtyCheck.ok) {
+      return { ok: false as const, error: { fieldErrors: qtyCheck.fieldErrors } };
+    }
+  }
+  if (
+    parsed.data.closePattern === "explicit" &&
+    !parsed.data.closeAt &&
+    parsed.data.capacitySharing &&
+    parsed.data.mode === "made_to_order"
+  ) {
+    return {
+      ok: false as const,
+      error: {
+        fieldErrors: { closeAt: ["Explicit close time is required"] },
+      },
+    };
   }
   return { ok: true as const, value: parsed.data };
 }

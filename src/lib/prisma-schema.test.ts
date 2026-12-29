@@ -17,6 +17,9 @@ const EXPECTED_TABLES = [
   "product_media",
   "product_channel",
   "batch",
+  "batch_capacity_pool",
+  "mto_offering_day_cap",
+  "mto_capacity_group_day_cap",
   "auction",
   "bid",
   "order",
@@ -32,13 +35,17 @@ const EXPECTED_TABLES = [
   "feedback_vote",
   "system_config",
   "admin_action",
+  "producer_application",
+  "dispute",
+  "sms_message",
+  "sms_marketing_digest_item",
 ] as const;
 
 const EXPECTED_ENUMS: Record<string, string[]> = {
   RoleKind: ["member", "producer", "admin", "founder"],
   TrustBadgeTier: ["new", "established", "trusted"],
   PickupLocationStatus: ["active", "removed"],
-  ProductStatus: ["active", "paused"],
+  ProductStatus: ["draft", "active", "paused"],
   ProductGrouping: ["food", "livestock"],
   SizeUnit: [
     "g",
@@ -100,9 +107,11 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "qr",
     "producer_logo",
     "producer_profile_video",
+    "problem_report_screenshot",
   ],
   MediaUploadStatus: ["pending", "processing", "ready", "failed", "orphaned"],
   FeedbackStatus: ["open", "planned", "in_progress", "done", "declined"],
+  ProblemReportStatus: ["open", "investigating", "resolved", "closed"],
   AdminActionKind: [
     "producer_request_decision",
     "role_change",
@@ -112,9 +121,11 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "entity_cancellation",
     "trust_rating_void",
     "feedback_moderation",
+    "problem_report_moderation",
     "dispute_action",
     "system_config_change",
     "promotion_change",
+    "producer_cap_lifo_pause",
     "other",
   ],
   TargetEntityType: [
@@ -126,11 +137,25 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "order",
     "order_trust_rating",
     "feedback",
+    "problem_report",
     "dispute",
     "promotion",
     "system_config",
   ],
   ProducerPlanTier: ["free", "paid"],
+  ProducerApplicationStatus: ["pending", "approved", "denied"],
+  DisputeStatus: ["open", "investigating", "resolved", "dismissed"],
+  DisputeNoShowParty: ["buyer", "producer"],
+  SmsDirection: ["inbound", "outbound"],
+  SmsDeliveryStatus: ["queued", "deferred", "sent", "delivered", "failed"],
+  SmsCategory: ["transactional", "marketing", "compliance"],
+  SmsMarketingKind: [
+    "keyword_alert",
+    "product_subscription",
+    "batch_opening",
+    "digest",
+    "general",
+  ],
 };
 
 function loadSchemaSource(): string {
@@ -144,7 +169,7 @@ describe("prisma schema (static)", () => {
     for (const table of EXPECTED_TABLES) {
       expect(schema).toMatch(new RegExp(`@@map\\("${table}"\\)`));
     }
-    expect(EXPECTED_TABLES).toHaveLength(28);
+    expect(EXPECTED_TABLES).toHaveLength(35);
     expect(schema).not.toMatch(/ProductCapacity/);
     expect(schema).not.toMatch(/product_capacity/);
   });

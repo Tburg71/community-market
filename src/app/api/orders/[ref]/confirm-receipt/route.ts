@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireSession } from "@/lib/api/session-auth";
 import { confirmBuyerOrderReceipt } from "@/lib/order/confirm-order-receipt";
 import { OrderServiceError } from "@/lib/order/order-errors";
@@ -22,7 +24,7 @@ export async function POST(_request: Request, context: RouteContext) {
         { status: error.status },
       );
     }
-    console.error("confirm receipt error", error);
+    logApiRouteError("confirm receipt error", error);
     return NextResponse.json(
       { error: "Could not confirm receipt" },
       { status: 500 },

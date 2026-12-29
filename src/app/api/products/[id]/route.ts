@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import { parseProductPatchBody } from "@/lib/product/product-validation";
+import { isProducerCapacityError } from "@/lib/producer/capacity-errors";
 import {
   deleteProduct,
   getProducerProduct,
@@ -47,6 +50,9 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
     return NextResponse.json({ product });
   } catch (error) {
+    if (isProducerCapacityError(error)) {
+      return NextResponse.json(error.toJson(), { status: 422 });
+    }
     const status =
       typeof error === "object" &&
       error !== null &&
@@ -59,7 +65,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (status !== 500) {
       return NextResponse.json({ error: message }, { status });
     }
-    console.error("products PATCH failed", error);
+    logApiRouteError("products PATCH failed", error);
     return NextResponse.json({ error: "Could not update product" }, { status: 500 });
   }
 }

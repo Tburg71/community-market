@@ -3,24 +3,40 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OrderServiceError } from "./order-errors";
 import { ORDER_CANCEL_BLOCKED_MESSAGE } from "./order-member-display";
 
-const { releaseBatchStock, findFirst, updateMany, transaction } = vi.hoisted(
-  () => {
-    const releaseBatchStock = vi.fn();
-    const findFirst = vi.fn();
-    const updateMany = vi.fn();
-    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({ order: { updateMany } }),
-    );
-    return { releaseBatchStock, findFirst, updateMany, transaction };
-  },
-);
+const {
+  releaseBatchStock,
+  releaseMtoDayCapForOrderBatch,
+  findFirst,
+  updateMany,
+  transaction,
+} = vi.hoisted(() => {
+  const releaseBatchStock = vi.fn();
+  const releaseMtoDayCapForOrderBatch = vi.fn();
+  const findFirst = vi.fn();
+  const updateMany = vi.fn();
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({ order: { updateMany } }),
+  );
+  return {
+    releaseBatchStock,
+    releaseMtoDayCapForOrderBatch,
+    findFirst,
+    updateMany,
+    transaction,
+  };
+});
 
 vi.mock("@/lib/batch/stock-reservation", () => ({
   releaseBatchStock: (...args: unknown[]) => releaseBatchStock(...args),
 }));
 
+vi.mock("@/lib/batch/mto-day-cap-reservation", () => ({
+  releaseMtoDayCapForOrderBatch: (...args: unknown[]) =>
+    releaseMtoDayCapForOrderBatch(...args),
+}));
+
 vi.mock("./order-notifications", () => ({
-  dispatchOrderCancelledNotification: vi.fn(),
+  dispatchOrderCancelledNotification: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -31,6 +47,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { cancelMemberOrder } from "./order-cancel";
+import { dispatchOrderCancelledNotification } from "./order-notifications";
 
 const now = new Date("2026-12-10T12:00:00.000Z");
 const closeFuture = new Date("2026-12-20T12:00:00.000Z");
@@ -60,6 +77,18 @@ describe("cancelMemberOrder", () => {
       "batch_1",
       2,
     );
+    expect(releaseMtoDayCapForOrderBatch).toHaveBeenCalledWith(
+      expect.anything(),
+      "batch_1",
+      2,
+    );
+    expect(dispatchOrderCancelledNotification).toHaveBeenCalledWith({
+      orderId: "order_1",
+      producerId: "prod_1",
+      memberId: "member_1",
+      batchId: "batch_1",
+      cancelledBy: "member",
+    });
   });
 
   it("rejects cancel when order is ready (UC-SC-110)", async () => {

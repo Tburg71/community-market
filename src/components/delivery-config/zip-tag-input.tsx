@@ -61,7 +61,7 @@ export function ZipTagInput({ zips, onChange, disabled }: ZipTagInputProps) {
             {zip}
             <button
               type="button"
-              className="min-h-8 min-w-8 text-neutral-600"
+              className="flex min-h-11 min-w-11 items-center justify-center text-neutral-700"
               aria-label={`Remove ZIP ${zip}`}
               disabled={disabled}
               onClick={() => onChange(zips.filter((z) => z !== zip))}

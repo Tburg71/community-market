@@ -118,6 +118,17 @@ export function SignUpForm({
       {inviteCodeRequired ? (
         <TextField label="Invite code" name="inviteCode" required />
       ) : null}
+      <p className="text-xs leading-relaxed text-neutral-600">
+        By creating an account, you agree to our{" "}
+        <Link href="/terms" className="font-semibold text-primary">
+          Terms of Service
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="font-semibold text-primary">
+          Privacy Policy
+        </Link>
+        .
+      </p>
       <button
         type="submit"
         disabled={submitting}

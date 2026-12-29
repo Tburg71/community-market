@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
 
+import { isCronAuthorized } from "@/lib/api/cron-auth";
+import { runCronRoute } from "@/lib/api/cron-route";
 import { cleanupOrphanedMediaUploads } from "@/lib/media/orphan-cleanup";
 
-function authorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return process.env.NODE_ENV !== "production";
-  const header = request.headers.get("authorization");
-  return header === `Bearer ${secret}`;
-}
-
 export async function POST(request: Request) {
-  if (!authorized(request)) {
+  if (!isCronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const result = await cleanupOrphanedMediaUploads();
-  return NextResponse.json(result);
+  return runCronRoute("media-orphan-cleanup", () =>
+    cleanupOrphanedMediaUploads(),
+  );
 }
 
 export async function GET(request: Request) {

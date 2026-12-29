@@ -31,6 +31,25 @@ export type OrderDetailPaymentQrDto = {
   label: string | null;
 };
 
+export type OrderEditRovingSiblingDto = {
+  offeringBatchId: string;
+  locationLabel: string | null;
+  isCurrent: boolean;
+};
+
+export type OrderEditContextDto = {
+  /** Note only, batch qty, or full MTO (date / roving location). */
+  kind: "note_only" | "batch" | "mto";
+  quantity: number;
+  maxQuantity: number | null;
+  memberNote: string | null;
+  mto?: {
+    offeringBatchId: string;
+    pickupLocalDate: string;
+    rovingSiblings: OrderEditRovingSiblingDto[];
+  };
+};
+
 export type OrderDetailDto = {
   ref: string;
   displayRef: string;
@@ -59,6 +78,8 @@ export type OrderDetailDto = {
   showPaymentQrs: boolean;
   timeline: OrderTimelineEvent[];
   cancellable: boolean;
+  editable: boolean;
+  edit: OrderEditContextDto | null;
   canConfirmReceipt: boolean;
   trustRating: OrderTrustRatingStateDto | null;
   items: OrderDetailItemDto[];

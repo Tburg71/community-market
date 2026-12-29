@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 
+import { logApiRouteError } from "@/lib/observability/log-api-route-error";
+
 import { requireProducerAccess } from "@/lib/api/producer-auth";
 import {
   parseBatchCreateBody,
   parseWizardBatchBody,
 } from "@/lib/batch/batch-validation";
+import { isProducerCapacityError } from "@/lib/producer/capacity-errors";
 import {
   BatchServiceError,
   createBatch,
@@ -56,10 +59,13 @@ export async function POST(request: Request) {
 }
 
 function mapBatchError(error: unknown) {
+  if (isProducerCapacityError(error)) {
+    return NextResponse.json(error.toJson(), { status: 422 });
+  }
   if (error instanceof BatchServiceError) {
     return NextResponse.json({ error: error.message }, { status: error.status });
   }
-  console.error("batches route error", error);
+  logApiRouteError("batches route error", error);
   return NextResponse.json(
     { error: "Could not process batch request" },
     { status: 500 },

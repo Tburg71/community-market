@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/db";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
 import { formatSizeLine } from "@/lib/member/product-detail-service";
-import { formatOrderDisplayRef } from "@/lib/order/order-member-display";
+import {
+  formatOrderDisplayRef,
+  formatOrderPlacedLine,
+} from "@/lib/order/order-member-display";
 
 import {
   formatActivityOrderPickupLine,
@@ -129,6 +132,7 @@ export async function loadMemberActivity(
         pickupStart,
         order.pickedUpAt,
       ),
+      placedLine: formatOrderPlacedLine(order.requestedAt.toISOString()),
       status: order.status,
       statusLabel: orderStatusBadgeLabel(order.status),
       href: `/order/${order.id}`,

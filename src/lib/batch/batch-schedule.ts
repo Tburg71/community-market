@@ -4,8 +4,9 @@ import type { PickupDayOfWeek, PickupHoursWindow } from "@/lib/pickup-location/t
 
 import { timezoneForUsState } from "./state-timezone";
 import type {
-  CloseTimePattern,
   EffectivePickupWindow,
+  MtoListingClosePattern,
+  PickupDerivedClosePattern,
   PickupWindowOverride,
 } from "./types";
 import {
@@ -17,7 +18,7 @@ export type BatchScheduleInput = {
   pickupDate: string;
   pickupHours: PickupHoursWindow[];
   usState: string;
-  closePattern: CloseTimePattern;
+  closePattern: PickupDerivedClosePattern;
   explicitCloseAt?: Date | null;
   pickupWindowOverride?: PickupWindowOverride | null;
   openAt?: Date | null;
@@ -241,11 +242,136 @@ export function computeBatchSchedule(input: BatchScheduleInput): BatchSchedule {
   };
 }
 
+const MTO_LISTING_CLOSE_DAYS: Record<
+  Exclude<MtoListingClosePattern, "explicit">,
+  number
+> = {
+  "7d_after_open": 7,
+  "30d_after_open": 30,
+  "60d_after_open": 60,
+  "90d_after_open": 90,
+};
+
+export type MtoOfferingListingScheduleInput = {
+  usState: string;
+  closePattern: MtoListingClosePattern;
+  explicitCloseAt?: Date | null;
+  openAt?: Date | null;
+  now: Date;
+};
+
+export type MtoOfferingListingSchedule = {
+  openAt: Date;
+  closeAt: Date;
+  readyAt: Date;
+  effectivePickupWindow: null;
+  pickupWindowOverride: null;
+  status: BatchStatus;
+};
+
+function zonedInstantParts(instant: Date, timeZone: string) {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = formatter.formatToParts(instant);
+  const part = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value ?? "0");
+  return {
+    year: part("year"),
+    month: part("month"),
+    day: part("day"),
+    hour: part("hour"),
+    minute: part("minute"),
+    second: part("second"),
+  };
+}
+
+function addCalendarDaysLocal(
+  year: number,
+  month: number,
+  day: number,
+  days: number,
+): { year: number; month: number; day: number } {
+  const utc = new Date(Date.UTC(year, month - 1, day + days));
+  return {
+    year: utc.getUTCFullYear(),
+    month: utc.getUTCMonth() + 1,
+    day: utc.getUTCDate(),
+  };
+}
+
+/** Listing open/close for MTO offering rows (no pickup date at create). */
+export function computeMtoOfferingListingSchedule(
+  input: MtoOfferingListingScheduleInput,
+): MtoOfferingListingSchedule {
+  const { usState, closePattern, explicitCloseAt, openAt: openAtInput, now } =
+    input;
+
+  const timeZone = timezoneForUsState(usState);
+  const openAt =
+    openAtInput ?? new Date(Math.max(now.getTime() + 60 * 1000, now.getTime() + 1));
+
+  if (!(openAt > now)) {
+    throw new Error("Ordering must open in the future");
+  }
+
+  let closeAt: Date;
+  if (closePattern === "explicit") {
+    if (!explicitCloseAt || Number.isNaN(explicitCloseAt.getTime())) {
+      throw new Error("Explicit close time is required");
+    }
+    closeAt = explicitCloseAt;
+  } else {
+    const days = MTO_LISTING_CLOSE_DAYS[closePattern];
+    const openParts = zonedInstantParts(openAt, timeZone);
+    const target = addCalendarDaysLocal(
+      openParts.year,
+      openParts.month,
+      openParts.day,
+      days,
+    );
+    closeAt = zonedDateTimeToUtc(
+      target.year,
+      target.month,
+      target.day,
+      openParts.hour,
+      openParts.minute,
+      timeZone,
+    );
+  }
+
+  if (!(closeAt > now)) {
+    throw new Error(BATCH_CLOSE_IN_PAST_MESSAGE);
+  }
+  if (!(closeAt > openAt)) {
+    throw new Error("Close time must be after open time");
+  }
+
+  const readyAt = new Date(closeAt.getTime());
+  const status = resolveBatchStatusAtCreation(openAt, now);
+
+  return {
+    openAt,
+    closeAt,
+    readyAt,
+    effectivePickupWindow: null,
+    pickupWindowOverride: null,
+    status,
+  };
+}
+
 export type BatchCreateClientValidationInput = {
   pickupDate: string;
   pickupHours: PickupHoursWindow[];
   usState: string;
-  closePattern: CloseTimePattern;
+  closePattern: PickupDerivedClosePattern;
   explicitCloseLocal?: string;
   openAtLocal?: string;
   pickupWindowOverride?: PickupWindowOverride | null;
@@ -314,6 +440,78 @@ export function validateBatchCreateScheduleClient(
       errors.pickupDate = "Pickup date must be in the future";
     } else {
       errors.pickupDate = message;
+    }
+  }
+
+  return errors;
+}
+
+export type MtoOfferingClientValidationInput = {
+  usState: string;
+  closePattern: MtoListingClosePattern;
+  explicitCloseLocal?: string;
+  openAtLocal?: string;
+};
+
+export function validateMtoOfferingListingClient(
+  input: MtoOfferingClientValidationInput,
+): Record<string, string> {
+  const now = new Date();
+  const errors: Record<string, string> = {};
+
+  const openAtLocal = input.openAtLocal?.trim() ?? "";
+  let openAt: Date | null = null;
+  if (openAtLocal) {
+    openAt = new Date(openAtLocal);
+    if (Number.isNaN(openAt.getTime())) {
+      errors.openAt = "Enter a valid date and time";
+      return errors;
+    }
+    if (!(openAt > now)) {
+      errors.openAt = "Ordering must open in the future";
+      return errors;
+    }
+  }
+
+  let explicitCloseAt: Date | null = null;
+  if (input.closePattern === "explicit") {
+    const closeLocal = input.explicitCloseLocal?.trim() ?? "";
+    if (!closeLocal) {
+      errors.closeAt = "Explicit close time is required";
+      return errors;
+    }
+    explicitCloseAt = new Date(closeLocal);
+    if (Number.isNaN(explicitCloseAt.getTime())) {
+      errors.closeAt = "Enter a valid date and time";
+      return errors;
+    }
+  }
+
+  try {
+    computeMtoOfferingListingSchedule({
+      usState: input.usState,
+      closePattern: input.closePattern,
+      explicitCloseAt,
+      openAt,
+      now,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not build listing schedule";
+    if (
+      openAt &&
+      (message === "Close time must be after open time" ||
+        message === BATCH_CLOSE_IN_PAST_MESSAGE)
+    ) {
+      errors.openAt = "Ordering must open before listing closes";
+    } else if (message === "Explicit close time is required") {
+      errors.closeAt = "Explicit close time is required";
+    } else if (message === BATCH_CLOSE_IN_PAST_MESSAGE) {
+      errors.closeAt = "Listing close must be in the future";
+    } else if (message === "Close time must be after open time") {
+      errors.closeAt = "Listing close must be after ordering opens";
+    } else {
+      errors.closeAt = message;
     }
   }
 

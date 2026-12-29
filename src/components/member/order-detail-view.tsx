@@ -5,10 +5,20 @@ import { useRouter } from "next/navigation";
 import { Copy, X } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import {
+  MemberStickyCtaBar,
+  memberStickyCtaContentPaddingStyle,
+} from "@/components/layout/member-sticky-cta-bar";
+import { OrderEditPanel } from "@/components/member/order-edit-panel";
 import { OrderTrustRatingSection } from "@/components/member/rate-counterparty-dialog";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { useModalA11y } from "@/lib/a11y/use-modal-a11y";
 import type { OrderDetailDto } from "@/lib/order/order-detail-types";
-import { formatTimelineWhen } from "@/lib/order/order-member-display";
+import {
+  formatOrderItemQuantityLine,
+  formatOrderItemTotalLineFromLabel,
+  formatTimelineWhen,
+} from "@/lib/order/order-member-display";
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -39,6 +49,7 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   const router = useRouter();
   const [order, setOrder] = useState(initial);
   const [toast, setToast] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -49,6 +60,10 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   const [qrModal, setQrModal] = useState<OrderDetailDto["paymentQrs"][0] | null>(
     null,
   );
+  const qrPanelRef = useModalA11y({
+    open: qrModal !== null,
+    onClose: () => setQrModal(null),
+  });
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -128,11 +143,29 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
   };
 
   const showPayment = order.status !== "cancelled";
+  const stickyAlertMessage = cancelError ?? confirmReceiptError;
 
   return (
     <>
-      <main className="flex flex-col gap-6 px-4 py-6 pb-28">
+      <main
+        className="flex flex-col gap-6 px-4 py-6"
+        style={memberStickyCtaContentPaddingStyle(Boolean(stickyAlertMessage))}
+      >
         <StatusBadge label={order.statusLabel} />
+
+        {editOpen && order.edit ? (
+          <OrderEditPanel
+            orderRef={order.ref}
+            edit={order.edit}
+            onSaved={(next) => {
+              setOrder(next);
+              setEditOpen(false);
+              showToast("Order updated.");
+              router.refresh();
+            }}
+            onCancel={() => setEditOpen(false)}
+          />
+        ) : null}
 
         <div className="flex flex-col gap-3">
           {order.items.map((item) => (
@@ -156,7 +189,10 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-neutral-900">{item.name}</p>
                 <p className="text-sm text-neutral-700">
-                  {item.quantity} {item.sizeLine} · {item.linePriceLabel}
+                  {formatOrderItemQuantityLine(item.quantity, item.sizeLine)}
+                </p>
+                <p className="text-sm font-medium text-neutral-900">
+                  {formatOrderItemTotalLineFromLabel(item.linePriceLabel)}
                 </p>
               </div>
             </div>
@@ -279,15 +315,31 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
           </ul>
         </section>
 
-        {cancelError || confirmReceiptError ? (
-          <p className="text-sm text-danger" role="alert">
-            {cancelError ?? confirmReceiptError}
-          </p>
-        ) : null}
       </main>
 
-      {order.canConfirmReceipt || order.cancellable ? (
-        <div className="fixed inset-x-0 bottom-16 z-30 mx-auto max-w-lg border-t border-neutral-200 bg-white px-4 py-3 shadow-[var(--shadow-sticky)]">
+      {order.editable && order.edit && !editOpen ? (
+        <MemberStickyCtaBar error={stickyAlertMessage}>
+          <button
+            type="button"
+            className="flex h-11 w-full items-center justify-center rounded-md bg-primary text-sm font-semibold text-white"
+            onClick={() => setEditOpen(true)}
+          >
+            Edit order
+          </button>
+          {order.cancellable ? (
+            <button
+              type="button"
+              className="mt-2 flex h-11 w-full items-center justify-center rounded-md border border-danger text-sm font-semibold text-danger"
+              onClick={() => setCancelOpen(true)}
+            >
+              Cancel order
+            </button>
+          ) : null}
+        </MemberStickyCtaBar>
+      ) : null}
+
+      {order.canConfirmReceipt || (order.cancellable && !order.editable) ? (
+        <MemberStickyCtaBar error={stickyAlertMessage}>
           {order.canConfirmReceipt ? (
             <button
               type="button"
@@ -298,7 +350,7 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
               {confirmingReceipt ? "Working…" : "Confirm receipt"}
             </button>
           ) : null}
-          {order.cancellable ? (
+          {order.cancellable && !order.editable ? (
             <button
               type="button"
               className={`flex h-11 w-full items-center justify-center rounded-md border border-danger text-sm font-semibold text-danger ${
@@ -309,7 +361,7 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
               Cancel order
             </button>
           ) : null}
-        </div>
+        </MemberStickyCtaBar>
       ) : null}
 
       <ConfirmationDialog
@@ -334,12 +386,17 @@ export function OrderDetailView({ initial }: { initial: OrderDetailDto }) {
             onClick={() => setQrModal(null)}
           />
           <div
+            ref={qrPanelRef}
             role="dialog"
             aria-modal="true"
+            aria-labelledby="order-qr-modal-title"
             className="relative z-10 max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-lg bg-white p-6"
           >
             <div className="flex items-start justify-between gap-2">
-              <h3 className="text-base font-semibold text-neutral-900">
+              <h3
+                id="order-qr-modal-title"
+                className="text-base font-semibold text-neutral-900"
+              >
                 {qrModal.platformLabel}
               </h3>
               <button
