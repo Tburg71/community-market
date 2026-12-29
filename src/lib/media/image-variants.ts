@@ -38,24 +38,9 @@ export async function generateImageVariants(
   };
 }
 
-export type ImageVariantUrls = {
-  thumb: string;
-  card: string;
-  hero: string;
-  avif: { thumb: string; card: string; hero: string };
-};
-
-export function parseImageVariantUrls(
-  processedUrl: string | null,
-): ImageVariantUrls | null {
-  if (!processedUrl) return null;
-  try {
-    return JSON.parse(processedUrl) as ImageVariantUrls;
-  } catch {
-    return null;
-  }
-}
-
-export function serializeImageVariantUrls(urls: ImageVariantUrls): string {
-  return JSON.stringify(urls);
-}
+export type { ImageVariantUrls } from "@/lib/media/image-variant-urls";
+export {
+  parseImageVariantUrls,
+  resolveReadyImageUrl,
+  serializeImageVariantUrls,
+} from "@/lib/media/image-variant-urls";
