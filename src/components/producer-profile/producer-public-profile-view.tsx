@@ -11,40 +11,60 @@ function initials(name: string): string {
   return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
 }
 
+function ProducerLogoBanner({
+  displayName,
+  logoUrl,
+}: {
+  displayName: string;
+  logoUrl: string | null;
+}) {
+  return (
+    <div className="relative -mx-4 aspect-[2/1] max-h-48 w-[calc(100%+2rem)] bg-neutral-100">
+      {logoUrl ? (
+        <Image
+          src={logoUrl}
+          alt=""
+          fill
+          className="object-contain"
+          sizes="100vw"
+          unoptimized
+          priority
+        />
+      ) : (
+        <span
+          aria-hidden
+          className="flex h-full w-full items-center justify-center text-4xl font-semibold tracking-wide text-neutral-600"
+        >
+          {initials(displayName)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function ProducerPublicProfileView({
   profile,
 }: {
   profile: ProducerPublicProfileDto;
 }) {
   return (
-    <div className="flex flex-col gap-6 pt-4">
-      <header className="flex flex-col items-center gap-3 text-center">
-        {profile.logoUrl ? (
-          <Image
-            src={profile.logoUrl}
-            alt=""
-            width={96}
-            height={96}
-            className="h-24 w-24 rounded-full object-cover"
-            unoptimized
-          />
-        ) : (
-          <span
-            aria-hidden
-            className="flex h-24 w-24 items-center justify-center rounded-full bg-neutral-200 text-2xl font-semibold text-neutral-700"
-          >
-            {initials(profile.displayName)}
-          </span>
-        )}
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <h1 className="text-xl font-semibold text-neutral-900">
-            {profile.displayName}
-          </h1>
-          <TrustBadge tier={profile.trustBadgeTier} showTooltip />
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-3">
+        <ProducerLogoBanner
+          displayName={profile.displayName}
+          logoUrl={profile.logoUrl}
+        />
+        <div className="flex flex-col items-center gap-3 pt-1 text-center">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <h1 className="text-xl font-semibold text-neutral-900">
+              {profile.displayName}
+            </h1>
+            <TrustBadge tier={profile.trustBadgeTier} showTooltip />
+          </div>
+          {profile.tagline ? (
+            <p className="max-w-md text-sm text-neutral-700">{profile.tagline}</p>
+          ) : null}
         </div>
-        {profile.tagline ? (
-          <p className="max-w-md text-sm text-neutral-700">{profile.tagline}</p>
-        ) : null}
       </header>
 
       {profile.profileVideoUrl ? (

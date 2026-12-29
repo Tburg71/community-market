@@ -123,7 +123,9 @@ export function serializePublicProducerProfile(input: {
     tagline: input.profile.tagline,
     displayName: input.person.displayName,
     trustBadgeTier: input.person.trustBadgeTier,
-    logoUrl: mediaPublicUrl(input.profile.logoMediaUpload),
+    logoUrl:
+      resolveReadyImageUrl(input.profile.logoMediaUpload, "hero") ??
+      resolveReadyImageUrl(input.profile.logoMediaUpload, "card"),
     profileVideoUrl: mediaPublicUrl(input.profile.profileVideoUpload),
     profileVideoPosterUrl: input.profile.profileVideoUpload?.posterUrl ?? null,
     products: catalog,
