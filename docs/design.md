@@ -1,9 +1,14 @@
 # Design Brief — Community Food Cooperative
 
-**Version:** 1.16
+**Version:** 1.17
 **Status:** Approved for build
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-29
 **This file is the source of truth for system behavior. Do not modify without approval.**
+
+**Changes in v1.17 (approved 2026-12-29):**
+- **Food fulfillment UX (food products only):** member- and producer-facing terms **Ready now** (maps to `Batch.mode = batch`, on-hand pool semantics) and **Made for pickup** (maps to `made_to_order` offering → materialized slices). New nullable `Product.food_fulfillment_kind` (`ready_now | made_for_pickup`; null for livestock and legacy food). **Strict** one primary style per food SKU while the other has non-terminal batches. Smallest path: no new reservation primitives; `Batch.mode` enum unchanged. Food: hide bid/auction UI; **no** API reject on `grouping = food` in v1 (livestock bids unchanged). Ready-now P9 preset: one row, `open_ts` ≈ now, pickup = next location open day, qty = `default_batch_quantity`. Roving pool paths remain **Advanced**. Pre-prod data: reseed, not legacy migration.
+- **Vendor cart (Model A):** per-producer shopping cart (`Cart` / `CartLine`) with **homogeneous grouping** (`food` **or** `livestock` only). Checkout creates **`VendorCheckoutGroup`** then **1..N `Order`** rows (one per distinct `batch_id`). Nullable `Order.checkout_group_id`, `allocated_discount_cents`. **All-or-nothing** commit; validate at checkout + revalidate at commit; no soft stock holds. **Trade-only** cart separate from buy-now (no mixed checkout). **Food** delivery fee **once per checkout group** (F2); **livestock** per order (F1). **Producer threshold discounts** (subtotal ≥ N) — informational offline settlement; group snapshot + proportional allocation. **Bundled SMS** when `order_count > 1`. Bids/queue not in cart.
+- **Sequencing:** implement food fulfillment before vendor cart M5 add-to-cart (VC-2).
 
 **Changes in v1.16 (approved 2026-11-19):**
 - **Producer public profile:** unique URL slug (`/producers/{slug}`), tagline, optional **one logo image** and **one profile video** (video duration caps match producer plan tiers). Visible to **logged-out visitors**. No admin pre-approval before publish; admin may remove media per existing media rules.
@@ -120,7 +125,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - No "Other" product grouping (deferred).
 - No in-app notifications (SMS-only).
 - No public bid reliability metric (internal admin flags only).
-- No discount promotions (v1.17+; requires discount engine).
+- No automated discount **evaluation engine** or coupon stacking (v1.17 ships **producer threshold display** on vendor cart only — §5.23).
 - No featured placement or sponsored **product** injection in browse/home (v1.16 deferred; see §19). The **sponsor producers directory** (producer-centric list on `/sponsors`) is separate and does not change organic browse ranking.
 
 ## 5. Data model
@@ -136,7 +141,7 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **PickupLocation** | id, producer_id, label (nullable), street_address, city, state (2-letter US), postal_code, notes (nullable), pickup_hours (JSON array of `{day_of_week, start_time, end_time}` in producer timezone), status (`active \| removed`), created_ts |
 | **ProducerPlan** | id, producer_id (unique), tier (`free \| paid`), paid_through_ts (nullable), sponsor_through_ts (nullable), notes (nullable), updated_ts |
 | **ProducerDeliveryConfig** | producer_id (unique), delivery_available_default (boolean), delivery_radius_zips (JSON array, nullable), delivery_fee_cents (nullable) |
-| **Product** | id, producer_id, name, description, grouping (`food \| livestock`), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`draft \| active \| paused`), created_ts |
+| **Product** | id, producer_id, name, description, grouping (`food \| livestock`), **food_fulfillment_kind** (nullable enum `ready_now \| made_for_pickup`; set only when `grouping = food`; null for livestock and legacy food), size_value (numeric > 0), size_unit (enum), size_unit_note (nullable), default_batch_quantity (nullable), status (`draft \| active \| paused`), created_ts |
 | **ProductMedia** | id, product_id, kind (`image \| video`), url, poster_url (video only), position, uploaded_ts |
 | **ProductChannel** | product_id, channel (`buy_now \| auction \| trade`), enabled, config (JSON) |
 | **Batch** | id, product_id, creation_event_id, pickup_location_id, mode (`batch \| made_to_order`), production_quantity (nullable; required for `batch` when no group pool; null on rows when pool active — see §5.3), available_quantity (nullable; null = unlimited or pool-backed), **lead_time_days** (nullable; required on MTO **offering** rows when not pool-canonical; null on `batch` mode and on materialized MTO slices), **max_units_per_pickup_day** (nullable; MTO offering per-row field — **ignored for reservation** when `BatchCapacityPool` exists for the group), **max_pickup_days_ahead** (nullable; MTO offering; pool-canonical when sharing enabled), **source_offering_batch_id** (nullable FK → Batch; set on materialized MTO slices only), open_ts, close_ts, ready_ts, effective_pickup_window (JSON; null on MTO offering at create; snapshot on `batch` mode and materialized slices), pickup_window_override (JSON, nullable), paused (boolean), notes (nullable; producer-visible announcement — deferred to v1.16), status (`scheduled \| open \| closed \| ready \| picked_up \| cancelled`), created_ts, ready_actual_ts, picked_up_ts, archived_at (nullable; producer hide — row retained) |
@@ -144,7 +149,11 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 | **MtoCapacityGroupDayCap** | `creation_event_id`, `pickup_local_date` (DATE, producer timezone calendar date), `committed_units` (integer ≥ 0), PK (`creation_event_id`, `pickup_local_date`), FK → `BatchCapacityPool` ON DELETE CASCADE. Group-scoped lock target for MTO per-day reservation when pool exists. |
 | **Auction** (internal name; user-facing "Bid") | id, batch_id, quantity (integer ≥ 1), reserve_cents (nullable), starts_ts, ends_ts, confirm_window_hours (integer, default 24), status (`open \| closed \| cancelled`), winning_bid_id (nullable), created_ts, closed_ts |
 | **Bid** | id, auction_id, member_id, amount_cents, placed_ts, status (`active \| won \| lost \| withdrawn \| provisional`) |
-| **Order** | id, member_id, producer_id, batch_id, status (`ordered \| ready \| picked_up \| cancelled`), payment_preference (`cash \| trade \| either \| qr`), member_note (nullable), sale_channel (`buy_now \| auction \| trade \| queue`), winning_bid_id (nullable), fulfillment_method (`pickup \| delivery`), pickup_location_snapshot (JSON), delivery_fee_cents (nullable), settled_amount_cents (nullable), settled_notes (nullable), picked_up_source (`producer \| buyer \| auto`, nullable), requested_ts, ready_ts, picked_up_ts |
+| **Order** | id, member_id, producer_id, batch_id, **checkout_group_id** (nullable FK → **VendorCheckoutGroup**; set for vendor-cart checkouts and optional single-order groups), status (`ordered \| ready \| picked_up \| cancelled`), payment_preference (`cash \| trade \| either \| qr`), member_note (nullable), sale_channel (`buy_now \| auction \| trade \| queue`), winning_bid_id (nullable), fulfillment_method (`pickup \| delivery`), pickup_location_snapshot (JSON), delivery_fee_cents (nullable), **allocated_discount_cents** (nullable; vendor-cart proportional share of group discount at commit), settled_amount_cents (nullable), settled_notes (nullable), picked_up_source (`producer \| buyer \| auto`, nullable), requested_ts, ready_ts, picked_up_ts |
+| **VendorCheckoutGroup** | id, member_id, producer_id, placed_at, subtotal_cents, discount_cents (default 0), discount_rule_snapshot (JSON, nullable), line_count, order_count, delivery_fee_cents (nullable — food F2 group fee), display_ref (nullable short ref, e.g. `VC-7F3A`), sale_channel (`buy_now \| trade`), member_note (nullable), fulfillment_method (`pickup \| delivery`); indexes on (member_id, placed_at) and (producer_id, placed_at) |
+| **Cart** | id, member_id, producer_id, **grouping** (`food \| livestock` — homogeneous lines only), sale_channel intent (`buy_now \| trade` — v1: separate carts), updated_ts; unique per (member_id, producer_id, grouping, sale_channel) or equivalent session key |
+| **CartLine** | id, cart_id, product_id, batch_id (nullable — dated `batch` row or materialized slice), offering_batch_id (nullable — MTO offering when date not yet materialized), pickup_local_date (nullable — required for MTO lines), quantity, unit_price_cents (buy-now snapshot), created_ts, updated_ts; at most one line per `batch_id` (or per MTO materialization key) per cart |
+| **ProducerCartDiscount** | id, producer_id, status (`active \| paused`), minimum_subtotal_cents, discount_type (`percent \| fixed_cents`), discount_value, label (member-facing), updated_ts — **v1: one active rule per producer** recommended |
 | **OrderItem** | id, order_id, product_id, quantity, unit_price_cents |
 | **OrderSkillWanted** | order_id, skill_wanted_id (composite PK) |
 | **QueueEntry** | id, member_id, product_id, batch_id (nullable; set if target date specified), quantity, position (FIFO per product), joined_ts, target_date (nullable), status (`waiting \| notified \| fulfilled \| cancelled \| expired`), notified_ts |
@@ -194,6 +203,11 @@ It is not a marketplace for vendors to scale a business. It is a tool for a comm
 - **Problem reports** are private, submit-only for members (no member list/history in v1); admin sees submitter identity; never merged into Feedback.
 - **Founder** cannot be demoted; only founder edits `SystemConfig`; only founder transfers the founder role.
 - **Capacity group (shared pool):** all `Batch` rows in a `creation_event_id` either share one optional **`BatchCapacityPool`** or none — never mixed. **Forbidden at create:** `batch` + `made_to_order` in one sharing group; two MTO offerings with different `max_units_per_pickup_day` / listing settings when pool-backed. Capacity sharing is **not** inferred from `count(batch) > 1` (legacy P10 multi-batch at one location keeps per-row quantity).
+- **`Product.food_fulfillment_kind` (food only):** API rejects non-null when `grouping = livestock`. When set, presets batch-create `mode` and member/producer copy (§5.22). Does not retro-change open batches.
+- **One food style per product (strict):** API warns or blocks creating a listing of the opposing style while the same food product has non-terminal batches of the other style (`batch` dated rows vs open MTO offering).
+- **Food auctions (v1):** hide bid/auction UI on food products; do **not** add `grouping === food` rejection on `POST /auctions` (future food auctions allowed). Livestock bid rules unchanged.
+- **Vendor cart:** one cart per (member, producer, `grouping`, sale_channel intent). API rejects mixed `food` + `livestock` lines. Cart does not reserve stock until commit; checkout is all-or-nothing across N orders (§5.23).
+- **UC-SC-08** applies **per order at commit** — vendor cart multi-product checkout is allowed under Model A because each order still has one `batch_id` and matching `OrderItem.product_id`.
 
 ### 5.3 Batch lifecycle and stock
 
@@ -650,6 +664,51 @@ When a producer **stops** being elevated — i.e. immediately after a transition
 - **`Store` entity** — the v1.14 `Store` entity is not present; producer fields live on `Person` (role) and `PickupLocation` / `Product`. No separate store table.
 - **`Customer list / regulars`** — deferred to v1.16.
 - **`Batch.notes`** — deferred to v1.16; not in v1.15 schema.
+- **`FoodFulfillmentKind` enum** — `ready_now`, `made_for_pickup`; nullable on `Product` only when `grouping = food`.
+- **Vendor cart tables** — `Cart`, `CartLine`, `VendorCheckoutGroup`, `ProducerCartDiscount`; `Order.checkout_group_id` nullable for auction, queue, legacy single buy-now.
+- **Pre-prod food migration:** prefer `prisma migrate reset` + `demo-seed` aligned to `food_fulfillment_kind`; no in-app migration assistant for legacy P10 food rows.
+
+### 5.22 Food fulfillment semantics (food products)
+
+Member- and producer-facing language aligns with mental models; internal `Batch.mode` remains `batch | made_to_order`.
+
+| Member/producer term | `food_fulfillment_kind` | Primary `Batch.mode` | Capacity | Member timing copy |
+|----------------------|-------------------------|----------------------|----------|-------------------|
+| **Ready now** | `ready_now` | `batch` | Row `production_quantity` / `available_quantity`, or **`BatchCapacityPool`** when roving shared pool | "Available now — pick up or delivery when ready." Pickup date on row = **handoff window**, not production day. |
+| **Made for pickup** | `made_for_pickup` | `made_to_order` (offering → slices) | Optional `max_units_per_pickup_day` (not required at create); dynamic MTO capacity unchanged | "Made for pickup" section; member chooses **pickup date** at checkout. |
+| Livestock / legacy food | `null` | existing behavior | unchanged | Livestock: **Batch** / dates / bids as today. Legacy food: infer badges from `batch.mode` until kind is set. |
+
+**Mapping (internal):** `ready_now` → `batch`, no auction on food (UI). `made_for_pickup` → MTO offering, no auction. Livestock keeps auction on `batch` mode.
+
+**Producer UX:** P7 primary CTAs follow kind ("Add ready-now listing" / "Add made-for-pickup listing"); P9 hides mode radio when kind set; P10 week-of-dated-batches de-emphasized for `made_for_pickup` (not default); roving pool (ready now) and roving MTO shared daily cap (made for pickup) under **Advanced**. **Immutable** batch mode after open unchanged.
+
+**Delivery copy:** Ready now — pickup or delivery when order is ready. Made for pickup — pickup or delivery on chosen pickup date.
+
+### 5.23 Vendor cart and checkout groups (Model A)
+
+**Invariant preserved:** one `Order` per (member, producer, batch). A vendor cart checkout with lines on three batches creates **three orders** linked by one **`VendorCheckoutGroup`**.
+
+**Pre-commit `Cart` / `CartLine`:**
+- Lines editable: quantity; MTO `pickup_local_date`; roving row change via `batch_id` / offering among same-date siblings.
+- No soft reservations; full validation when opening vendor checkout and again at commit.
+- **Trade cart** vs **buy-now cart** — separate; mixed sale channels in one checkout **disallowed** v1.
+- Active bid on a line's batch → line invalid at checkout (same as M5).
+
+**Commit orchestrator** (single transaction):
+1. Lock batches/pools in deterministic order.
+2. Insert `VendorCheckoutGroup` with snapshot: `subtotal_cents`, `discount_cents`, `discount_rule_snapshot`, counts, `display_ref`, shared `fulfillment_method`, optional group `delivery_fee_cents` (food F2).
+3. For each line: MTO materialize if needed → create `Order` with `checkout_group_id`, `allocated_discount_cents`, duplicated session `member_note` where applicable.
+4. Roll back all on any failure. `Idempotency-Key` on checkout POST.
+
+**Threshold discount (`ProducerCartDiscount`):**
+- Subtotal = sum of buy-now line extensions in cart (`quantity × unit_price_cents`). Trade-only cart → no discount.
+- **Offline settlement** — producer may still use `settled_amount_cents` at handoff. **R1:** after commit, group `discount_cents` snapshot is fixed; per-order edits recompute **Current** subtotal in UI with footnote if threshold intent changed offline.
+
+**Delivery fees:** **Food** lines only in cart → **one** fee per group (`VendorCheckoutGroup.delivery_fee_cents`, max effective fee across lines), attached to one designated child order. **Livestock** cart → fee **per order** (F1). Never mix food + livestock in one vendor cart v1.
+
+**SMS:** When `order_count > 1`, one bundled transactional SMS per party (member + producer) with group ref and link to group view; suppress duplicate per-order order-created SMS.
+
+**Post-commit:** Group view shows **At checkout** snapshot vs **Current** totals after per-order M9/producer edits; orders tagged "Part of cart checkout {displayRef} · {date}".
 
 ---
 
@@ -698,6 +757,7 @@ Products are created in two layers, presented as a single form with an expandabl
 - Additional photos (up to plan cap) and video (1 free / 3 paid, duration cap per tier).
 - Delivery settings for this product: override availability, ZIPs, fee (all optional; inherit from producer defaults).
 - Default batch quantity — optional; pre-fills batch creation.
+- **Food fulfillment kind** — when `grouping = food`, optional at create; **recommended** before first listing. Radio: **Ready now** | **Made for pickup** (maps to `food_fulfillment_kind`). Locked or strongly guided after non-terminal batches exist if switching would violate strict one-style rule. Livestock: field hidden; always null.
 
 **Validation:**
 - At least one channel enabled (buy_now via price, auction via product channel, or trade).
@@ -738,7 +798,10 @@ Products are created in two layers, presented as a single form with an expandabl
 
 **Creating a single batch (P9):**
 - Product select (from producer's active products).
-- Mode radio (Batch / Made to order). Warning: mode cannot be changed after open.
+- **Food (`grouping = food`):** **Fulfillment style** — **Ready now** | **Made for pickup** (read-only when `food_fulfillment_kind` set); maps to mode as §5.22. Hides internal "Batch / Made to order" radio when kind is set.
+- **Livestock / legacy food (`food_fulfillment_kind` null):** Mode radio (Batch / Made to order). Warning: mode cannot be changed after open.
+- **Ready now preset (food):** default one row — `open_ts` ≈ now, pickup date = **next eligible day** at location, quantity = `default_batch_quantity`; helper stresses on-hand inventory.
+- **Made for pickup preset (food):** lead time required; optional max per pickup day; no pickup date at create; de-emphasize P10 week link.
 - Quantity — required for `batch` mode; optional for `made_to_order` (safety cap on the offering).
 - Pickup location — select from producer's active locations.
 - **`batch` mode:** Pickup date — date picker. Pickup hours — inherited from location; override option (`"arrange_directly"` or specific `{start, end}`). Close-time pattern — 24h before pickup (default), 12h before pickup, or explicit. Derived close time shown live (relative to pickup).
@@ -749,7 +812,8 @@ Products are created in two layers, presented as a single form with an expandabl
 - **Per-product batch cap (§5.12.1):** rejected when non-terminal batch count is already at limit.
 
 **Creating multiple batches (P10):**
-- Applies to **`batch` mode** only (fixed pickup dates per row).
+- Applies to **`batch` mode** only (fixed pickup dates per row). **Not** linked as primary path from **made for pickup** food products; optional for **ready now** roving shared pool (**Advanced**).
+- **Food legacy** per-row week quantities: retained for backward compat; banner nudges toward made-for-pickup listing when appropriate.
 - **Legacy path (default):** single **pickup location**, date range (From / To), frequency (Daily / Weekdays / Specific days), **quantity per batch** — no `BatchCapacityPool`; per-row `production_quantity` / `available_quantity` as today.
 - **Roving capacity-group path:** multi-select **pickup locations**, same date range/frequency, **one shared "Total quantity"** for the group; creates N rows (location × date) plus **`BatchCapacityPool`**; one shared **`close_ts`** on all rows; preview header calls out shared cap (e.g. "40 units total across 6 pickups"). Rows become separate buyable entries on product detail — no member location picker at checkout.
 - Live preview shows all batches that will be created, each validated individually.
@@ -819,7 +883,7 @@ Products are created in two layers, presented as a single form with an expandabl
 ### 6.9 Manage bids (auction) per batch
 
 **Create a bid lot:**
-- Available only for `batch` mode batches (not `made_to_order`).
+- Available only for `batch` mode batches (not `made_to_order`). **Hidden in UI** for `product.grouping = food` (v1); livestock unchanged. UC-SC-29 still rejects MTO; food dated `batch` rows could technically accept API bids but producers should not see create-bid flows on food SKUs.
 - Quantity — required, ≤ batch `available_quantity`.
 - Reserve price — optional (blank = no reserve).
 - Ends at — required, must satisfy `ends_ts + confirm_window_hours ≤ batch.close_ts`.
@@ -913,9 +977,10 @@ At-a-glance operational view:
   - No ZIP set: "Set your ZIP in settings to check delivery. [Update ZIP]"
   - ZIP set, doesn't match: "✗ Pickup only — no delivery to your ZIP [zip]. [Update ZIP]"
   - ZIP set, matches: "✓ Delivery available — $X.XX" (or "Free")
-- **Open MTO offering** (`made_to_order`, offering row): **Made to order** section — lead time summary, pickup location/hours summary, optional capped quantity remaining; sticky CTA **Buy now** → checkout with `offeringBatchId` (earliest eligible pickup preview when API available). **Notify me** unchanged. Queue only if offering is capped and sold out (existing uncapped MTO queue rules).
-- **`batch` mode dated batches:** Available dates: batch list (up to 5 shown, "Show all N dates" expands; "Show fewer" collapses). Batches sorted by pickup date ascending. First available pre-selected. Sold-out rows show "Sold out" and "Queue for next batch." When a **capacity pool** is active, multiple rows the same day at different locations each show the **same** group "N left" and distinct pickup window labels; optional same-day multi-location callout when siblings exist.
-- Product may show **both** MTO offering section and dated `batch` mode list when both exist.
+- **Open MTO offering** (`made_to_order`, offering row): **Food:** section title **MADE FOR PICKUP** (replaces "Made to order" for food when `made_for_pickup` or food grouping). Lead time summary, pickup location/hours, optional capped quantity; sticky CTA **Buy now** — earliest eligible date preview. **Add to cart** (vendor cart, after VC-2) when enabled. **Notify me** unchanged.
+- **`batch` mode dated batches:** **Food `ready_now`:** section **READY NOW** (when kind set or single-pool semantics). **Livestock / legacy:** **AVAILABLE DATES**. Batch list (up to 5, expand/collapse). Sold-out → queue. Capacity pool → shared "N left" on sibling rows.
+- **Strict one style:** food products should not show both MTO offering and dated batch sections concurrently after migration; API blocks new opposing listings (§5.22).
+- **Add to cart** per open row/offering (vendor cart) — same producer, homogeneous grouping cart; implementation after food labels ship.
 - No open batches or offerings: "No batches open right now. [Notify me when available]" (creates ProductSubscription).
 - "No date works? [Notify me instead]" link below the batch list.
 - About producer section: name, description, top 3 skills wanted + "See all" link (opens M12 filtered to producer).
@@ -935,6 +1000,14 @@ At-a-glance operational view:
   - Total display (items + delivery fee).
 - Confirm → order created with `sale_channel = buy_now`, `batch_id` set (materialized slice id for MTO), stock and day-cap reserved in one transaction, producer notified.
 - Order confirmation screen (M7) shows what happens next. When same-day sibling locations exist in a capacity group, shows **non-blocking warning** per §5.3. After submit, members may switch among same-local-date sibling rows via **order edit** (M9) while `ordered`.
+- **Vendor cart checkout (M-checkout):** member reviews all lines for one producer; one `fulfillment_method`, one payment preference, optional note; discount line when threshold met; **confirm** → `VendorCheckoutGroup` + N orders (§5.23). MTO multiple pickup dates in one cart: **allow with warning** (same as product-detail sibling-day warning).
+
+### 7.3a View checkout group
+
+- Member and producer open group detail by `checkout_group_id` / `display_ref`.
+- Shows placed date, producer/member name, **At checkout** snapshot (subtotal, discount, delivery fee, line count) and **Current** totals from live child orders.
+- Per-order breakdown with status; cancelled orders struck through.
+- Child order detail links back: "Part of cart checkout {displayRef} · {placed date}."
 
 ### 7.4 Place a bid
 
@@ -1742,7 +1815,7 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - "Other" product grouping (deferred)
 - Public bid reliability metric (internal flags only)
 - Device/IP logging for collusion detection (v1.16+)
-- Discount promotions (v1.17+; requires discount engine)
+- General discount **evaluation engine**, coupons, and item-pair promos (vendor cart **threshold display** is in scope — §5.23)
 - Featured placement (v1.16)
 - Audit log retention policy (kept indefinitely in v1)
 
@@ -1775,10 +1848,19 @@ Roughly **9–12 weeks part-time** with AI assistance.
 - **Vendor council** (v1.1 per §10.7).
 - **"Other" product grouping** — if community demand via Feedback.
 
+### v1.17 (approved 2026-12-29)
+
+- **Food fulfillment** — Ready now / Made for pickup UX, `food_fulfillment_kind`, strict one-style enforcement, food bid UI hidden (§5.22).
+- **Vendor cart (Model A)** — `Cart`, `CartLine`, `VendorCheckoutGroup`, homogeneous grouping, bundled SMS, checkout group UI (§5.23).
+- **Producer cart threshold discount** — single rule per producer; display + snapshot at commit; offline settlement.
+
 ### v1.17+
 
 - **Roving pickup — member row switch (optional):** while `order.status = ordered` and batch not `ready`, allow member to change pickup to another **same local calendar date** batch row in the same **capacity group**, re-locking group pool only (no extra stock). Blocked after `ready`; cancel-only path remains in v1.
-- **Discount promotions** — producer-defined discount rules (quantity thresholds "buy 5, save 10%", order-total thresholds "free delivery over $X", item pairing "buy 1 get 1 at 50%"). Requires a discount evaluation engine, order-level price snapshot, and explicit stacking rules. Until then, producers can approximate discounts by creating separate bundle product listings at reduced prices.
+- **Discount promotions (extended)** — quantity thresholds ("buy 5, save 10%"), item pairing, coupon codes, stacking rules, and automatic re-evaluation (beyond vendor-cart threshold **display** shipped in v1.17).
+- **Food auctions at API layer** — optional `grouping === food` reject on bid creation if product policy tightens.
+- **Mixed buy-now + trade** in one vendor checkout.
+- **Mixed food + livestock** in one vendor cart (separate carts required in v1.17).
 - **Multi-winner bids** — multiple winners per lot, clearing at a uniform price.
 - **CSA shares** — seasonal share subscriptions.
 - **Producer-to-producer trades.**
@@ -1797,6 +1879,6 @@ Roughly **9–12 weeks part-time** with AI assistance.
 
 ---
 
-**Document status: v1.16 — APPROVED for build (approved 2026-11-19; amended 2026-11-20; amended 2026-12-17 — sponsor producers directory and `sponsor_through_ts`).**
+**Document status: v1.17 — APPROVED for build (approved 2026-12-29 — food fulfillment + vendor cart deltas merged from founder-approved Library specs). Prior v1.16 baseline (2026-11-19; amended through 2026-12-21 CMC-169) unchanged for livestock, auction engine, and order-per-batch lifecycle.**
 
 Sections 1–19 complete. This document is the source of truth for system behavior. Changes require approval and version increment.

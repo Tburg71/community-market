@@ -245,9 +245,9 @@ A task is done when:
 
 ## Helpful references
 
-- Design document: `docs/design.md` (v1.16)
-- UI specification: `docs/ui.md` (v1.16)
-- Use case inventory: `docs/use-cases.md` (v1.16)
+- Design document: `docs/design.md` (v1.17)
+- UI specification: `docs/ui.md` (v1.17)
+- Use case inventory: `docs/use-cases.md` (v1.17)
 - Task list: `docs/tasks.md`
 - Twilio SDK: use the official SDK; do not hand-roll HTTP calls
 - Next.js App Router docs: https://nextjs.org/docs/app

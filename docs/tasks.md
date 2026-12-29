@@ -1,8 +1,8 @@
-# Task List — Community Food Cooperative v1.16
+# Task List — Community Food Cooperative v1.17
 
-**Version:** 1.2
-**Source spec:** Design Brief v1.16, UI Spec v1.16, Use Cases v1.16
-**Status:** In progress — acceptance tracking synced with `origin/main` (2026-12-13)
+**Version:** 1.3
+**Source spec:** Design Brief v1.17, UI Spec v1.17, Use Cases v1.17
+**Status:** In progress — v1.17 scope (food fulfillment + vendor cart) approved 2026-12-29; implementation follows Phase 11 below after Phase 10 launch gate items as coordinated.
 
 Work tasks **in order** for net-new scope. Do not start a task until the previous one is reviewed and approved unless your coordinator assigns a doc-only sync. Each task references a use case ID from `docs/use-cases.md` and spec sections from `docs/design.md` and `docs/ui.md`.
 
@@ -1182,6 +1182,134 @@ Part 2 (Phases 6–10) follows in the next message.
 
 ---
 
+## Phase 11: Food fulfillment + vendor cart (v1.17)
+
+**Build order:** complete **T11.1–T11.4** (food fulfillment) before **T11.5** (vendor cart VC-2). **T11.6–T11.7** may follow VC-2 in same or later PRs. Spec approval: founder 2026-12-29 (Library deltas merged to `docs/*`).
+
+### T11.1 — Food fulfillment schema (`food_fulfillment_kind`)
+
+**Use case:** UC-P-30, UC-SC-146  
+**Goal:** Add nullable `FoodFulfillmentKind` on `Product` (food only) with API validation.
+
+**Acceptance criteria:**
+- [ ] Prisma enum `FoodFulfillmentKind` (`ready_now`, `made_for_pickup`); column on `Product`; migration committed.
+- [ ] API rejects non-null kind when `grouping = livestock`.
+- [ ] P6/P4 food products: kind selector; livestock hidden.
+- [ ] `demo-seed` sets kinds on food SKUs; pre-prod reset documented (no legacy migration assistant).
+- [ ] Tests: validation matrix, livestock reject, UC-SC-146 service test.
+- [ ] `npm run build`, `npm run lint`, `npm run test` pass.
+
+**Spec sections:** §5.22, §5.20, §6.3, `docs/ui.md` P4, P6  
+**Verification:** Create food product with `made_for_pickup`; livestock product cannot set kind.
+
+---
+
+### T11.2 — Food fulfillment producer UX (P7, P9, P10)
+
+**Use case:** UC-P-05, UC-P-06, UC-P-06b  
+**Goal:** Ready now / Made for pickup copy, presets, and Advanced roving paths per founder decisions.
+
+**Acceptance criteria:**
+- [ ] P7: kind-based CTAs, batch badges, hide food bid/auction UI.
+- [ ] P9: fulfillment style for food; ready-now default (one row, next open day, `default_batch_quantity`); MFP without P10 primary link; Advanced roving collapsed.
+- [ ] P10: de-emphasized for MFP food; legacy week banner for food per-row qty optional.
+- [ ] P9 livestock / legacy food: unchanged mode radio and labels.
+- [ ] Tests: food wizard presets, no food auction UI snapshot or route guard.
+- [ ] Gate passes.
+
+**Spec sections:** §5.22, §6.5, `docs/ui.md` P7, P9, P10  
+**Verification:** Food MFP product → P9 shows lead time, no pickup date; food ready now → qty + next-day pickup default.
+
+---
+
+### T11.3 — Food fulfillment member UX (M5)
+
+**Use case:** UC-B-04, UC-B-42  
+**Goal:** Member-facing **READY NOW** / **MADE FOR PICKUP** sections and delivery copy.
+
+**Acceptance criteria:**
+- [ ] M5: section titles and sticky CTA copy per §5.22; food bid UI hidden.
+- [ ] Livestock M5 unchanged (AVAILABLE DATES, bids when enabled).
+- [ ] Tests: product detail service labels for food kinds.
+- [ ] Gate passes.
+
+**Spec sections:** §7.2, `docs/ui.md` M5  
+**Verification:** Browse food `ready_now` product → READY NOW section; MFP → MADE FOR PICKUP.
+
+---
+
+### T11.4 — Strict one food style per product
+
+**Use case:** UC-SC-146  
+**Goal:** API blocks opposing fulfillment listing while non-terminal batches exist on same food SKU.
+
+**Acceptance criteria:**
+- [ ] Create/offering/batch APIs enforce strict rule with clear 422 message.
+- [ ] Integration test: existing MTO offering blocks new dated batch row and vice versa.
+- [ ] Gate passes.
+
+**Spec sections:** §5.22, §5.2  
+**Verification:** Food product with open MTO offering → create ready-now batch rejected.
+
+---
+
+### T11.5 — Vendor cart core (VC-2): Cart, checkout group, orchestrator
+
+**Use case:** UC-B-44, UC-B-45, UC-B-46, UC-SC-142, UC-SC-143, UC-SC-144, UC-SC-145  
+**Goal:** Per-producer homogeneous cart, Model A checkout with `VendorCheckoutGroup`, bundled SMS when N > 1.
+
+**Acceptance criteria:**
+- [ ] Schema: `Cart`, `CartLine`, `VendorCheckoutGroup`; `Order.checkout_group_id`, `allocated_discount_cents` (nullable).
+- [ ] Cart APIs: CRUD lines; reject mixed grouping; reject duplicate `batch_id`; separate buy-now vs trade cart sessions.
+- [ ] `POST` vendor checkout: validate at open + revalidate at commit; all-or-nothing; idempotency key; sorted locks.
+- [ ] Delivery fees: F2 on group for food-only cart; F1 per order for livestock-only cart.
+- [ ] M29, M30, M31 UI; M9/M8 group tags; producer list grouping.
+- [ ] SMS: one bundled member + one producer message when `order_count > 1`; no duplicate per-order SMS in that case.
+- [ ] Tests: orchestrator rollback, homogeneous grouping, bundle SMS fixture.
+- [ ] Gate passes.
+
+**Spec sections:** §5.23, §7.3, §7.3a, `docs/ui.md` M29–M31  
+**Verification:** Two products, two batches, one producer → one group, two orders, one member SMS.
+
+**Depends on:** T11.1–T11.3 recommended (M5 add-to-cart labels) before or in parallel only after food copy merged.
+
+---
+
+### T11.6 — Producer cart threshold discount (VC-3)
+
+**Use case:** UC-P-31, UC-B-45  
+**Goal:** Single active threshold rule; group snapshot + proportional `allocated_discount_cents`; R1 display after edits.
+
+**Acceptance criteria:**
+- [ ] `ProducerCartDiscount` CRUD (producer settings).
+- [ ] Checkout computes `subtotal_cents`, `discount_cents`, `discount_rule_snapshot` on group; allocation across orders.
+- [ ] M30/M31 show discount lines; trade cart exempt.
+- [ ] Tests: allocation remainder, paused rule.
+- [ ] Gate passes.
+
+**Spec sections:** §5.23  
+**Verification:** Rule 10% off $50+; cart $60 → discount snapshot at commit; footnote on group after qty edit.
+
+**Depends on:** T11.5
+
+---
+
+### T11.7 — Trade cart + cart line editors (VC-4)
+
+**Use case:** UC-B-44, UC-B-09 (trade semantics)  
+**Goal:** Trade-only vendor cart with one note; line editors for qty, MTO date, roving row pre-commit.
+
+**Acceptance criteria:**
+- [ ] Trade cart mode; same note duplicated on each child order at commit.
+- [ ] Line editors per §5.23; MTO multi-date warning in M30.
+- [ ] No mixed buy-now + trade checkout (UC-SC-145).
+- [ ] Gate passes.
+
+**Spec sections:** §5.23, §4 vendor-cart delta §4–§5  
+**Depends on:** T11.5
+
+---
+
 ## Summary
 
 | Phase | Tasks | Est. |
@@ -1196,7 +1324,8 @@ Part 2 (Phases 6–10) follows in the next message.
 | 8: Admin | T8.1–T8.7 | 1.5 wks |
 | 9: Feedback, Support, Skills, Anti-gaming | T9.1–T9.5 | 1 wk |
 | 10: Polish and launch | T10.1–T10.5 | 1 wk |
-| **Total** | **46 tasks** | **~14.5 weeks** |
+| 11: Food fulfillment + vendor cart (v1.17) | T11.1–T11.7 | TBD |
+| **Total** | **53 tasks** | **~14.5 weeks + v1.17** |
 
 The estimate has grown from earlier (9–12 weeks) due to the accumulated anti-gaming, admin, and settlement features. If time-to-launch is critical, tasks can be re-prioritized — see the note below.
 
@@ -1208,4 +1337,4 @@ If launch timeline is tight, defer **ops-only** work under **T10.5** (A2P 10DLC,
 
 ---
 
-**End of `docs/tasks.md` v1.16.**
+**End of `docs/tasks.md` v1.17.**

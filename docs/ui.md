@@ -1,8 +1,8 @@
-# UI Specification — Community Food Cooperative v1.16
+# UI Specification — Community Food Cooperative v1.17
 
-**Version:** 1.1
-**Source spec:** Design Brief v1.16
-**Status:** Approved for build (v1.16; amended 2026-11-20; amended 2026-12-17 — M28 sponsor producers directory; amended 2026-12-21 — CMC-169 shared capacity groups / roving pickup)
+**Version:** 1.2
+**Source spec:** Design Brief v1.17
+**Status:** Approved for build (v1.17; amended 2026-12-29 — food fulfillment Ready now / Made for pickup; vendor cart M-cart / M-checkout / M-group; prior v1.16 amendments retained)
 
 **Document structure:**
 - **Part 1 (this document):** Design tokens, layout and navigation, component library.
@@ -766,6 +766,9 @@ This part covers the member-facing screens. All screens inherit from Part 1 (§1
 | M26 | Rate counterparty | modal on M9 | Double-blind; score + private feedback |
 | M27 | Report a problem | `/settings/report-problem` | Private bug report from Settings |
 | M28 | Sponsor producers | `/sponsors` | Directory of current market sponsors; sign-in required |
+| M29 | Vendor cart | `/cart/[producerId]` | Per-producer lines; homogeneous food **or** livestock; buy-now or trade cart |
+| M30 | Vendor checkout | `/cart/[producerId]/checkout` | Multi-line confirm; one fulfillment + payment; group discount preview |
+| M31 | Checkout group | `/checkout-group/[id]` | Cart checkout rollup; child orders; At checkout vs Current totals |
 
 Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does not want in-app notifications beyond SMS, it can be omitted.
 
@@ -1079,7 +1082,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │    to your ZIP 62704                    │
 │    [Update ZIP]                         │
 │                                         │
-│  AVAILABLE DATES                        │  Section
+│  READY NOW                              │  Section (food ready_now / §5.22)
 │  ┌───────────────────────────────────┐  │
 │  │ Sat, Nov 14        3 available    │  │  Batch row (selectable)
 │  │ 8:00–11:00am · The farm stand    │  │
@@ -1110,10 +1113,13 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ```
 
 **States**
-- **Open MTO offering:** **MADE TO ORDER** section — lead time, location/hours summary, optional units remaining if capped; sticky CTA "Buy now" (optional subcopy "Earliest pickup {date}" from preview API). No **AVAILABLE DATES** list for the offering itself.
+- **Open MTO offering (food):** **MADE FOR PICKUP** section — lead time, location/hours, optional units remaining if capped; sticky **Buy now** (optional "Earliest {date}") and **Add to cart** (v1.17 vendor cart, after food labels). No dated batch list for the offering.
+- **Open MTO offering (livestock / legacy copy):** **MADE TO ORDER** section — same behavior; livestock unchanged.
+- **Food `ready_now` / ready-now rows:** section **READY NOW**; copy stresses on-hand / when-ready handoff. **Livestock / legacy food dated batches:** **AVAILABLE DATES**.
 - **Default (available `batch` mode batches):** first available batch pre-selected; sticky CTA reflects selected date.
 - **Capacity group (shared pool):** each buyable row shows the **same** group "N available" count; rows the same local day at different locations show distinct window/location lines. Optional informational callout when multiple same-day locations exist ("Other pickups this day: …").
-- **Both MTO offering and dated batches:** show MTO section above **AVAILABLE DATES**.
+- **Food strict one style:** do not show both MADE FOR PICKUP and READY NOW from opposing listing types on one product after migration.
+- **Food products:** bid / place-bid UI **hidden** (livestock unchanged).
 - **No open batches or offerings:** available dates section replaced with empty state "No batches open right now." + [Notify me when available].
 - **All batches sold out:** batch list shows sold-out rows with queue actions; sticky CTA hidden.
 - **Delivery available (ZIP match):** "✓ Delivery available — $X.XX" in delivery section.
@@ -1131,7 +1137,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Tap "Notify me instead" → creates `ProductSubscription`.
 - Tap "See all" skills → skills-wanted browse filtered by producer.
 - Quantity stepper: − / + buttons with current quantity between.
-- Tap "Buy now" → checkout (M6).
+- Tap "Buy now" → checkout (M6) single-item path, or **Add to cart** → M29 when vendor cart enabled.
+- **Add to cart** disabled when batch has active bid (same as buy now).
 
 **Accessibility**
 - Carousel dots: `aria-label="Image N of M"`.
@@ -1279,6 +1286,37 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **Actions**
 - View order → M9.
 - Back to home → `/`.
+- **Vendor cart checkout (`order_count > 1`):** link to checkout group (M31); copy may reference cart checkout ref.
+
+---
+
+## §11a M29 — Vendor cart
+
+**Purpose:** Hold multiple buy-now (or trade-only) lines for **one producer** before commit. Cart is **homogeneous** by `Product.grouping` (`food` **or** `livestock`).
+
+**Layout (summary):** producer header; line list (product, qty stepper, MTO date picker when applicable, roving row/location picker); subtotal; threshold discount teaser when rule active ("10% off $50+"); sticky **Checkout**. Separate **Trade cart** toggle or entry — no mixed buy-now + trade lines.
+
+**Actions:** edit qty/date/row; remove line; checkout → M30. Adding a line from another grouping → new cart session (API rejects mix).
+
+---
+
+## §11b M30 — Vendor checkout
+
+**Purpose:** Validate all lines once; confirm shared fulfillment, payment, optional note; place **VendorCheckoutGroup** + N orders.
+
+**Layout (summary):** line breakdown; MTO multi-date **warning** when multiple pickup dates; discount applied line; **food:** single delivery fee on group; **livestock:** per-order fee preview; total; **Place cart order** (idempotent).
+
+**States:** validation errors per line; all-or-nothing failure toast; success → M31 or M7-style confirmation with group link.
+
+---
+
+## §11c M31 — Checkout group
+
+**Purpose:** Member and producer view of one cart checkout.
+
+**Layout (summary):** `displayRef`, placed date, counterparty name; **At checkout** block (immutable snapshot); **Current** block (recomputed from child orders); per-order rows with status; struck-through cancelled lines.
+
+**Actions:** tap child order → M9 / producer order detail (tag: **Part of cart checkout {ref} · {date}**).
 
 ---
 
@@ -1328,10 +1366,11 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **States**
 - **Empty (per tab):** "No orders yet." / "No active bids." / "Nothing queued."
+- **Vendor cart group (`order_count > 1`):** one activity card per **checkout group** with rollup subtotal/discount; drill-down → M31.
 - **Loading, error.**
 
 **Actions**
-- Tap any row → detail screen (M9, M10, M11).
+- Tap any row → detail screen (M9, M10, M11, M31 for group cards).
 - Pull-to-refresh.
 
 ---
@@ -1347,6 +1386,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 ├─────────────────────────────────────────┤
 │                                         │
 │  [Ready]                                │  Status badge
+│  Part of cart checkout VC-7F3A · Nov 14 │  Link to M31 when checkout_group_id set
 │                                         │
 │  ┌───────────────────────────────────┐  │
 │  │ [img] Raw milk                    │  │
@@ -2634,9 +2674,10 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 - Tap batch → P11 (batch management).
 - Header: **Edit** → P6; **Duplicate product** (secondary outline) → `POST /api/products/{id}/duplicate` → navigates to P6 for the new product with `?duplicated=1` and status toast: draft created; add photos before publish (media is not copied).
 - Menu (⋯) → edit, pause, delete (where implemented; duplicate is also on the header).
-- "Create batch" → P9.
-- "Create batches for the week" → P10.
+- **Food product with `food_fulfillment_kind`:** primary CTAs **Add ready-now listing** / **Add made-for-pickup listing** (per kind); secondary **Other listing options…** → Advanced (roving pool / roving MTO).
+- **Livestock:** "Create batch" → P9; "Create batches for the week" → P10 (promoted for dated lots).
 - "Manage skills" → P20.
+- Batch list badges: **Ready now** vs **Made for pickup** (from `batch.mode` + offering/slice). **Create bid** hidden for food.
 
 **States**
 - **No batches:** empty state with CTAs.
@@ -2712,7 +2753,10 @@ This part covers the producer-facing and admin-facing screens. All screens inher
 
 Already drafted in the earlier wireframe example (State A). Summary:
 - Product select
-- Batch mode radio (Batch / Made to order) + immutability warning
+- **Food:** Fulfillment style **Ready now** | **Made for pickup** (read-only when product kind set); maps to mode. **Livestock / legacy:** Batch mode radio (Batch / Made to order) + immutability warning
+- **Food ready now:** quantity, pickup date default = next location open day, `open_ts` ≈ now, qty preset from `default_batch_quantity`
+- **Food made for pickup:** lead time required; optional max per pickup day; P10 week link de-emphasized
+- **Advanced** (collapsed): roving shared pool (ready now) or roving MTO shared daily cap (made for pickup)
 - Quantity (with contextual helper per mode)
 - Pickup location select
 - **`batch` mode:** Pickup date picker; pickup hours display (inherited from location) + override link; close-time pattern selector (24h / 12h / explicit); derived close-time display (relative to pickup).
@@ -2720,8 +2764,8 @@ Already drafted in the earlier wireframe example (State A). Summary:
 - **Ordering opens** — optional datetime-local; helper: leave blank to open ~1 minute from now; must be future and before derived close
 - Batch notes (v1.16 — greyed in v1.15)
 - Primary CTA "Create batch"
-- Secondary "Create batches for the week →" link ( **`batch` mode** only; MTO offerings are single-create on P9)
-- **Roving MTO (capacity group):** optional "Multiple locations, shared daily cap" path — multi-select locations, one shared max-units-per-day and listing window (see `docs/design.md` §6.5); not the default single-offering P9 flow.
+- Secondary "Create batches for the week →" link — **`batch` mode** / **ready now** food only; hidden as primary for **made for pickup** food
+- **Roving MTO:** under **Advanced** only (not equal to default single-offering path)
 
 **Actions**
 - "Create batch" → validates, creates, navigates to P11 (batch management) with toast "Batch created."

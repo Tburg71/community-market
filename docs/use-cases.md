@@ -1,7 +1,7 @@
-# Use Case Inventory — Community Food Cooperative v1.16
+# Use Case Inventory — Community Food Cooperative v1.17
 
-**Version:** 1.1
-**Source spec:** Design Brief v1.16
+**Version:** 1.2
+**Source spec:** Design Brief v1.17
 **Document structure:**
 - **Part 1 (this message):** Actor use cases — what members, producers, admins, and the system do.
 - **Part 2a (next message):** System constraint use cases — data integrity, state transitions, business logic, validation.
@@ -60,6 +60,9 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-40 | Member | Support | Report a problem (bug) | §7.25, §5.21 | Approved |
 | UC-B-41 | Member | Buy now | Select MTO pickup date at checkout | §7.3, §5.3 | Approved |
 | UC-B-42 | Member | Browse | View MTO offering on product detail | §7.2, §5.3 | Approved |
+| UC-B-44 | Member | Cart | Manage vendor cart lines | §5.23, §7.2 | Approved |
+| UC-B-45 | Member | Cart | Vendor checkout (checkout group + N orders) | §5.23, §7.3 | Approved |
+| UC-B-46 | Member | Orders | View checkout group | §7.3a, §5.23 | Approved |
 | UC-P-01 | Producer | Setup | Complete getting-started wizard | §6.2 | Approved |
 | UC-P-02 | Producer | Products | Create a product (Layer 1 + Layer 2) | §6.3, §5.8, §5.11 | Approved |
 | UC-P-03 | Producer | Products | Edit or pause a product | §6.4 | Approved |
@@ -67,7 +70,9 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-27 | Producer | Products | Duplicate a product | §6.4 | Approved |
 | UC-P-28 | Producer | Products | Stay within active product capacity limit | §5.12.1, §6.3, §6.4 | Approved |
 | UC-P-29 | Producer | Batches | Stay within per-product batch capacity limit | §5.12.1, §6.5 | Approved |
-| UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3 | Approved |
+| UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3, §5.22 | Approved |
+| UC-P-30 | Producer | Products | Set food fulfillment kind on product | §5.22, §6.3 | Approved |
+| UC-P-31 | Producer | Settings | Configure cart threshold discount | §5.23 | Approved |
 | UC-P-06 | Producer | Batches | Create multiple batches (week or two) | §6.5, §5.3 | Approved |
 | UC-P-06b | Producer | Batches | Create roving capacity group (multi-location shared cap) | §6.5, §5.3 | Approved |
 | UC-P-07 | Producer | Batches | Duplicate a batch | §6.5 | Approved |
@@ -206,16 +211,17 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   4. Size, price, trade-accepted label.
   5. Pickup section: city + ZIP only.
   6. Delivery section based on member ZIP and product delivery eligibility.
-  7. Available dates: up to 5 batch rows shown (sorted by pickup date), "Show all N dates" expands, "Show fewer" collapses.
-  8. Sold-out rows show Queue button. No batches open shows "Notify me."
+  7. **Food `ready_now`:** **READY NOW** section with dated `batch` rows. **Food `made_for_pickup`:** **MADE FOR PICKUP** MTO offering (no dated list for offering). **Livestock / legacy food:** **AVAILABLE DATES** or **MADE TO ORDER** as today.
+  8. Up to 5 batch rows shown where applicable; expand/collapse. Sold-out → Queue. No listings → "Notify me."
   9. About producer section with top 3 skills + "See all."
-  10. Sticky CTA reflects selected batch.
+  10. Sticky CTA reflects selection; **Add to cart** when vendor cart enabled (homogeneous grouping).
 - **Alternates:**
   - A1: No ZIP set → "Set your ZIP in settings."
   - A2: All batches sold out → section shows "All open batches are sold out."
-  - A3: Bid has active bids → buy-now and trade disabled.
+  - A3: Bid has active bids → buy-now and trade disabled (livestock); food products hide bid UI.
+  - A4: Food product — no bid section shown.
 - **Postconditions:** None.
-- **Traces to:** §7.2, §5.11
+- **Traces to:** §7.2, §5.11, §5.22
 
 ### UC-B-05 — Buy product (pickup or delivery)
 - **Actor:** Member
@@ -666,10 +672,50 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 ### UC-B-42 — View MTO offering on product detail
 - **Actor:** Member
 - **Preconditions:** Product has open MTO offering.
-- **Main flow:** Product detail shows **Made to order** section (lead time, location, buy CTA) instead of or alongside **AVAILABLE DATES** for `batch` mode rows; navigates to checkout with offering id.
-- **Alternates:** A1: Product also has dated `batch` mode batches → show both sections.
+- **Main flow:** Product detail shows MTO section — **MADE FOR PICKUP** (food) or **MADE TO ORDER** (livestock/legacy) — with lead time, location, buy CTA; navigates to checkout with offering id.
+- **Alternates:** A1: Legacy mixed listings → both sections possible until strict one-style migration; food target state is one primary style.
 - **Postconditions:** Member can start MTO checkout.
-- **Traces to:** §7.2, `docs/ui.md` M5
+- **Traces to:** §7.2, §5.22, `docs/ui.md` M5
+
+### UC-B-44 — Manage vendor cart lines
+- **Actor:** Member
+- **Preconditions:** Logged in; producer has open buyable rows/offering.
+- **Main flow:**
+  1. Adds lines from M5 (**Add to cart**); cart scoped to one producer and one `grouping` (`food` or `livestock`).
+  2. Edits quantity, MTO pickup date, roving row (`batch_id`) pre-commit on M29.
+  3. Removes lines; proceeds to M30.
+- **Alternates:**
+  - A1: Add line with mismatched grouping → 422.
+  - A2: Duplicate `batch_id` on cart → merge qty or reject per UC-SC-13 cart variant.
+  - A3: Trade cart — only trade-enabled products; separate from buy-now cart.
+- **Postconditions:** Cart lines updated (no stock held).
+- **Traces to:** §5.23, `docs/ui.md` M29
+
+### UC-B-45 — Vendor checkout (checkout group + N orders)
+- **Actor:** Member
+- **Preconditions:** Valid cart lines; no active bids on lines; delivery ZIP intersection if delivery selected.
+- **Main flow:**
+  1. Opens M30; system validates all lines.
+  2. Chooses shared fulfillment, payment preference, optional note; sees threshold discount if rule matches buy-now subtotal.
+  3. Confirms → transaction creates `VendorCheckoutGroup` + 1..N `Order` rows; bundled SMS when N > 1.
+  4. Lands on M31 or confirmation with group ref.
+- **Alternates:**
+  - A1: Any line fails at commit → entire checkout rolls back (all-or-nothing).
+  - A2: MTO multiple pickup dates → warning shown; still allowed.
+  - A3: Food cart → one group delivery fee (F2); livestock → per-order fees (F1).
+- **Postconditions:** Group and orders created; cart lines cleared.
+- **Traces to:** §5.23, §7.3, UC-B-05 (per-order lifecycle unchanged)
+
+### UC-B-46 — View checkout group
+- **Actor:** Member or producer (counterparty)
+- **Preconditions:** `VendorCheckoutGroup` exists; caller is member or producer on group.
+- **Main flow:**
+  1. Opens M31 (or producer orders grouping).
+  2. Sees **At checkout** snapshot and **Current** totals; child orders with status.
+  3. Taps child order → M9 / producer order with cart-checkout tag.
+- **Alternates:** A1: Producer edits one order qty/date → Current totals update; discount snapshot R1 footnote if needed.
+- **Postconditions:** None.
+- **Traces to:** §7.3a, `docs/ui.md` M31
 
 ### UC-B-34 — Manage my ZIP code
 - **Actor:** Member
@@ -829,7 +875,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Preconditions:** Product active.
 - **Main flow:**
   1. Opens "New batch."
-  2. Selects product, mode (**Batch** / **Made to order**), quantity, pickup location, close-time pattern (and **`batch` mode:** pickup date; **`made_to_order` offering:** **lead time (days)**, optional **`max_units_per_pickup_day`**, optional **`max_pickup_days_ahead`**, listing open/close — **no pickup date**).
+  2. **Food:** selects fulfillment style **Ready now** or **Made for pickup** (or inherits `food_fulfillment_kind`). **Livestock / legacy:** mode (**Batch** / **Made to order**). Quantity, pickup location, close-time pattern (and **`batch` mode:** pickup date — food ready-now defaults per §5.22; **`made_to_order` offering:** **lead time (days)**, optional **`max_units_per_pickup_day`**, optional **`max_pickup_days_ahead`**, listing open/close — **no pickup date**).
   3. **`batch` mode:** derived close from pickup shown; pickup window inherited from location. **`made_to_order`:** derived **listing** close shown.
   4. Save → batch created (**`batch` mode** row or MTO **offering**); if `open_ts ≤ now`, batch is `open`; keyword alerts and product subscriptions fire on open (§5.20).
 - **Alternates:**
@@ -841,7 +887,19 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A6: **`made_to_order`:** `lead_time_days` missing → validation error.
   - A7: **`made_to_order`:** listing `close_ts` not after `open_ts` → validation error.
 - **Postconditions:** Batch created.
-- **Traces to:** §6.5, §5.3
+- **Traces to:** §6.5, §5.3, §5.22
+
+### UC-P-30 — Set food fulfillment kind on product
+- **Actor:** Producer
+- **Preconditions:** Product `grouping = food`.
+- **Main flow:**
+  1. On create (P4/P6) or edit, selects **Ready now** or **Made for pickup** (`food_fulfillment_kind`).
+  2. Save → kind stored; P7/P9 use presets and labels.
+- **Alternates:**
+  - A1: `grouping = livestock` → field hidden; API rejects non-null kind.
+  - A2: Change kind while opposing style has non-terminal batches → API warn/block (strict).
+- **Postconditions:** `food_fulfillment_kind` set.
+- **Traces to:** §5.22, §6.3
 
 ### UC-P-06 — Create multiple batches
 - **Actor:** Producer
@@ -955,6 +1013,17 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 - **Alternates:** None.
 - **Postconditions:** Defaults updated; products without overrides inherit.
 - **Traces to:** §6.7, §5.11
+
+### UC-P-31 — Configure cart threshold discount
+- **Actor:** Producer
+- **Preconditions:** Producer role.
+- **Main flow:**
+  1. Opens producer settings (cart discount extension).
+  2. Sets one active rule: minimum subtotal (cents), percent or fixed discount, member-facing label.
+  3. Saves → members see rule on M29/M30 when buy-now subtotal qualifies.
+- **Alternates:** A1: Paused rule → hidden from members. A2: Trade-only cart → no discount (no subtotal).
+- **Postconditions:** `ProducerCartDiscount` updated.
+- **Traces to:** §5.23, `docs/ui.md` producer settings
 
 ### UC-P-13 — Manage skills wanted
 - **Actor:** Producer
@@ -1715,9 +1784,9 @@ Each constraint use case describes what the system must **prevent** — invalid 
 ### UC-SC-08 — Reject OrderItem with product not in batch
 - **Actor:** System
 - **Trigger:** `POST /orders` with an `OrderItem.product_id` that doesn't match the batch's product
-- **Rule:** All order items must be for the batch's product.
+- **Rule:** All order items must be for the batch's product **on that order**. Vendor cart checkout creates **multiple orders** (one per batch); each order still satisfies this rule. Model A multi-product cart does **not** violate UC-SC-08.
 - **Expected behavior:** 400; no order created.
-- **Traces to:** §5.2
+- **Traces to:** §5.2, §5.23
 
 ### UC-SC-09 — Reject duplicate Role row
 - **Actor:** System
@@ -1870,9 +1939,9 @@ Each constraint use case describes what the system must **prevent** — invalid 
 ### UC-SC-29 — Reject bid creation on made_to_order batch
 - **Actor:** System
 - **Trigger:** `POST /auctions` where `batch.mode = made_to_order`
-- **Rule:** Bids only on `batch` mode batches.
+- **Rule:** Bids only on `batch` mode batches. Food products: producers should not create food batch auctions (UI hidden); API does **not** reject `grouping = food` in v1.17.
 - **Expected behavior:** 422; message "Bids are not available on made-to-order batches."
-- **Traces to:** §5.4, R25
+- **Traces to:** §5.4, §5.22, R25
 
 ### UC-SC-30 — Reject bid creation when batch has existing open bid
 - **Actor:** System
@@ -2694,6 +2763,41 @@ Each constraint use case describes what the system must **prevent**. These becom
 - **Expected behavior:** 422 with specific error; no partial pool.
 - **Traces to:** §5.2, §6.5, UC-P-06b
 
+### UC-SC-142 — Reject mixed food and livestock in vendor cart
+- **Actor:** System
+- **Trigger:** `POST` cart line or checkout with `Product.grouping` differing from cart's `grouping`
+- **Rule:** Vendor cart homogeneous by grouping (§5.23).
+- **Expected behavior:** 422; no line added / checkout blocked.
+- **Traces to:** §5.23
+
+### UC-SC-143 — Reject duplicate batch line in vendor cart
+- **Actor:** System
+- **Trigger:** Second cart line for same `batch_id` (or same MTO materialization key)
+- **Rule:** At most one line per batch per cart (extends UC-SC-13 spirit for pre-commit cart).
+- **Expected behavior:** 422 or merge quantity per API design.
+- **Traces to:** §5.23
+
+### UC-SC-144 — Vendor checkout all-or-nothing on failure
+- **Actor:** System
+- **Trigger:** Any order create fails during vendor checkout orchestrator
+- **Rule:** Single transaction; no partial group.
+- **Expected behavior:** Rollback; no `VendorCheckoutGroup`; member sees error.
+- **Traces to:** §5.23
+
+### UC-SC-145 — Reject mixed buy-now and trade in one vendor checkout
+- **Actor:** System
+- **Trigger:** Checkout payload with mixed `sale_channel` lines
+- **Rule:** Trade-only cart separate from buy-now v1.
+- **Expected behavior:** 422.
+- **Traces to:** §5.23
+
+### UC-SC-146 — Reject second food fulfillment style on product
+- **Actor:** System
+- **Trigger:** Batch/offering create would introduce opposing style while other has non-terminal batches on same food product
+- **Rule:** Strict one style per food SKU (§5.22).
+- **Expected behavior:** 422 with guidance.
+- **Traces to:** §5.22
+
 ---
 
 ## Summary
@@ -2713,7 +2817,8 @@ Each constraint use case describes what the system must **prevent**. These becom
 | Producer capacity | UC-SC-132 to UC-SC-133 | 2 |
 | MTO pickup scheduling | UC-SC-134 to UC-SC-137 | 4 |
 | Shared capacity groups | UC-SC-138 to UC-SC-141 | 4 |
-| **Total** | | **140** |
+| Vendor cart / food fulfillment guards | UC-SC-142 to UC-SC-146 | 5 |
+| **Total** | | **145** |
 
 ---
 
@@ -2729,4 +2834,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.16: Part 1 (**108** actor use cases, incl. UC-P-06b roving capacity group) + Part 2 (**140** constraint use cases, incl. UC-SC-138–141 shared capacity groups) = **248 total use cases**.
+`docs/use-cases.md` v1.17: Part 1 (**113** actor use cases, incl. UC-P-30/31 food fulfillment + vendor cart) + Part 2 (**145** constraint use cases, incl. UC-SC-142–146 vendor cart / food guards) = **258 total use cases**.
