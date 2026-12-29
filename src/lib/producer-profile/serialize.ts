@@ -12,6 +12,7 @@ import type {
 import { buildBrowseCatalogItem } from "@/lib/member/browse-catalog";
 import type { BrowseCatalogItem } from "@/lib/member/browse-catalog";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
+import { resolveReadyImageUrl } from "@/lib/media/image-variant-urls";
 
 type CatalogProduct = Product & {
   channels: ProductChannel[];
@@ -23,6 +24,9 @@ type CatalogProduct = Product & {
 
 function mediaPublicUrl(upload: MediaUpload | null | undefined): string | null {
   if (!upload) return null;
+  if (upload.kind === "image" || upload.kind === "producer_logo") {
+    return resolveReadyImageUrl(upload, "thumb");
+  }
   return upload.processedUrl ?? upload.sourceUrl ?? null;
 }
 

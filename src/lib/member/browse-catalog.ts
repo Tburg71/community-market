@@ -9,6 +9,7 @@ import {
   browseDeliveryLabel,
   type BrowseDeliveryLabel,
 } from "@/lib/member/delivery-eligibility";
+import { resolveReadyImageUrl } from "@/lib/media/image-variant-urls";
 
 export type PickupWindowJson = {
   start_ts?: string;
@@ -249,10 +250,10 @@ export function buildBrowseCatalogItem(input: {
       displayName: input.producer.displayName,
       trustBadgeTier: input.producer.trustBadgeTier,
       slug: input.producer.producerProfile?.slug ?? null,
-      logoUrl:
-        input.producer.producerProfile?.logoMediaUpload?.processedUrl ??
-        input.producer.producerProfile?.logoMediaUpload?.sourceUrl ??
-        null,
+      logoUrl: resolveReadyImageUrl(
+        input.producer.producerProfile?.logoMediaUpload ?? null,
+        "thumb",
+      ),
       city: firstBatchLocation?.city ?? input.pickupCityZip.city,
       postalCode: firstBatchLocation?.postalCode ?? input.pickupCityZip.postalCode,
     },

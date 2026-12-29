@@ -15,9 +15,17 @@ import {
   resolveMediaLocalPath,
 } from "@/lib/media/local-path-jail";
 import {
-  getMediaStorageMode,
-  getR2PublicBaseUrl,
-} from "@/lib/media/storage-config";
+  extractObjectKeyFromPublicUrl,
+  mediaDeliveryUrl,
+  objectKeyToDeliveryPath,
+} from "@/lib/media/media-delivery-url";
+import { getMediaStorageMode } from "@/lib/media/storage-config";
+
+export {
+  extractObjectKeyFromPublicUrl,
+  mediaDeliveryUrl,
+  objectKeyToDeliveryPath,
+};
 
 export { MediaObjectKeyError };
 
@@ -37,30 +45,9 @@ function getS3Client(): S3Client {
   return s3Client;
 }
 
-export function objectKeyToDeliveryPath(objectKey: string): string {
-  const encoded = objectKey
-    .split("/")
-    .map((part) => encodeURIComponent(part))
-    .join("/");
-  return `/api/media/files/${encoded}`;
-}
-
 /** App-served URL for stored media (private R2 bucket; no public object URL). */
 function publicUrlForKey(objectKey: string): string {
   return objectKeyToDeliveryPath(objectKey);
-}
-
-/** Rewrites legacy public R2 URLs to the app media proxy (T10.3). */
-export function mediaDeliveryUrl(
-  storedUrl: string | null | undefined,
-): string | null {
-  if (!storedUrl) return null;
-  if (storedUrl.startsWith("/api/media/files/")) {
-    return storedUrl;
-  }
-  const key = extractObjectKeyFromPublicUrl(storedUrl);
-  if (!key) return storedUrl;
-  return objectKeyToDeliveryPath(key);
 }
 
 async function putLocal(objectKey: string, body: Buffer) {
@@ -149,26 +136,6 @@ export async function deleteObject(objectKey: string): Promise<void> {
   await getS3Client().send(
     new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }),
   );
-}
-
-export function extractObjectKeyFromPublicUrl(url: string): string | null {
-  if (url.startsWith("/api/media/files/")) {
-    return decodeURIComponent(url.replace(/^\/api\/media\/files\//, ""));
-  }
-  if (url.includes(".r2.cloudflarestorage.com/")) {
-    try {
-      const parsed = new URL(url);
-      const key = parsed.pathname.replace(/^\//, "");
-      return key.length > 0 ? key : null;
-    } catch {
-      return null;
-    }
-  }
-  const base = getR2PublicBaseUrl();
-  if (url.startsWith(`${base}/`)) {
-    return url.slice(base.length + 1);
-  }
-  return null;
 }
 
 export async function readLocalObject(objectKey: string): Promise<Buffer> {
