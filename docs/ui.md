@@ -2092,7 +2092,7 @@ If in-app notifications are enabled in v1.15, this screen lists them. If not, th
 
 **Route:** `/producers/[slug]` — **public** (logged-out allowed).
 
-**Layout:** Header with logo or initials avatar, display name, **trust badge**, tagline. Optional profile video (inline player). Product grid (same card pattern as browse). Skills wanted summary (logged-in: full list link).
+**Layout:** Full-bleed logo banner at top (edge-to-edge within the mobile viewport; `-mx-4` breakout from main `px-4`; ~2:1 aspect, max height ~192px, `object-contain` on a neutral-100 band). No logo: same banner area with large initials on neutral-100 (not a circle avatar). Below: centered display name, **trust badge**, tagline. Optional profile video (inline player). Product grid (same card pattern as browse). Skills wanted summary (logged-in: full list link).
 
 **Actions:** Tap product → M5. No private feedback or scores displayed.
 

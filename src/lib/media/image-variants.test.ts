@@ -28,6 +28,12 @@ describe("resolveReadyImageUrl", () => {
         "card",
       ),
     ).toBe("https://cdn.example/card.webp");
+    expect(
+      resolveReadyImageUrl(
+        { processedUrl: processed, sourceUrl: "https://old" },
+        "hero",
+      ),
+    ).toBe("https://cdn.example/hero.webp");
   });
 
   it("falls back to sourceUrl when not processed yet", () => {
