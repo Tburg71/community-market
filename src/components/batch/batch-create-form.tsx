@@ -3,7 +3,7 @@
 import { BatchMode } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import {
   computeMtoOfferingListingSchedule,
@@ -18,6 +18,23 @@ import type {
 } from "@/lib/batch/types";
 import type { PickupDayOfWeek } from "@/lib/pickup-location/types";
 import { TextField } from "@/components/ui/text-field";
+import {
+  type ApiErrorBody,
+  focusFirstFormFieldError,
+  parseApiValidationErrors,
+} from "@/lib/validation/api-field-errors";
+
+const BATCH_CREATE_FIELD_ORDER = [
+  "productId",
+  "productionQuantity",
+  "leadTimeDays",
+  "maxUnitsPerPickupDay",
+  "maxPickupDaysAhead",
+  "pickupLocationId",
+  "pickupDate",
+  "openAt",
+  "closeAt",
+] as const;
 
 type ProductOption = { id: string; name: string };
 type LocationOption = {
@@ -46,6 +63,7 @@ type FieldErrors = Record<string, string>;
 
 export function BatchCreateForm({ products, locations, initialProductId }: Props) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const [productId, setProductId] = useState(
     initialProductId ?? products[0]?.id ?? "",
   );
@@ -262,23 +280,24 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
       body: JSON.stringify(body),
     });
 
-    const payload = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      details?: { fieldErrors?: Record<string, string[]> };
+    const payload = (await response.json().catch(() => ({}))) as ApiErrorBody & {
       batch?: { id: string };
     };
 
     setSubmitting(false);
 
     if (!response.ok) {
-      if (payload.details?.fieldErrors) {
-        const next: FieldErrors = {};
-        for (const [key, messages] of Object.entries(payload.details.fieldErrors)) {
-          next[key] = messages[0] ?? "Invalid";
-        }
-        setFieldErrors(next);
+      const { formError, fieldErrors: nextFieldErrors } =
+        parseApiValidationErrors(payload);
+      setFieldErrors(nextFieldErrors);
+      setSubmitError(formError);
+      if (Object.keys(nextFieldErrors).length > 0) {
+        focusFirstFormFieldError(
+          formRef.current,
+          nextFieldErrors,
+          [...BATCH_CREATE_FIELD_ORDER],
+        );
       }
-      setSubmitError(payload.error ?? "Could not create batch");
       return;
     }
 
@@ -290,7 +309,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+    <form ref={formRef} className="flex flex-col gap-4" onSubmit={onSubmit}>
       <p className="text-sm text-neutral-700">
         Mode cannot be changed after the batch opens. Cancel and recreate to
         switch between batch and made to order.
@@ -302,6 +321,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         </label>
         <select
           id="batchProduct"
+          data-field="productId"
           className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
           value={productId}
           onChange={(e) => setProductId(e.target.value)}
@@ -349,6 +369,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         <TextField
           label="Quantity"
           name="productionQuantity"
+          data-field="productionQuantity"
           required
           inputMode="numeric"
           value={productionQuantity}
@@ -360,6 +381,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
           <TextField
             label="Lead time (days)"
             name="leadTimeDays"
+            data-field="leadTimeDays"
             required
             inputMode="numeric"
             value={leadTimeDays}
@@ -408,6 +430,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         </label>
         <select
           id="pickupLocationId"
+          data-field="pickupLocationId"
           className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
           value={pickupLocationId}
           onChange={(e) => setPickupLocationId(e.target.value)}
@@ -424,6 +447,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         <TextField
           label="Pickup date"
           name="pickupDate"
+          data-field="pickupDate"
           type="date"
           required
           value={pickupDate}
@@ -496,6 +520,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         <TextField
           label="Ordering opens"
           name="openAt"
+          data-field="openAt"
           type="datetime-local"
           value={openAtLocal}
           onChange={(e) => setOpenAtLocal(e.target.value)}
@@ -545,6 +570,7 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         <TextField
           label="Close at"
           name="closeAt"
+          data-field="closeAt"
           type="datetime-local"
           required
           value={explicitCloseLocal}

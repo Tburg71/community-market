@@ -3,7 +3,7 @@
 import { BatchMode } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { validateBatchCreateScheduleClient } from "@/lib/batch/batch-schedule";
 import {
@@ -24,6 +24,28 @@ import type {
 } from "@/lib/batch/types";
 import { PICKUP_DAYS_OF_WEEK, type PickupDayOfWeek } from "@/lib/pickup-location/types";
 import { TextField } from "@/components/ui/text-field";
+import {
+  type ApiErrorBody,
+  focusFirstFormFieldError,
+  parseApiValidationErrors,
+} from "@/lib/validation/api-field-errors";
+
+/** Map API / client validation keys to form focus order (top to bottom). */
+const MULTI_BATCH_FIELD_ORDER = [
+  "productId",
+  "productionQuantity",
+  "leadTimeDays",
+  "maxUnitsPerPickupDay",
+  "maxPickupDaysAhead",
+  "fromDate",
+  "toDate",
+  "pickupLocationId",
+  "locationIds",
+  "specificDays",
+  "openAt",
+  "closePattern",
+  "closeAt",
+] as const;
 
 type ProductOption = { id: string; name: string };
 
@@ -94,6 +116,7 @@ export function BatchMultiCreateForm({
   initialProductId,
 }: Props) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const defaultFrom = tomorrowYmd();
 
   const [productId, setProductId] = useState(
@@ -436,15 +459,24 @@ export function BatchMultiCreateForm({
       body: JSON.stringify(body),
     });
 
-    const payload = (await response.json().catch(() => ({}))) as {
-      error?: string;
+    const payload = (await response.json().catch(() => ({}))) as ApiErrorBody & {
       creationEventId?: string;
     };
 
     setSubmitting(false);
 
     if (!response.ok) {
-      setSubmitError(payload.error ?? "Could not create batches");
+      const { formError, fieldErrors: nextFieldErrors } =
+        parseApiValidationErrors(payload);
+      setFieldErrors(nextFieldErrors);
+      setSubmitError(formError);
+      if (Object.keys(nextFieldErrors).length > 0) {
+        focusFirstFormFieldError(
+          formRef.current,
+          nextFieldErrors,
+          [...MULTI_BATCH_FIELD_ORDER],
+        );
+      }
       return;
     }
 
@@ -462,7 +494,7 @@ export function BatchMultiCreateForm({
   const mismatchDays = preview.preview.filter((row) => row.warning);
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+    <form ref={formRef} className="flex flex-col gap-4" onSubmit={onSubmit}>
       <p className="text-sm text-neutral-700">
         Create up to two weeks of batches with shared settings. Invalid dates are
         skipped automatically.
@@ -474,6 +506,7 @@ export function BatchMultiCreateForm({
         </label>
         <select
           id="multiProduct"
+          data-field="productId"
           className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
           value={productId}
           onChange={(e) => setProductId(e.target.value)}
@@ -484,6 +517,11 @@ export function BatchMultiCreateForm({
             </option>
           ))}
         </select>
+        {fieldErrors.productId ? (
+          <p className="text-sm text-danger" role="alert">
+            {fieldErrors.productId}
+          </p>
+        ) : null}
       </div>
 
       <fieldset className="flex flex-col gap-2">
@@ -543,16 +581,19 @@ export function BatchMultiCreateForm({
             capacitySharing ? "Total quantity (shared pool)" : "Quantity per batch"
           }
           name="productionQuantity"
+          data-field="productionQuantity"
           required
           inputMode="numeric"
           value={productionQuantity}
           onChange={(e) => setProductionQuantity(e.target.value)}
+          error={fieldErrors.productionQuantity}
         />
       ) : (
         <>
           <TextField
             label="Lead time (days)"
             name="leadTimeDays"
+            data-field="leadTimeDays"
             required
             inputMode="numeric"
             value={leadTimeDays}
@@ -566,6 +607,7 @@ export function BatchMultiCreateForm({
           <TextField
             label="Max units per pickup day (optional)"
             name="maxUnitsPerPickupDay"
+            data-field="maxUnitsPerPickupDay"
             inputMode="numeric"
             value={maxUnitsPerPickupDay}
             onChange={(e) => setMaxUnitsPerPickupDay(e.target.value)}
@@ -574,6 +616,7 @@ export function BatchMultiCreateForm({
           <TextField
             label="Max pickup days ahead (optional)"
             name="maxPickupDaysAhead"
+            data-field="maxPickupDaysAhead"
             inputMode="numeric"
             value={maxPickupDaysAhead}
             onChange={(e) => setMaxPickupDaysAhead(e.target.value)}
@@ -590,18 +633,22 @@ export function BatchMultiCreateForm({
           <TextField
             label={isMto ? "Listing from" : "From"}
             name="fromDate"
+            data-field="fromDate"
             type="date"
             required
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
+            error={fieldErrors.fromDate}
           />
           <TextField
             label={isMto ? "Listing to" : "To"}
             name="toDate"
+            data-field="toDate"
             type="date"
             required
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
+            error={fieldErrors.toDate}
           />
         </div>
       ) : null}
@@ -657,6 +704,11 @@ export function BatchMultiCreateForm({
               ))}
             </div>
           ) : null}
+          {fieldErrors.specificDays ? (
+            <p className="text-sm text-danger" role="alert">
+              {fieldErrors.specificDays}
+            </p>
+          ) : null}
         </>
       ) : null}
 
@@ -681,6 +733,11 @@ export function BatchMultiCreateForm({
           {locationIds.length < 2 ? (
             <p className="text-sm text-amber-800">Select at least two locations.</p>
           ) : null}
+          {fieldErrors.locationIds ? (
+            <p className="text-sm text-danger" role="alert">
+              {fieldErrors.locationIds}
+            </p>
+          ) : null}
         </fieldset>
       ) : (
         <div className="flex flex-col gap-2">
@@ -689,6 +746,7 @@ export function BatchMultiCreateForm({
           </label>
           <select
             id="multiPickupLocation"
+            data-field="pickupLocationId"
             className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
             value={pickupLocationId}
             onChange={(e) => setPickupLocationId(e.target.value)}
@@ -702,6 +760,11 @@ export function BatchMultiCreateForm({
           {selectedLocation ? (
             <p className="text-sm text-neutral-600">
               Pickup hours: {selectedLocation.hoursLabel}
+            </p>
+          ) : null}
+          {fieldErrors.pickupLocationId ? (
+            <p className="text-sm text-danger" role="alert">
+              {fieldErrors.pickupLocationId}
             </p>
           ) : null}
         </div>
@@ -718,6 +781,7 @@ export function BatchMultiCreateForm({
         <TextField
           label="Ordering opens"
           name="multiOpenAt"
+          data-field="openAt"
           type="datetime-local"
           value={openAtLocal}
           onChange={(e) => setOpenAtLocal(e.target.value)}
@@ -736,6 +800,7 @@ export function BatchMultiCreateForm({
           </label>
           <select
             id="multiClosePattern"
+            data-field="closePattern"
             className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
             value={closePattern}
             onChange={(e) =>
@@ -747,6 +812,11 @@ export function BatchMultiCreateForm({
             <option value="60d_after_open">60 days after listing opens</option>
             <option value="90d_after_open">90 days after listing opens</option>
           </select>
+          {fieldErrors.closePattern ? (
+            <p className="text-sm text-danger" role="alert">
+              {fieldErrors.closePattern}
+            </p>
+          ) : null}
         </div>
       ) : !isMto ? (
         <div className="flex flex-col gap-2">
@@ -755,6 +825,7 @@ export function BatchMultiCreateForm({
           </label>
           <select
             id="multiClosePattern"
+            data-field="closePattern"
             className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
             value={closePattern}
             onChange={(e) =>
@@ -764,6 +835,11 @@ export function BatchMultiCreateForm({
             <option value="24h_before">24 hours before pickup</option>
             <option value="12h_before">12 hours before pickup</option>
           </select>
+          {fieldErrors.closePattern ? (
+            <p className="text-sm text-danger" role="alert">
+              {fieldErrors.closePattern}
+            </p>
+          ) : null}
         </div>
       ) : (
         <p className="text-sm text-neutral-600">

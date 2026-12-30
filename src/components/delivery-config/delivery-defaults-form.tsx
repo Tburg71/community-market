@@ -6,18 +6,12 @@ import { useState } from "react";
 
 import { ZipTagInput } from "@/components/delivery-config/zip-tag-input";
 import type { DeliveryConfigDto } from "@/lib/delivery-config/serialize";
+import {
+  type ApiErrorBody,
+  parseApiValidationErrors,
+} from "@/lib/validation/api-field-errors";
 
 type FieldErrors = Record<string, string>;
-
-function flattenApiErrors(details: {
-  fieldErrors?: Record<string, string[]>;
-}): FieldErrors {
-  const out: FieldErrors = {};
-  for (const [key, messages] of Object.entries(details.fieldErrors ?? {})) {
-    if (messages?.[0]) out[key] = messages[0];
-  }
-  return out;
-}
 
 function centsToDisplay(cents: number | null): string {
   if (cents === null) return "";
@@ -69,16 +63,13 @@ export function DeliveryDefaultsForm({ initial }: DeliveryDefaultsFormProps) {
     });
     setSaving(false);
 
-    const payload: {
-      error?: string;
-      details?: { fieldErrors?: Record<string, string[]> };
-    } = await response.json().catch(() => ({}));
+    const payload = (await response.json().catch(() => ({}))) as ApiErrorBody;
 
     if (!response.ok) {
-      if (payload.details) {
-        setFieldErrors(flattenApiErrors(payload.details));
-      }
-      setFormError(payload.error ?? "Could not save delivery defaults");
+      const { formError, fieldErrors: nextFieldErrors } =
+        parseApiValidationErrors(payload);
+      setFieldErrors(nextFieldErrors);
+      setFormError(formError);
       return;
     }
 

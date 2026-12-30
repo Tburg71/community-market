@@ -23,6 +23,22 @@ describe("parseApiValidationErrors", () => {
     expect(formError).toBe("Forbidden");
     expect(fieldErrors).toEqual({});
   });
+
+  it("parses multi-batch 422 body (Zod flatten in details)", () => {
+    const { formError, fieldErrors } = parseApiValidationErrors({
+      error: "Validation failed",
+      details: {
+        formErrors: [],
+        fieldErrors: {
+          fromDate: ["Date range is required"],
+          locationIds: ["Select at least two pickup locations for shared capacity"],
+        },
+      },
+    });
+    expect(formError).toBeNull();
+    expect(fieldErrors.fromDate).toBe("Date range is required");
+    expect(fieldErrors.locationIds).toContain("Select at least two");
+  });
 });
 
 describe("flattenApiFieldErrors", () => {
