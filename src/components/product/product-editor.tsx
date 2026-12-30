@@ -1,6 +1,6 @@
 "use client";
 
-import { ProductGrouping, SizeUnit } from "@prisma/client";
+import { FoodFulfillmentKind, ProductGrouping, SizeUnit } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -9,6 +9,7 @@ import {
   ProductCoreFields,
   type ProductCoreValues,
 } from "@/components/product/product-core-fields";
+import { FoodFulfillmentKindFields } from "@/components/product/food-fulfillment-kind-fields";
 import {
   ProductMediaUploader,
   type StagedMedia,
@@ -21,6 +22,7 @@ type ProductPayload = {
   name: string;
   description: string | null;
   grouping: ProductGrouping;
+  foodFulfillmentKind: FoodFulfillmentKind | null;
   sizeValue: string;
   sizeUnit: SizeUnit;
   sizeUnitNote: string | null;
@@ -87,6 +89,7 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
   const [more, setMore] = useState({
     deliveryAvailable: initial?.deliveryAvailable ?? false,
     defaultBatchQuantity: initial?.defaultBatchQuantity?.toString() ?? "",
+    foodFulfillmentKind: initial?.foodFulfillmentKind ?? null,
   });
 
   const [stagedMedia, setStagedMedia] = useState<StagedMedia[]>(() => {
@@ -130,6 +133,8 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
       name: core.name.trim(),
       description: core.description.trim() || null,
       grouping: core.grouping,
+      foodFulfillmentKind:
+        core.grouping === "food" ? more.foodFulfillmentKind : null,
       sizeValue: Number.parseFloat(core.sizeValue),
       sizeUnit: core.sizeUnit,
       sizeUnitNote:
@@ -217,7 +222,12 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
       {tab === "core" ? (
         <ProductCoreFields
           values={core}
-          onChange={setCore}
+          onChange={(next) => {
+            setCore(next);
+            if (next.grouping === "livestock") {
+              setMore((m) => ({ ...m, foodFulfillmentKind: null }));
+            }
+          }}
           fieldErrors={fieldErrors}
         />
       ) : (
@@ -230,6 +240,15 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
             staged={stagedMedia}
             onChange={setStagedMedia}
           />
+          {core.grouping === "food" ? (
+            <FoodFulfillmentKindFields
+              value={more.foodFulfillmentKind}
+              onChange={(foodFulfillmentKind) =>
+                setMore((m) => ({ ...m, foodFulfillmentKind }))
+              }
+              error={fieldErrors.foodFulfillmentKind}
+            />
+          ) : null}
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"

@@ -7,6 +7,7 @@ import {
   FeedbackStatus,
   PrismaClient,
   ProductChannelKind,
+  FoodFulfillmentKind,
   ProductGrouping,
   ProductStatus,
   SizeUnit,
@@ -204,6 +205,7 @@ async function ensureDemoMember() {
 type DemoProductSpec = {
   name: string;
   grouping: ProductGrouping;
+  foodFulfillmentKind?: FoodFulfillmentKind | null;
   priceCents: number;
   channels: ProductChannelKind[];
 };
@@ -212,12 +214,14 @@ const DEMO_PRODUCTS: DemoProductSpec[] = [
   {
     name: DEMO_PRODUCT_NAMES.sourdough,
     grouping: ProductGrouping.food,
+    foodFulfillmentKind: FoodFulfillmentKind.ready_now,
     priceCents: 900,
     channels: [ProductChannelKind.buy_now],
   },
   {
     name: DEMO_PRODUCT_NAMES.tomatoes,
     grouping: ProductGrouping.food,
+    foodFulfillmentKind: FoodFulfillmentKind.made_for_pickup,
     priceCents: 600,
     channels: [ProductChannelKind.buy_now],
   },
@@ -244,6 +248,10 @@ async function ensureProduct(
         name: spec.name,
         description: "Seeded for launch preview (T10.4).",
         grouping: spec.grouping,
+        foodFulfillmentKind:
+          spec.grouping === ProductGrouping.food
+            ? (spec.foodFulfillmentKind ?? null)
+            : null,
         sizeValue: 1,
         sizeUnit:
           spec.grouping === ProductGrouping.livestock
@@ -263,6 +271,15 @@ async function ensureProduct(
       },
     });
   } else {
+    await prisma.product.update({
+      where: { id: product.id },
+      data: {
+        foodFulfillmentKind:
+          spec.grouping === ProductGrouping.food
+            ? (spec.foodFulfillmentKind ?? null)
+            : null,
+      },
+    });
     for (const channel of spec.channels) {
       await prisma.productChannel.upsert({
         where: {
@@ -510,6 +527,17 @@ export async function assertDemoSeedInvariants() {
     if (config.priceCents != null) {
       throw new Error(
         `Demo product ${product.name} buy_now config must not use camelCase priceCents`,
+      );
+    }
+    if (product.grouping === ProductGrouping.livestock) {
+      if (product.foodFulfillmentKind != null) {
+        throw new Error(
+          `Livestock demo product ${product.name} must not set food fulfillment kind`,
+        );
+      }
+    } else if (product.foodFulfillmentKind == null) {
+      throw new Error(
+        `Food demo product ${product.name} must set food_fulfillment_kind`,
       );
     }
   }

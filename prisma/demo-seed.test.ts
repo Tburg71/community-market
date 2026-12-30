@@ -18,6 +18,7 @@ describe("demo seed (T10.4)", () => {
       name: DEMO_PRODUCT_NAMES.tomatoes,
       description: null,
       grouping: "food" as const,
+      foodFulfillmentKind: "ready_now" as const,
       sizeValue: 1,
       sizeUnit: "lb" as const,
       sizeUnitNote: null,

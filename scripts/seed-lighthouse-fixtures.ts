@@ -8,6 +8,7 @@ import { hash } from "bcryptjs";
 import {
   BatchMode,
   BatchStatus,
+  FoodFulfillmentKind,
   PaymentPref,
   ProductChannelKind,
   ProductGrouping,
@@ -127,6 +128,7 @@ async function main() {
         name: FIXTURE_PRODUCT_NAME,
         description: "Fixture jar for Lighthouse audits.",
         grouping: ProductGrouping.food,
+        foodFulfillmentKind: FoodFulfillmentKind.ready_now,
         sizeValue: 1,
         sizeUnit: SizeUnit.lb,
         status: ProductStatus.active,
