@@ -3,7 +3,7 @@
 import { FoodFulfillmentKind, ProductGrouping, SizeUnit } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ProductCoreFields,
@@ -15,6 +15,37 @@ import {
   type StagedMedia,
 } from "@/components/product/product-media-uploader";
 import { validateProductPublishable } from "@/lib/product/product-validation";
+import {
+  focusFirstFormFieldError,
+  parseApiValidationErrors,
+  type ApiErrorBody,
+} from "@/lib/validation/api-field-errors";
+
+const CORE_TAB_FIELD_KEYS = new Set([
+  "name",
+  "grouping",
+  "sizeValue",
+  "sizeUnit",
+  "sizeUnitNote",
+  "priceCents",
+  "priceDollars",
+  "acceptTrade",
+  "auctionEnabled",
+]);
+
+const PRODUCT_FIELD_FOCUS_ORDER = [
+  "name",
+  "grouping",
+  "sizeValue",
+  "sizeUnit",
+  "sizeUnitNote",
+  "priceDollars",
+  "priceCents",
+  "acceptTrade",
+  "auctionEnabled",
+  "foodFulfillmentKind",
+  "defaultBatchQuantity",
+];
 
 type ProductPayload = {
   id?: string;
@@ -63,8 +94,27 @@ function centsFromDollars(value: string): number | null {
   return Math.round(num * 100);
 }
 
+/** Omit invalid or empty size so JSON does not send `null` from NaN. */
+function sizeValueForRequest(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const num = Number.parseFloat(trimmed);
+  if (!Number.isFinite(num) || num <= 0) return undefined;
+  return num;
+}
+
+function defaultBatchQuantityForRequest(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
+}
+
 export function ProductEditor({ mode, initial, caps, capacity }: Props) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const pendingFocusErrorsRef = useRef<Record<string, string> | null>(null);
   const [tab, setTab] = useState<"core" | "more">("core");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -125,17 +175,30 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
   const showPausedCreate =
     mode === "create" && capacity?.atActiveCap === true;
 
+  useEffect(() => {
+    if (tab !== "core" || pendingFocusErrorsRef.current == null) return;
+    const errors = pendingFocusErrorsRef.current;
+    pendingFocusErrorsRef.current = null;
+    requestAnimationFrame(() => {
+      focusFirstFormFieldError(
+        formRef.current,
+        errors,
+        PRODUCT_FIELD_FOCUS_ORDER,
+      );
+    });
+  }, [tab]);
+
   async function handleSubmit(intent: "draft" | "publish" | "paused") {
     setFormError(null);
     setFieldErrors({});
     setSubmitting(intent);
-    const body = {
+    const sizeValue = sizeValueForRequest(core.sizeValue);
+    const body: Record<string, unknown> = {
       name: core.name.trim(),
       description: core.description.trim() || null,
       grouping: core.grouping,
       foodFulfillmentKind:
         core.grouping === "food" ? more.foodFulfillmentKind : null,
-      sizeValue: Number.parseFloat(core.sizeValue),
       sizeUnit: core.sizeUnit,
       sizeUnitNote:
         core.sizeUnit === "other" ? core.sizeUnitNote.trim() || null : null,
@@ -143,13 +206,16 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
       acceptTrade: core.acceptTrade,
       auctionEnabled: core.auctionEnabled,
       deliveryAvailable: more.deliveryAvailable,
-      defaultBatchQuantity: more.defaultBatchQuantity.trim()
-        ? Number.parseInt(more.defaultBatchQuantity, 10)
-        : null,
+      defaultBatchQuantity: defaultBatchQuantityForRequest(
+        more.defaultBatchQuantity,
+      ),
       mediaUploadIds,
       ...(intent === "publish" ? { publish: true } : {}),
       ...(intent === "paused" ? { status: "paused" as const } : {}),
     };
+    if (sizeValue !== undefined) {
+      body.sizeValue = sizeValue;
+    }
 
     const url =
       mode === "create" ? "/api/products" : `/api/products/${initial?.id}`;
@@ -160,21 +226,31 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const json = (await res.json()) as {
-      error?: string;
-      details?: { fieldErrors?: Record<string, string[]> };
+    const json = (await res.json()) as ApiErrorBody & {
       product?: { id: string };
     };
 
     if (!res.ok) {
-      if (json.details?.fieldErrors) {
-        const next: Record<string, string> = {};
-        for (const [key, messages] of Object.entries(json.details.fieldErrors)) {
-          if (messages[0]) next[key] = messages[0];
-        }
-        setFieldErrors(next);
+      const parsed = parseApiValidationErrors(json);
+      setFieldErrors(parsed.fieldErrors);
+      setFormError(parsed.formError);
+
+      const hasCoreTabError = Object.keys(parsed.fieldErrors).some((key) =>
+        CORE_TAB_FIELD_KEYS.has(key),
+      );
+      if (hasCoreTabError && tab === "more") {
+        pendingFocusErrorsRef.current = parsed.fieldErrors;
+        setTab("core");
+      } else {
+        requestAnimationFrame(() => {
+          focusFirstFormFieldError(
+            formRef.current,
+            parsed.fieldErrors,
+            PRODUCT_FIELD_FOCUS_ORDER,
+          );
+        });
       }
-      setFormError(json.error ?? "Could not save product");
+
       setSubmitting(null);
       return;
     }
@@ -189,6 +265,7 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
 
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-4 pb-24"
       onSubmit={(e) => {
         e.preventDefault();
@@ -264,13 +341,24 @@ export function ProductEditor({ mode, initial, caps, capacity }: Props) {
               Default batch quantity
             </span>
             <input
-              className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+              data-field="defaultBatchQuantity"
+              className={`min-h-11 rounded-md border bg-white px-3 ${
+                fieldErrors.defaultBatchQuantity
+                  ? "border-danger"
+                  : "border-neutral-200"
+              }`}
               inputMode="numeric"
               value={more.defaultBatchQuantity}
               onChange={(e) =>
                 setMore({ ...more, defaultBatchQuantity: e.target.value })
               }
+              aria-invalid={Boolean(fieldErrors.defaultBatchQuantity)}
             />
+            {fieldErrors.defaultBatchQuantity ? (
+              <span className="text-sm text-danger" role="alert">
+                {fieldErrors.defaultBatchQuantity}
+              </span>
+            ) : null}
           </label>
         </>
       )}

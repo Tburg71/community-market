@@ -171,7 +171,7 @@ export const productPatchBodySchema = z
     description: z.string().trim().max(2000).optional().nullable(),
     grouping: z.nativeEnum(ProductGrouping).optional(),
     foodFulfillmentKind: foodFulfillmentKindField,
-    sizeValue: sizeFields.sizeValue.optional(),
+    sizeValue: draftSizeValueSchema,
     sizeUnit: sizeFields.sizeUnit.optional(),
     sizeUnitNote: sizeFields.sizeUnitNote,
     priceCents: z.number().int().nonnegative().optional().nullable(),

@@ -56,6 +56,7 @@ export function ProductCoreFields({ values, onChange, fieldErrors }: Props) {
           <input
             type="radio"
             name="grouping"
+            data-field="grouping"
             checked={values.grouping === "food"}
             onChange={() =>
               onChange({
@@ -114,6 +115,7 @@ export function ProductCoreFields({ values, onChange, fieldErrors }: Props) {
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold text-neutral-900">Unit</span>
           <select
+            data-field="sizeUnit"
             className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
             value={values.sizeUnit}
             onChange={(e) =>
@@ -162,6 +164,7 @@ export function ProductCoreFields({ values, onChange, fieldErrors }: Props) {
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
+          data-field="acceptTrade"
           checked={values.acceptTrade}
           onChange={(e) =>
             onChange({ ...values, acceptTrade: e.target.checked })
@@ -173,6 +176,7 @@ export function ProductCoreFields({ values, onChange, fieldErrors }: Props) {
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
+          data-field="auctionEnabled"
           checked={values.auctionEnabled}
           onChange={(e) =>
             onChange({ ...values, auctionEnabled: e.target.checked })

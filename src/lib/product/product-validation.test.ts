@@ -102,6 +102,14 @@ describe("product validation", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("treats null sizeValue on patch like create draft (omit invalid)", () => {
+    const result = parseProductPatchBody({
+      name: "Milk",
+      sizeValue: null,
+    });
+    expect(result.ok).toBe(true);
+  });
+
   it("allows draft patch with editor-shaped body and no sales channels", () => {
     const result = parseProductPatchBody({
       name: "Milk",
