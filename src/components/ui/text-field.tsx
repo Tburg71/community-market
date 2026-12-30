@@ -19,6 +19,7 @@ export function TextField({
       </label>
       <input
         id={fieldId}
+        data-field={props.name ?? fieldId}
         aria-invalid={Boolean(error)}
         aria-describedby={errorId}
         className={`h-11 w-full rounded-md border bg-white px-3 text-base text-neutral-900 ${
