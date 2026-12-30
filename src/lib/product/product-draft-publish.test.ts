@@ -65,6 +65,7 @@ const baseBody = {
   deliveryAvailable: false,
   deliveryRadiusZipsOverride: null as string[] | null,
   deliveryFeeCentsOverride: null as number | null,
+  foodFulfillmentKind: null as null,
 };
 
 function mockCreatedProduct(status: "draft" | "active" | "paused") {
@@ -74,6 +75,7 @@ function mockCreatedProduct(status: "draft" | "active" | "paused") {
     name: baseBody.name,
     description: null,
     grouping: "food",
+    foodFulfillmentKind: null,
     sizeValue: { toString: () => "1" },
     sizeUnit: "gallon",
     sizeUnitNote: null,
@@ -152,6 +154,8 @@ describe("product draft and publish", () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
       status: "draft",
+      grouping: "food",
+      foodFulfillmentKind: null,
       sizeUnit: "gallon",
       sizeUnitNote: null,
       channels: [],
@@ -171,6 +175,8 @@ describe("product draft and publish", () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
       status: "draft",
+      grouping: "food",
+      foodFulfillmentKind: null,
       sizeUnit: "gallon",
       sizeUnitNote: null,
       channels: [
@@ -192,6 +198,8 @@ describe("product draft and publish", () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
       status: "draft",
+      grouping: "food",
+      foodFulfillmentKind: null,
       sizeUnit: "gallon",
       sizeUnitNote: null,
       channels: [
@@ -220,6 +228,8 @@ describe("product draft and publish", () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
       status: "active",
+      grouping: "food",
+      foodFulfillmentKind: null,
       sizeUnit: "gallon",
       sizeUnitNote: null,
       channels: [
@@ -248,6 +258,8 @@ describe("product draft and publish", () => {
     mocks.findFirst.mockResolvedValue({
       id: "prod_1",
       status: "active",
+      grouping: "food",
+      foodFulfillmentKind: null,
       sizeUnit: "gallon",
       sizeUnitNote: null,
       channels: [
@@ -282,5 +294,18 @@ describe("product draft and publish", () => {
         data: expect.objectContaining({ status: "paused" }),
       }),
     );
+  });
+
+  it("rejects livestock create with food fulfillment kind", async () => {
+    await expect(
+      createProduct("producer_1", {
+        ...baseBody,
+        grouping: "livestock",
+        sizeUnit: "each",
+        foodFulfillmentKind: "ready_now",
+        publish: false,
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(mocks.productCreate).not.toHaveBeenCalled();
   });
 });

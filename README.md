@@ -14,7 +14,9 @@ npm run dev
 
 ### Demo seed and reset (T10.4)
 
-`npm run db:seed` creates a launch-preview dataset: founder admin, one producer (`demo-farm` slug) with three products (food + livestock), one member, one open batch per product, one open bid with a member bid, one skills-wanted entry, and one feedback post. Re-running the seed is idempotent.
+`npm run db:seed` creates a launch-preview dataset: founder admin, one producer (`demo-farm` slug) with three products (food + livestock), one member, one open batch per product, one open bid with a member bid, one skills-wanted entry, and one feedback post. Food SKUs are seeded with `food_fulfillment_kind` (`ready_now` / `made_for_pickup`). Re-running the seed is idempotent.
+
+For v1.17 food fulfillment there is **no in-app migration** for legacy food rows: use **reset + seed** on pre-prod databases (`npm run db:reset` or `npx prisma migrate reset` then `npm run db:seed`).
 
 | Role | Email (default) | Password (default) |
 |------|-----------------|---------------------|

@@ -10,6 +10,7 @@ export type ProductDto = {
   name: string;
   description: string | null;
   grouping: Product["grouping"];
+  foodFulfillmentKind: Product["foodFulfillmentKind"];
   sizeValue: string;
   sizeUnit: Product["sizeUnit"];
   sizeUnitNote: string | null;
@@ -61,6 +62,7 @@ export function serializeProduct(
     name: product.name,
     description: product.description,
     grouping: product.grouping,
+    foodFulfillmentKind: product.foodFulfillmentKind,
     sizeValue: product.sizeValue.toString(),
     sizeUnit: product.sizeUnit,
     sizeUnitNote: product.sizeUnitNote,

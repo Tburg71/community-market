@@ -4,6 +4,7 @@ import { getDeliveryDefaultsForNewProduct } from "@/lib/delivery-config/service"
 import { prisma } from "@/lib/db";
 import { syncProductMediaFromUploads } from "@/lib/media/attach-product-media";
 import { replaceProductChannels } from "@/lib/product/channels";
+import { foodFulfillmentKindForGrouping } from "@/lib/product/food-fulfillment-kind";
 import type { ProductCreateBody, ProductPatchBody } from "@/lib/product/product-validation";
 import { validateProductPublishable } from "@/lib/product/product-validation";
 import { decimalFromSize, serializeProduct } from "@/lib/product/serialize";
@@ -89,6 +90,14 @@ export async function createProduct(
     : body.initialStatus === "paused" ? "paused"
     : "draft";
 
+  const kindCheck = foodFulfillmentKindForGrouping({
+    grouping: body.grouping,
+    foodFulfillmentKind: body.foodFulfillmentKind,
+  });
+  if (!kindCheck.ok) {
+    throw Object.assign(new Error(kindCheck.error), { status: 422 });
+  }
+
   if (body.publish) {
     await assertCanAddActiveProduct(producerId);
     const publishCheck = validateProductPublishable({
@@ -110,6 +119,7 @@ export async function createProduct(
         name: body.name,
         description: body.description ?? null,
         grouping: body.grouping,
+        foodFulfillmentKind: kindCheck.value,
         sizeValue: decimalFromSize(body.sizeValue),
         sizeUnit: body.sizeUnit,
         sizeUnitNote: body.sizeUnitNote ?? null,
@@ -165,6 +175,18 @@ export async function patchProduct(
 
     const priorStatus = existing.status;
     const publishing = body.publish === true;
+    const mergedGrouping = body.grouping ?? existing.grouping;
+    const mergedKindInput =
+      body.foodFulfillmentKind !== undefined
+        ? body.foodFulfillmentKind
+        : existing.foodFulfillmentKind;
+    const kindCheck = foodFulfillmentKindForGrouping({
+      grouping: mergedGrouping,
+      foodFulfillmentKind: mergedKindInput,
+    });
+    if (!kindCheck.ok) {
+      throw Object.assign(new Error(kindCheck.error), { status: 422 });
+    }
 
     if (publishing) {
       await assertCanAddActiveProduct(producerId);
@@ -207,6 +229,12 @@ export async function patchProduct(
     if (body.name !== undefined) data.name = body.name;
     if (body.description !== undefined) data.description = body.description;
     if (body.grouping !== undefined) data.grouping = body.grouping;
+    if (
+      body.foodFulfillmentKind !== undefined ||
+      body.grouping !== undefined
+    ) {
+      data.foodFulfillmentKind = kindCheck.value;
+    }
     if (body.sizeValue !== undefined) {
       data.sizeValue = decimalFromSize(body.sizeValue);
     }
@@ -367,6 +395,7 @@ export async function duplicateProduct(producerId: string, sourceProductId: stri
         name: duplicateProductName(source.name),
         description: source.description,
         grouping: source.grouping,
+        foodFulfillmentKind: source.foodFulfillmentKind,
         sizeValue: source.sizeValue,
         sizeUnit: source.sizeUnit,
         sizeUnitNote: source.sizeUnitNote,

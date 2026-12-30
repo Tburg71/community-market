@@ -120,6 +120,37 @@ describe("product validation", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("rejects food fulfillment kind on livestock create", () => {
+    const result = parseProductCreateBody({
+      name: "Chickens",
+      grouping: "livestock",
+      sizeValue: 1,
+      sizeUnit: "each",
+      acceptTrade: true,
+      foodFulfillmentKind: "ready_now",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.fieldErrors.foodFulfillmentKind).toBeDefined();
+    }
+  });
+
+  it("accepts food fulfillment kind on food publish create", () => {
+    const result = parseProductCreateBody({
+      publish: true,
+      name: "Bread",
+      grouping: "food",
+      sizeValue: 1,
+      sizeUnit: "each",
+      priceCents: 500,
+      foodFulfillmentKind: "made_for_pickup",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.foodFulfillmentKind).toBe("made_for_pickup");
+    }
+  });
+
   it("validateProductPublishable mirrors publish rules", () => {
     expect(
       validateProductPublishable({

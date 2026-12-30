@@ -39,6 +39,11 @@ enum ProductGrouping {
   livestock
 }
 
+enum FoodFulfillmentKind {
+  ready_now
+  made_for_pickup
+}
+
 enum SizeUnit {
   g
   kg
@@ -466,6 +471,7 @@ model Product {
   name                       String          @db.VarChar(120)
   description                String?
   grouping                   ProductGrouping
+  foodFulfillmentKind        FoodFulfillmentKind? @map("food_fulfillment_kind")
   sizeValue                  Decimal         @map("size_value") @db.Decimal(12, 4)
   sizeUnit                   SizeUnit        @map("size_unit")
   sizeUnitNote               String?         @map("size_unit_note")

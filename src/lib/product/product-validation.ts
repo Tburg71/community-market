@@ -1,8 +1,39 @@
-import { ProductGrouping, SizeUnit } from "@prisma/client";
+import {
+  FoodFulfillmentKind,
+  ProductGrouping,
+  SizeUnit,
+} from "@prisma/client";
 import { z } from "zod";
+
+import { foodFulfillmentKindForGrouping } from "@/lib/product/food-fulfillment-kind";
 
 const SIZE_UNITS = Object.values(SizeUnit) as [SizeUnit, ...SizeUnit[]];
 const US_ZIP = /^\d{5}$/;
+
+const foodFulfillmentKindField = z
+  .nativeEnum(FoodFulfillmentKind)
+  .optional()
+  .nullable();
+
+function refineFoodFulfillmentKind(
+  data: {
+    grouping: ProductGrouping;
+    foodFulfillmentKind?: FoodFulfillmentKind | null;
+  },
+  ctx: z.RefinementCtx,
+) {
+  const check = foodFulfillmentKindForGrouping({
+    grouping: data.grouping,
+    foodFulfillmentKind: data.foodFulfillmentKind,
+  });
+  if (!check.ok) {
+    ctx.addIssue({
+      code: "custom",
+      message: check.error,
+      path: [check.field],
+    });
+  }
+}
 
 const sizeValueSchema = z
   .number({ error: "Size is required" })
@@ -71,10 +102,12 @@ export const wizardProductBodySchema = z
     name: z.string().trim().min(1, "Name is required").max(120),
     description: z.string().trim().max(2000).optional().nullable(),
     grouping: z.nativeEnum(ProductGrouping),
+    foodFulfillmentKind: foodFulfillmentKindField,
     ...sizeFields,
     ...channelFields.shape,
   })
-  .superRefine(refineChannels);
+  .superRefine(refineChannels)
+  .superRefine(refineFoodFulfillmentKind);
 
 export type WizardProductBody = z.infer<typeof wizardProductBodySchema>;
 
@@ -106,6 +139,7 @@ const productDraftCreateBodySchema = z
     name: z.string().trim().min(1, "Name is required").max(120),
     description: z.string().trim().max(2000).optional().nullable(),
     grouping: z.nativeEnum(ProductGrouping).optional().default("food"),
+    foodFulfillmentKind: foodFulfillmentKindField,
     ...draftSizeFields,
     ...channelFields.shape,
     ...productCreateExtras,
@@ -118,7 +152,8 @@ const productDraftCreateBodySchema = z
         path: ["sizeUnitNote"],
       });
     }
-  });
+  })
+  .superRefine(refineFoodFulfillmentKind);
 
 export const productCreateBodySchema = productPublishCreateBodySchema;
 
@@ -126,6 +161,7 @@ export type ProductCreateBody = z.infer<typeof productPublishCreateBodySchema> &
   publish: boolean;
   sizeValue: number;
   sizeUnit: SizeUnit;
+  foodFulfillmentKind?: FoodFulfillmentKind | null;
   initialStatus?: "paused";
 };
 
@@ -134,6 +170,7 @@ export const productPatchBodySchema = z
     name: z.string().trim().min(1).max(120).optional(),
     description: z.string().trim().max(2000).optional().nullable(),
     grouping: z.nativeEnum(ProductGrouping).optional(),
+    foodFulfillmentKind: foodFulfillmentKindField,
     sizeValue: sizeFields.sizeValue.optional(),
     sizeUnit: sizeFields.sizeUnit.optional(),
     sizeUnitNote: sizeFields.sizeUnitNote,
@@ -168,6 +205,23 @@ export const productPatchBodySchema = z
         message: "Describe the unit when using Other",
         path: ["sizeUnitNote"],
       });
+    }
+    if (data.grouping !== undefined) {
+      refineFoodFulfillmentKind(
+        {
+          grouping: data.grouping,
+          foodFulfillmentKind: data.foodFulfillmentKind,
+        },
+        ctx,
+      );
+    } else if (data.foodFulfillmentKind != null) {
+      refineFoodFulfillmentKind(
+        {
+          grouping: "food",
+          foodFulfillmentKind: data.foodFulfillmentKind,
+        },
+        ctx,
+      );
     }
   });
 
@@ -228,6 +282,8 @@ function normalizeProductCreateValue(
     deliveryAvailable: data.deliveryAvailable,
     deliveryRadiusZipsOverride: data.deliveryRadiusZipsOverride,
     deliveryFeeCentsOverride: data.deliveryFeeCentsOverride,
+    foodFulfillmentKind:
+      "foodFulfillmentKind" in data ? (data.foodFulfillmentKind ?? null) : null,
   };
 }
 
