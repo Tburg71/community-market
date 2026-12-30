@@ -7,11 +7,13 @@ import { Layers } from "lucide-react";
 
 import { BatchStatusInline } from "@/components/batch/batch-status-inline";
 import { PausedBatchPill } from "@/components/batch/paused-batch-pill";
+import { ProducerListingBadge } from "@/components/batch/producer-listing-badge";
 import {
   PRODUCER_PRODUCT_BATCH_LIST_INITIAL_VISIBLE,
   isBatchPauseVisible,
 } from "@/lib/batch/producer-status-label";
 import { sectionProductBatchList } from "@/lib/batch/product-batch-list-sections";
+import { foodListingStyleFromBatch } from "@/lib/product/food-fulfillment-kind";
 
 export type ProducerProductBatchListItem = {
   id: string;
@@ -21,13 +23,19 @@ export type ProducerProductBatchListItem = {
   closeAtLabel: string;
   creationEventId: string;
   isInMultiBatchGroup: boolean;
+  mode: string;
+  sourceOfferingBatchId: string | null;
 };
 
 type Props = {
   batches: ProducerProductBatchListItem[];
+  showFoodListingBadges?: boolean;
 };
 
-export function ProducerProductBatchList({ batches }: Props) {
+export function ProducerProductBatchList({
+  batches,
+  showFoodListingBadges = false,
+}: Props) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +90,7 @@ export function ProducerProductBatchList({ batches }: Props) {
                 key={section.batch.id}
                 batch={section.batch}
                 busyId={busyId}
+                showFoodListingBadges={showFoodListingBadges}
                 onResume={resumeBatch}
               />
             );
@@ -119,6 +128,7 @@ export function ProducerProductBatchList({ batches }: Props) {
                     batch={batch}
                     busyId={busyId}
                     nestedInGroup
+                    showFoodListingBadges={showFoodListingBadges}
                     onResume={resumeBatch}
                   />
                 ))}
@@ -146,14 +156,22 @@ function BatchListRow({
   batch,
   busyId,
   nestedInGroup = false,
+  showFoodListingBadges,
   onResume,
 }: {
   batch: ProducerProductBatchListItem;
   busyId: string | null;
   nestedInGroup?: boolean;
+  showFoodListingBadges: boolean;
   onResume: (batchId: string) => void;
 }) {
   const pausedVisible = isBatchPauseVisible(batch.status, batch.paused);
+  const listingStyle =
+    showFoodListingBadges &&
+    foodListingStyleFromBatch({
+      mode: batch.mode as "batch" | "made_to_order",
+      sourceOfferingBatchId: batch.sourceOfferingBatchId,
+    });
 
   const rowClass = pausedVisible
     ? nestedInGroup
@@ -173,6 +191,7 @@ function BatchListRow({
           >
             <BatchStatusInline status={batch.status} paused={batch.paused} />
           </Link>
+          {listingStyle ? <ProducerListingBadge style={listingStyle} /> : null}
           {pausedVisible ? <PausedBatchPill /> : null}
         </div>
         <p className="mt-1 text-sm text-neutral-600">
