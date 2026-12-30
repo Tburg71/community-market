@@ -19,7 +19,13 @@ export default async function NewMultiBatchPage({ searchParams }: PageProps) {
     prisma.product.findMany({
       where: { producerId: userId, status: "active" },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        grouping: true,
+        foodFulfillmentKind: true,
+        defaultBatchQuantity: true,
+      },
     }),
     prisma.pickupLocation.findMany({
       where: { producerId: userId, status: "active" },

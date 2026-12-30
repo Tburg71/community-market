@@ -10,6 +10,7 @@ import { ProductDuplicateButton } from "@/components/product/product-duplicate-b
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { producerVisibleBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
+import { foodBatchCreateCtaCopy } from "@/lib/batch/food-fulfillment-producer";
 import { loadProducerCapacityUsage } from "@/lib/producer/capacity-limits";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { getProducerProduct } from "@/lib/product/service";
@@ -73,14 +74,25 @@ export default async function ProducerProductDetailPage({
         closeAtLabel: formatProducerBatchWhen(batch.closeAt, usState),
         creationEventId: batch.creationEventId,
         isInMultiBatchGroup: multiBatchEventIds.has(batch.creationEventId),
+        mode: batch.mode,
+        sourceOfferingBatchId: batch.sourceOfferingBatchId,
       };
     },
   );
 
+  const foodWithKind =
+    product.grouping === "food" && product.foodFulfillmentKind != null;
+  const foodCta =
+    foodWithKind && product.foodFulfillmentKind != null
+      ? foodBatchCreateCtaCopy(product.foodFulfillmentKind)
+      : null;
+
   const priceLine = [
     formatPrice(product.channels.buyNow.priceCents),
     product.channels.trade.enabled ? "Accept trade" : null,
-    product.channels.auction.enabled ? "Bid enabled" : null,
+    product.grouping === "livestock" && product.channels.auction.enabled
+      ? "Bid enabled"
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -179,22 +191,42 @@ export default async function ProducerProductDetailPage({
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-neutral-900">Batches</h2>
-        <ProducerProductBatchList batches={batchListItems} />
+        <ProducerProductBatchList
+          batches={batchListItems}
+          showFoodListingBadges={product.grouping === "food"}
+        />
         {product.status === "active" ? (
-          <>
-            <Link
-              href={`/producer/batches/new?productId=${id}`}
-              className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
-            >
-              Create batch
-            </Link>
-            <Link
-              href={`/producer/batches/new-week?productId=${id}`}
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
-            >
-              Create batches for the week
-            </Link>
-          </>
+          foodCta ? (
+            <>
+              <Link
+                href={foodCta.primaryHref(id)}
+                className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
+              >
+                {foodCta.primaryLabel}
+              </Link>
+              <Link
+                href={`/producer/batches/new?productId=${id}&advanced=1`}
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
+              >
+                Other listing options…
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                href={`/producer/batches/new?productId=${id}`}
+                className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-white"
+              >
+                Create batch
+              </Link>
+              <Link
+                href={`/producer/batches/new-week?productId=${id}`}
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-900"
+              >
+                Create batches for the week
+              </Link>
+            </>
+          )
         ) : (
           <p className="text-sm text-neutral-600">
             Publish this product to create batches.

@@ -25,6 +25,10 @@ import type {
 import { PICKUP_DAYS_OF_WEEK, type PickupDayOfWeek } from "@/lib/pickup-location/types";
 import { TextField } from "@/components/ui/text-field";
 import {
+  isLegacyFoodProduct,
+  type BatchCreateProductMeta,
+} from "@/lib/batch/food-fulfillment-producer";
+import {
   type ApiErrorBody,
   focusFirstFormFieldError,
   parseApiValidationErrors,
@@ -47,7 +51,7 @@ const MULTI_BATCH_FIELD_ORDER = [
   "closeAt",
 ] as const;
 
-type ProductOption = { id: string; name: string };
+type ProductOption = BatchCreateProductMeta;
 
 type LocationOption = {
   id: string;
@@ -168,6 +172,17 @@ export function BatchMultiCreateForm({
   );
 
   const isMto = mode === "made_to_order";
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === productId),
+    [products, productId],
+  );
+
+  const mfpFoodBlocksWeek =
+    selectedProduct?.grouping === "food" &&
+    selectedProduct.foodFulfillmentKind === "made_for_pickup";
+  const legacyFoodBanner =
+    selectedProduct != null && isLegacyFoodProduct(selectedProduct);
 
   const preview = useMemo(() => {
     if (!fromDate || !toDate || fromDate > toDate) {
@@ -495,6 +510,34 @@ export function BatchMultiCreateForm({
 
   return (
     <form ref={formRef} className="flex flex-col gap-4" onSubmit={onSubmit}>
+      {mfpFoodBlocksWeek ? (
+        <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-3 text-sm text-sky-950">
+          <p className="font-semibold">Made-for-pickup listings use the single listing flow</p>
+          <p className="mt-1 text-sky-900/90">
+            Week-of dated batches are for ready-now inventory. Create a made-for-pickup
+            offering instead.
+          </p>
+          <Link
+            href={`/producer/batches/new?productId=${productId}&style=made_for_pickup`}
+            className="mt-3 inline-flex min-h-11 items-center font-semibold text-primary"
+          >
+            Create made-for-pickup listing →
+          </Link>
+        </div>
+      ) : null}
+
+      {legacyFoodBanner ? (
+        <p
+          className="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-700"
+          role="status"
+        >
+          Legacy food product: quantity applies per batch row. For recurring pickup
+          schedules without a fixed pool, consider setting{" "}
+          <span className="font-semibold">Made for pickup</span> on the product and
+          using a single offering.
+        </p>
+      ) : null}
+
       <p className="text-sm text-neutral-700">
         Create up to two weeks of batches with shared settings. Invalid dates are
         skipped automatically.
@@ -943,6 +986,7 @@ export function BatchMultiCreateForm({
         type="submit"
         disabled={
           submitting ||
+          mfpFoodBlocksWeek ||
           preview.validCount === 0 ||
           products.length === 0 ||
           locations.length === 0 ||

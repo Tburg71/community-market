@@ -1,9 +1,21 @@
 "use client";
 
-import { BatchMode } from "@prisma/client";
+import { BatchMode, type FoodFulfillmentKind } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { FoodFulfillmentStyleFieldset } from "@/components/batch/food-fulfillment-style-fieldset";
+import { closePatternAfterCapacitySharingToggle } from "@/lib/batch/multi-batch-close-pattern";
+import {
+  batchModeForFoodStyle,
+  defaultReadyNowQuantity,
+  foodUsesFulfillmentStyleUi,
+  nextOpenPickupDateYmd,
+  resolveFoodBatchCreateStyle,
+  type BatchCreateProductMeta,
+} from "@/lib/batch/food-fulfillment-producer";
+import type { FoodListingStyle } from "@/lib/product/food-fulfillment-kind";
 
 import {
   computeMtoOfferingListingSchedule,
@@ -36,7 +48,7 @@ const BATCH_CREATE_FIELD_ORDER = [
   "closeAt",
 ] as const;
 
-type ProductOption = { id: string; name: string };
+type ProductOption = BatchCreateProductMeta;
 type LocationOption = {
   id: string;
   label: string | null;
@@ -57,11 +69,19 @@ type Props = {
   products: ProductOption[];
   locations: LocationOption[];
   initialProductId?: string;
+  initialStyle?: string | null;
+  initialAdvanced?: boolean;
 };
 
 type FieldErrors = Record<string, string>;
 
-export function BatchCreateForm({ products, locations, initialProductId }: Props) {
+export function BatchCreateForm({
+  products,
+  locations,
+  initialProductId,
+  initialStyle,
+  initialAdvanced = false,
+}: Props) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [productId, setProductId] = useState(
@@ -89,6 +109,22 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [foodStyle, setFoodStyle] = useState<FoodListingStyle>("ready_now");
+  const [advancedOpen, setAdvancedOpen] = useState(initialAdvanced);
+  const [rovingSharing, setRovingSharing] = useState(false);
+  const [rovingLocationIds, setRovingLocationIds] = useState<string[]>(() =>
+    locations.slice(0, 2).map((l) => l.id),
+  );
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === productId),
+    [products, productId],
+  );
+
+  const showFoodStyleUi =
+    selectedProduct != null && foodUsesFulfillmentStyleUi(selectedProduct);
+  const lockedFoodKind: FoodFulfillmentKind | null =
+    selectedProduct?.foodFulfillmentKind ?? null;
 
   const selectedLocation = useMemo(
     () => locations.find((l) => l.id === pickupLocationId),
@@ -96,6 +132,72 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
   );
 
   const isMto = mode === "made_to_order";
+
+  useEffect(() => {
+    if (!selectedProduct) return;
+    if (foodUsesFulfillmentStyleUi(selectedProduct)) {
+      const style = resolveFoodBatchCreateStyle({
+        product: selectedProduct,
+        styleParam: initialStyle,
+      });
+      if (style) {
+        setFoodStyle(style);
+        setMode(batchModeForFoodStyle(style));
+        if (style === "made_for_pickup") {
+          setClosePattern("60d_after_open");
+        } else {
+          setClosePattern("24h_before");
+        }
+      }
+    }
+  }, [productId, selectedProduct, initialStyle]);
+
+  useEffect(() => {
+    if (!selectedProduct || !showFoodStyleUi || rovingSharing) return;
+    if (foodStyle !== "ready_now") return;
+    const loc = locations.find((l) => l.id === pickupLocationId);
+    if (!loc) return;
+    const nextDay = nextOpenPickupDateYmd({
+      now: new Date(),
+      usState: loc.usState,
+      pickupHours: loc.pickupHours,
+    });
+    if (nextDay) {
+      setPickupDate(nextDay);
+    }
+    setProductionQuantity(String(defaultReadyNowQuantity(selectedProduct)));
+    setOpenAtLocal("");
+  }, [
+    selectedProduct,
+    showFoodStyleUi,
+    foodStyle,
+    pickupLocationId,
+    locations,
+    rovingSharing,
+  ]);
+
+  useEffect(() => {
+    if (!showFoodStyleUi) return;
+    setMode(batchModeForFoodStyle(foodStyle));
+    if (foodStyle === "made_for_pickup") {
+      setClosePattern((prev) =>
+        rovingSharing
+          ? closePatternAfterCapacitySharingToggle(true, "made_to_order", prev)
+          : "60d_after_open",
+      );
+    } else {
+      setClosePattern("24h_before");
+    }
+  }, [foodStyle, showFoodStyleUi, rovingSharing]);
+
+  function toggleRovingLocation(id: string) {
+    setRovingLocationIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  const deemphasizeWeekLink =
+    showFoodStyleUi && foodStyle === "made_for_pickup";
 
   const listingCapacityPreview = useMemo(() => {
     if (!isMto || !selectedLocation) return null;
@@ -235,12 +337,77 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
       Object.assign(localErrors, scheduleErrors);
     }
 
+    if (rovingSharing) {
+      if (rovingLocationIds.length < 2) {
+        localErrors.locationIds = "Select at least two pickup locations";
+      }
+    }
+
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
       return;
     }
 
     setSubmitting(true);
+
+    if (rovingSharing && advancedOpen) {
+      const multiBody: Record<string, unknown> = {
+        productId,
+        mode,
+        closePattern,
+        capacitySharing: true,
+        locationIds: rovingLocationIds,
+      };
+
+      if (mode === "batch") {
+        multiBody.productionQuantity = Number(productionQuantity);
+        multiBody.fromDate = pickupDate;
+        multiBody.toDate = pickupDate;
+        multiBody.frequency = "daily";
+      } else {
+        multiBody.leadTimeDays = Number.parseInt(leadTimeDays, 10);
+        if (maxUnitsPerPickupDay.trim() !== "") {
+          multiBody.maxUnitsPerPickupDay = Number.parseInt(maxUnitsPerPickupDay, 10);
+        }
+        if (maxPickupDaysAhead.trim() !== "") {
+          multiBody.maxPickupDaysAhead = Number.parseInt(maxPickupDaysAhead, 10);
+        }
+      }
+
+      if (closePattern === "explicit" && explicitCloseLocal) {
+        multiBody.closeAt = new Date(explicitCloseLocal).toISOString();
+      }
+      if (openAtLocal.trim()) {
+        multiBody.openAt = new Date(openAtLocal).toISOString();
+      }
+
+      const response = await fetch("/api/batches/multi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(multiBody),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as ApiErrorBody & {
+        creationEventId?: string;
+      };
+
+      setSubmitting(false);
+
+      if (!response.ok) {
+        const { formError, fieldErrors: nextFieldErrors } =
+          parseApiValidationErrors(payload);
+        setFieldErrors(nextFieldErrors);
+        setSubmitError(formError);
+        return;
+      }
+
+      const eventId = payload.creationEventId;
+      if (eventId) {
+        router.push(`/producer/batches/group/${eventId}?created=1`);
+        router.refresh();
+      }
+      return;
+    }
 
     const body: Record<string, unknown> = {
       productId,
@@ -310,10 +477,17 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
 
   return (
     <form ref={formRef} className="flex flex-col gap-4" onSubmit={onSubmit}>
-      <p className="text-sm text-neutral-700">
-        Mode cannot be changed after the batch opens. Cancel and recreate to
-        switch between batch and made to order.
-      </p>
+      {showFoodStyleUi ? (
+        <p className="text-sm text-neutral-700">
+          Listing type cannot be changed after this listing opens. Cancel and
+          recreate to switch fulfillment style.
+        </p>
+      ) : (
+        <p className="text-sm text-neutral-700">
+          Mode cannot be changed after the batch opens. Cancel and recreate to
+          switch between batch and made to order.
+        </p>
+      )}
 
       <div className="flex flex-col gap-2">
         <label htmlFor="batchProduct" className="text-sm font-semibold">
@@ -337,45 +511,65 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         ) : null}
       </div>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-semibold">Batch mode</legend>
-        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
-          <input
-            type="radio"
-            name="batchMode"
-            checked={mode === "batch"}
-            onChange={() => {
-              setMode("batch");
-              setClosePattern("24h_before");
-            }}
-          />
-          <span className="text-sm">Batch (fixed quantity)</span>
-        </label>
-        <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
-          <input
-            type="radio"
-            name="batchMode"
-            checked={mode === "made_to_order"}
-            onChange={() => {
-              setMode("made_to_order");
-              setClosePattern("60d_after_open");
-            }}
-          />
-          <span className="text-sm">Made to order</span>
-        </label>
-      </fieldset>
+      {showFoodStyleUi ? (
+        <FoodFulfillmentStyleFieldset
+          value={foodStyle}
+          readOnlyKind={lockedFoodKind}
+          onChange={
+            lockedFoodKind == null
+              ? (style) => setFoodStyle(style)
+              : undefined
+          }
+        />
+      ) : (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-semibold">Batch mode</legend>
+          <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+            <input
+              type="radio"
+              name="batchMode"
+              checked={mode === "batch"}
+              onChange={() => {
+                setMode("batch");
+                setClosePattern("24h_before");
+              }}
+            />
+            <span className="text-sm">Batch (fixed quantity)</span>
+          </label>
+          <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+            <input
+              type="radio"
+              name="batchMode"
+              checked={mode === "made_to_order"}
+              onChange={() => {
+                setMode("made_to_order");
+                setClosePattern("60d_after_open");
+              }}
+            />
+            <span className="text-sm">Made to order</span>
+          </label>
+        </fieldset>
+      )}
 
       {mode === "batch" ? (
-        <TextField
-          label="Quantity"
-          name="productionQuantity"
-          data-field="productionQuantity"
-          required
-          inputMode="numeric"
-          value={productionQuantity}
-          onChange={(e) => setProductionQuantity(e.target.value)}
-          error={fieldErrors.productionQuantity}
-        />
+        <>
+          <TextField
+            label="Quantity"
+            name="productionQuantity"
+            data-field="productionQuantity"
+            required
+            inputMode="numeric"
+            value={productionQuantity}
+            onChange={(e) => setProductionQuantity(e.target.value)}
+            error={fieldErrors.productionQuantity}
+          />
+          {showFoodStyleUi && foodStyle === "ready_now" ? (
+            <p className="text-sm text-neutral-600">
+              On-hand inventory you are listing now. Buyers pick up on the date
+              below.
+            </p>
+          ) : null}
+        </>
       ) : (
         <>
           <TextField
@@ -424,24 +618,26 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         </>
       )}
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor="pickupLocationId" className="text-sm font-semibold">
-          Pickup location
-        </label>
-        <select
-          id="pickupLocationId"
-          data-field="pickupLocationId"
-          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
-          value={pickupLocationId}
-          onChange={(e) => setPickupLocationId(e.target.value)}
-        >
-          {locations.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label ?? l.city}
-            </option>
-          ))}
-        </select>
-      </div>
+      {!(advancedOpen && rovingSharing) ? (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="pickupLocationId" className="text-sm font-semibold">
+            Pickup location
+          </label>
+          <select
+            id="pickupLocationId"
+            data-field="pickupLocationId"
+            className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+            value={pickupLocationId}
+            onChange={(e) => setPickupLocationId(e.target.value)}
+          >
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label ?? l.city}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
 
       {!isMto ? (
         <TextField
@@ -579,6 +775,65 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         />
       ) : null}
 
+      {showFoodStyleUi ? (
+        <details
+          className="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2"
+          open={advancedOpen}
+          onToggle={(e) => setAdvancedOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="cursor-pointer text-sm font-semibold text-neutral-900">
+            Advanced
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <p className="text-sm text-neutral-600">
+              Roving pickup shares one pool across multiple locations
+              {foodStyle === "ready_now"
+                ? " for the pickup date above"
+                : " for made-for-pickup orders"}
+              .
+            </p>
+            <label className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3">
+              <input
+                type="checkbox"
+                checked={rovingSharing}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRovingSharing(checked);
+                  setClosePattern((prev) =>
+                    closePatternAfterCapacitySharingToggle(checked, mode, prev),
+                  );
+                }}
+                disabled={locations.length < 2}
+              />
+              <span className="text-sm">
+                Shared capacity across multiple locations
+              </span>
+            </label>
+            {rovingSharing ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-semibold">Pickup locations</p>
+                {locations.map((l) => (
+                  <label
+                    key={l.id}
+                    className="flex min-h-11 items-center gap-2 rounded-md border border-neutral-200 bg-white px-3"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={rovingLocationIds.includes(l.id)}
+                      onChange={() => toggleRovingLocation(l.id)}
+                    />
+                    <span className="text-sm">{l.label ?? l.city}</span>
+                  </label>
+                ))}
+                {fieldErrors.locationIds ? (
+                  <p className="text-sm text-red-600">{fieldErrors.locationIds}</p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </details>
+      ) : null}
+
       <div className="rounded-md bg-neutral-50 px-3 py-2 text-sm text-neutral-600 opacity-60">
         Batch notes (announcements) arrive in v1.16.
       </div>
@@ -597,10 +852,24 @@ export function BatchCreateForm({ products, locations, initialProductId }: Props
         {submitting ? "Creating…" : "Create batch"}
       </button>
 
-      {!isMto ? (
+      {!isMto && !deemphasizeWeekLink ? (
         <p className="text-center text-sm text-neutral-600">
-          <Link href="/producer/batches/new-week" className="font-semibold text-primary">
+          <Link
+            href={`/producer/batches/new-week?productId=${productId}`}
+            className="font-semibold text-primary"
+          >
             Create batches for the week
+          </Link>
+        </p>
+      ) : null}
+      {deemphasizeWeekLink ? (
+        <p className="text-center text-xs text-neutral-500">
+          Week-of dated batches are optional for ready-now food.{" "}
+          <Link
+            href={`/producer/batches/new-week?productId=${productId}`}
+            className="font-medium text-neutral-700 underline-offset-2 hover:underline"
+          >
+            Open week wizard
           </Link>
         </p>
       ) : null}

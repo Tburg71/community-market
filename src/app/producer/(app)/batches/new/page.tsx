@@ -8,7 +8,7 @@ import { requireProducerPage } from "@/lib/producer/page-guard";
 import { prisma } from "@/lib/db";
 
 type PageProps = {
-  searchParams: Promise<{ productId?: string }>;
+  searchParams: Promise<{ productId?: string; style?: string; advanced?: string }>;
 };
 
 export default async function NewBatchPage({ searchParams }: PageProps) {
@@ -19,7 +19,13 @@ export default async function NewBatchPage({ searchParams }: PageProps) {
     prisma.product.findMany({
       where: { producerId: userId, status: "active" },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        grouping: true,
+        foodFulfillmentKind: true,
+        defaultBatchQuantity: true,
+      },
     }),
     prisma.pickupLocation.findMany({
       where: { producerId: userId, status: "active" },
@@ -61,6 +67,8 @@ export default async function NewBatchPage({ searchParams }: PageProps) {
         products={products}
         locations={locationOptions}
         initialProductId={query.productId}
+        initialStyle={query.style}
+        initialAdvanced={query.advanced === "1"}
       />
     </main>
   );

@@ -14,6 +14,7 @@ import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-
 import { resolveProducerBatchRetentionForDetail } from "@/lib/batch/producer-batch-order-scope";
 import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
 import { getProducerBatch } from "@/lib/batch/service";
+import { producerBidUiAllowed } from "@/lib/batch/food-fulfillment-producer";
 import { countWaitingQueueEntriesForProduct } from "@/lib/queue/producer-summary";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { prisma } from "@/lib/db";
@@ -53,7 +54,7 @@ export default async function ProducerBatchDetailPage({
     retention,
     openAuctionCount,
     bidCount,
-    productChannels,
+    productRow,
     queueWaitingCount,
   ] = await Promise.all([
     batchMetaPromise,
@@ -74,14 +75,25 @@ export default async function ProducerBatchDetailPage({
         status: { in: ["active", "provisional"] },
       },
     }),
-    prisma.productChannel.findMany({
-      where: { productId: batch.productId, channel: { in: ["auction"] } },
-      select: { enabled: true },
+    prisma.product.findFirst({
+      where: { id: batch.productId, producerId: userId },
+      select: {
+        grouping: true,
+        channels: {
+          where: { channel: "auction" },
+          select: { enabled: true },
+        },
+      },
     }),
     countWaitingQueueEntriesForProduct(batch.productId),
   ]);
 
-  const auctionChannelEnabled = productChannels.some((row) => row.enabled);
+  const auctionChannelEnabled =
+    productRow?.channels.some((row) => row.enabled) ?? false;
+  const showBidSection =
+    producerBidUiAllowed(productRow?.grouping ?? "food") &&
+    batch.mode === "batch" &&
+    auctionChannelEnabled;
 
   const { orderCount, activeOrderCount, canDelete, canArchive } = retention;
 
@@ -174,7 +186,7 @@ export default async function ProducerBatchDetailPage({
         </section>
       ) : null}
 
-      {batch.mode === "batch" && auctionChannelEnabled ? (
+      {showBidSection ? (
         <section className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-white p-4 text-sm">
           <h2 className="font-semibold text-neutral-900">Bid</h2>
           {openAuctionCount > 0 ? (

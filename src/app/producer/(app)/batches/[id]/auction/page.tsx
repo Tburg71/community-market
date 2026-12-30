@@ -6,6 +6,7 @@ import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { getProducerBatch } from "@/lib/batch/service";
 import { getProducerAuctionForBatch } from "@/lib/auction/service";
 import { pickupWindowStart } from "@/lib/member/browse-catalog";
+import { producerBidUiAllowed } from "@/lib/batch/food-fulfillment-producer";
 import { requireProducerPage } from "@/lib/producer/page-guard";
 import { prisma } from "@/lib/db";
 
@@ -25,14 +26,19 @@ export default async function ProducerBatchBidPage({ params }: PageProps) {
     prisma.product.findFirst({
       where: { id: batch.productId, producerId: userId },
       select: {
+        grouping: true,
         channels: { select: { channel: true, enabled: true } },
       },
     }),
     prisma.auction.count({ where: { batchId, status: "open" } }),
   ]);
 
+  if (!product || !producerBidUiAllowed(product.grouping)) {
+    notFound();
+  }
+
   const auctionEnabled =
-    product?.channels.some((c) => c.channel === "auction" && c.enabled) ?? false;
+    product.channels.some((c) => c.channel === "auction" && c.enabled) ?? false;
 
   const usState = batch.pickupLocation?.state ?? "IL";
   const pickupStart = pickupWindowStart(batch.effectivePickupWindow);
