@@ -7,6 +7,7 @@ import {
 } from "@/components/batch/producer-product-batch-list";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
 import { ProductDuplicateButton } from "@/components/product/product-duplicate-button";
+import { formatProducerBatchGroupRowLabel } from "@/lib/batch/producer-batch-display";
 import { formatProducerBatchWhen } from "@/lib/batch/producer-datetime-format";
 import { producerVisibleBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { sortProductBatchListRows } from "@/lib/batch/producer-status-label";
@@ -44,7 +45,14 @@ export default async function ProducerProductDetailPage({
       where: { productId: id, ...producerVisibleBatchWhere },
       orderBy: { openAt: "asc" },
       include: {
-        pickupLocation: { select: { state: true } },
+        pickupLocation: {
+          select: {
+            state: true,
+            label: true,
+            city: true,
+            streetAddress: true,
+          },
+        },
       },
     }),
     prisma.batch.groupBy({
@@ -76,6 +84,16 @@ export default async function ProducerProductDetailPage({
         isInMultiBatchGroup: multiBatchEventIds.has(batch.creationEventId),
         mode: batch.mode,
         sourceOfferingBatchId: batch.sourceOfferingBatchId,
+        groupRowLabel: formatProducerBatchGroupRowLabel(
+          {
+            mode: batch.mode,
+            sourceOfferingBatchId: batch.sourceOfferingBatchId,
+            effectivePickupWindow: batch.effectivePickupWindow,
+            openAt: batch.openAt,
+            pickupLocation: batch.pickupLocation,
+          },
+          usState,
+        ),
       };
     },
   );
