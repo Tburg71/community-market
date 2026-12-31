@@ -17,8 +17,12 @@ vi.mock("@/lib/db", () => ({
       findMany: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       delete: vi.fn(),
       deleteMany: vi.fn(),
+    },
+    order: {
+      count: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -137,6 +141,11 @@ describe("archiveProducerBatch", () => {
   beforeEach(() => {
     vi.mocked(prisma.batch.findFirst).mockReset();
     vi.mocked(prisma.batch.update).mockReset();
+    vi.mocked(prisma.batch.updateMany).mockReset();
+    vi.mocked(prisma.batch.findMany).mockReset();
+    vi.mocked(prisma.order.count).mockReset();
+    vi.mocked(prisma.$transaction).mockReset();
+    vi.mocked(prisma.order.count).mockResolvedValue(0);
   });
 
   it("sets archivedAt for closed batch with orders", async () => {
@@ -171,7 +180,7 @@ describe("archiveProducerBatch", () => {
       _count: { orders: 3 },
     } as never);
     const archived = new Date();
-    vi.mocked(prisma.batch.update).mockResolvedValue({
+    const updatedRow = {
       id: "b1",
       productId: "p1",
       creationEventId: "evt",
@@ -199,14 +208,116 @@ describe("archiveProducerBatch", () => {
         postalCode: "12345",
         state: "IL",
       },
-    } as never);
+    } as never;
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
+      if (typeof fn !== "function") return fn;
+      return fn({
+        batch: {
+          updateMany: vi.fn(),
+          update: vi.fn().mockResolvedValue(updatedRow),
+        },
+      });
+    });
 
     await archiveProducerBatch("prod1", "b1");
 
-    expect(prisma.batch.update).toHaveBeenCalledWith(
+    expect(prisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("archives cancelled MTO offering when orders exist on materialized slices only", async () => {
+    vi.mocked(prisma.batch.findFirst).mockResolvedValue({
+      id: "offering",
+      status: "cancelled",
+      archivedAt: null,
+      productId: "p1",
+      creationEventId: "evt",
+      pickupLocationId: "loc",
+      mode: "made_to_order",
+      sourceOfferingBatchId: null,
+      productionQuantity: null,
+      availableQuantity: null,
+      openAt: new Date(),
+      closeAt: new Date(),
+      readyAt: new Date(),
+      effectivePickupWindow: null,
+      pickupWindowOverride: null,
+      paused: false,
+      notes: null,
+      createdAt: new Date(),
+      readyActualAt: null,
+      pickedUpAt: null,
+      product: { id: "p1", name: "Bread" },
+      pickupLocation: {
+        id: "loc",
+        label: null,
+        city: "Town",
+        postalCode: "12345",
+        state: "IL",
+      },
+      _count: { orders: 0 },
+    } as never);
+
+    vi.mocked(prisma.batch.findMany).mockResolvedValue([
+      {
+        status: "cancelled",
+        archivedAt: null,
+        _count: { orders: 2 },
+      },
+    ] as never);
+    vi.mocked(prisma.order.count).mockResolvedValue(2);
+
+    const txUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const txUpdate = vi.fn().mockResolvedValue({
+      id: "offering",
+      status: "cancelled",
+      archivedAt: new Date(),
+      productId: "p1",
+      creationEventId: "evt",
+      pickupLocationId: "loc",
+      mode: "made_to_order",
+      sourceOfferingBatchId: null,
+      productionQuantity: null,
+      availableQuantity: null,
+      openAt: new Date(),
+      closeAt: new Date(),
+      readyAt: new Date(),
+      effectivePickupWindow: null,
+      pickupWindowOverride: null,
+      paused: false,
+      notes: null,
+      createdAt: new Date(),
+      readyActualAt: null,
+      pickedUpAt: null,
+      product: { id: "p1", name: "Bread" },
+      pickupLocation: {
+        id: "loc",
+        label: null,
+        city: "Town",
+        postalCode: "12345",
+        state: "IL",
+      },
+    } as never);
+
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
+      if (typeof fn !== "function") return fn;
+      return fn({
+        batch: {
+          updateMany: txUpdateMany,
+          update: txUpdate,
+        },
+      });
+    });
+
+    await archiveProducerBatch("prod1", "offering");
+
+    expect(txUpdateMany).toHaveBeenCalledWith({
+      where: { sourceOfferingBatchId: "offering" },
+      data: { archivedAt: expect.any(Date) },
+    });
+    expect(txUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "b1" },
-        data: expect.objectContaining({ archivedAt: expect.any(Date) }),
+        where: { id: "offering" },
+        data: { archivedAt: expect.any(Date) },
       }),
     );
   });

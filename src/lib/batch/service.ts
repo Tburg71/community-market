@@ -44,6 +44,7 @@ import {
   producerVisibleBatchWhere,
   type ProducerBatchRetentionInput,
 } from "./producer-batch-retention";
+import { resolveProducerBatchRetentionForDetail } from "./producer-batch-order-scope";
 import {
   BATCH_MODE_IMMUTABLE_MESSAGE,
   BATCH_CLOSE_IN_PAST_MESSAGE,
@@ -1033,24 +1034,36 @@ export async function archiveProducerBatch(
     throw new BatchServiceError("Not found", 404);
   }
 
-  const retention = {
+  const retention = await resolveProducerBatchRetentionForDetail(prisma, {
+    id: existing.id,
+    mode: existing.mode,
+    sourceOfferingBatchId: existing.sourceOfferingBatchId,
     status: existing.status,
-    orderCount: existing._count.orders,
     archivedAt: existing.archivedAt,
-  };
-  if (!canArchiveProducerBatch(retention)) {
+    directOrderCount: existing._count.orders,
+  });
+  if (!retention.canArchive) {
     throw new BatchServiceError(
-      retention.archivedAt != null
+      existing.archivedAt != null
         ? "This batch is already archived."
         : "This batch cannot be archived yet.",
       422,
     );
   }
 
-  const batch = await prisma.batch.update({
-    where: { id: batchId },
-    data: { archivedAt: new Date() },
-    include: batchInclude,
+  const archivedAt = new Date();
+  const batch = await prisma.$transaction(async (tx) => {
+    if (isMtoOfferingBatch(existing)) {
+      await tx.batch.updateMany({
+        where: { sourceOfferingBatchId: batchId },
+        data: { archivedAt },
+      });
+    }
+    return tx.batch.update({
+      where: { id: batchId },
+      data: { archivedAt },
+      include: batchInclude,
+    });
   });
   return serializeBatch(batch);
 }
