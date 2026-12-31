@@ -117,7 +117,11 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
               >
                 <span className="text-sm font-medium text-neutral-900">
                   {formatProducerBatchGroupRowLabel(
-                    batch,
+                    {
+                      ...batch,
+                      openAt: batch.openAt,
+                      pickupLocation: batch.pickupLocation,
+                    },
                     batch.pickupLocation?.state ?? "IL",
                   )}
                 </span>

@@ -25,6 +25,7 @@ export type ProducerProductBatchListItem = {
   isInMultiBatchGroup: boolean;
   mode: string;
   sourceOfferingBatchId: string | null;
+  groupRowLabel: string;
 };
 
 type Props = {
@@ -194,7 +195,18 @@ function BatchListRow({
           {listingStyle ? <ProducerListingBadge style={listingStyle} /> : null}
           {pausedVisible ? <PausedBatchPill /> : null}
         </div>
-        <p className="mt-1 text-sm text-neutral-600">
+        {nestedInGroup ? (
+          <p className="mt-1 text-sm font-medium text-neutral-800">
+            {batch.groupRowLabel}
+          </p>
+        ) : null}
+        <p
+          className={
+            nestedInGroup
+              ? "mt-0.5 text-xs text-neutral-600"
+              : "mt-1 text-sm text-neutral-600"
+          }
+        >
           Opens {batch.openAtLabel} · Closes {batch.closeAtLabel}
         </p>
         {pausedVisible ? (

@@ -457,7 +457,16 @@ export async function loadProducerOrderDetail(
   const batchUsState = order.batch?.pickupLocation.state ?? "IL";
   const batchLabel =
     order.batch ?
-      formatProducerBatchGroupRowLabel(order.batch, batchUsState)
+      formatProducerBatchGroupRowLabel(
+        {
+          mode: order.batch.mode,
+          sourceOfferingBatchId: order.batch.sourceOfferingBatchId,
+          effectivePickupWindow: order.batch.effectivePickupWindow,
+          openAt: order.batch.openAt,
+          pickupLocation: order.batch.pickupLocation,
+        },
+        batchUsState,
+      )
     : null;
 
   return {

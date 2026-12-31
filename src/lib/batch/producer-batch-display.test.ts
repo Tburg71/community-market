@@ -6,6 +6,7 @@ import {
   formatProducerBatchGroupRowLabel,
   formatProducerBatchPickupDetailLine,
   formatProducerMtoOfferingAvailableLine,
+  formatProducerPickupLocationLabel,
   sortProducerBatchGroupList,
 } from "./producer-batch-display";
 
@@ -22,6 +23,39 @@ describe("formatProducerBatchGroupRowLabel", () => {
         "TX",
       ),
     ).toBe(MTO_OFFERING_GROUP_ROW_LABEL);
+  });
+
+  it("includes pickup location on MTO offering rows in a group", () => {
+    expect(
+      formatProducerBatchGroupRowLabel(
+        {
+          mode: "made_to_order",
+          sourceOfferingBatchId: null,
+          effectivePickupWindow: null,
+          openAt: "2025-12-20T00:00:00.000Z",
+          pickupLocation: { label: "Farm stand", city: "Austin" },
+        },
+        "TX",
+      ),
+    ).toBe(`Farm stand · ${MTO_OFFERING_GROUP_ROW_LABEL}`);
+  });
+
+  it("includes pickup location for dated batches", () => {
+    const label = formatProducerBatchGroupRowLabel(
+      {
+        mode: "batch",
+        sourceOfferingBatchId: null,
+        effectivePickupWindow: {
+          start_ts: "2025-12-21T15:00:00.000Z",
+          end_ts: "2025-12-21T18:00:00.000Z",
+        },
+        openAt: "2025-12-19T00:00:00.000Z",
+        pickupLocation: { label: "Saturday market", city: "Dallas" },
+      },
+      "TX",
+    );
+    expect(label).toContain("Dec");
+    expect(label).toContain("Saturday market");
   });
 
   it("formats pickup date for dated batches", () => {
@@ -78,6 +112,17 @@ describe("sortProducerBatchGroupList", () => {
     };
     const sorted = sortProducerBatchGroupList([slice, offering]);
     expect(sorted.map((row) => row.id)).toEqual(["off", "slice"]);
+  });
+});
+
+describe("formatProducerPickupLocationLabel", () => {
+  it("prefers label over city", () => {
+    expect(
+      formatProducerPickupLocationLabel({
+        label: "Farm stand",
+        city: "Austin",
+      }),
+    ).toBe("Farm stand");
   });
 });
 

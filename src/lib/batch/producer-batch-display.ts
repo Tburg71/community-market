@@ -14,9 +14,28 @@ type BatchPickupLabelInput = {
   effectivePickupWindow: unknown;
 };
 
+type ProducerPickupLocationRef = {
+  label: string | null;
+  city: string;
+  streetAddress?: string | null;
+};
+
 type BatchGroupRowInput = BatchPickupLabelInput & {
   openAt: string | Date;
+  pickupLocation?: ProducerPickupLocationRef | null;
 };
+
+export function formatProducerPickupLocationLabel(
+  pickupLocation: ProducerPickupLocationRef | null | undefined,
+): string | null {
+  if (!pickupLocation) return null;
+  const label = pickupLocation.label?.trim();
+  if (label) return label;
+  const street = pickupLocation.streetAddress?.trim();
+  if (street) return street;
+  const city = pickupLocation.city?.trim();
+  return city || null;
+}
 
 export function formatProducerBatchPickupInstant(
   effectivePickupWindow: unknown,
@@ -35,18 +54,32 @@ export function formatProducerBatchPickupInstant(
   }).format(start);
 }
 
+function joinGroupRowLabelSegments(
+  ...segments: Array<string | null | undefined>
+): string {
+  return segments.filter((part): part is string => Boolean(part)).join(" · ");
+}
+
 export function formatProducerBatchGroupRowLabel(
   batch: BatchGroupRowInput,
   usState: string,
 ): string {
+  const locationLabel = formatProducerPickupLocationLabel(batch.pickupLocation);
+
   if (isMtoOfferingBatch(batch)) {
-    return MTO_OFFERING_GROUP_ROW_LABEL;
+    return joinGroupRowLabelSegments(
+      locationLabel,
+      MTO_OFFERING_GROUP_ROW_LABEL,
+    );
   }
   const formatted = formatProducerBatchPickupInstant(
     batch.effectivePickupWindow,
     usState,
   );
-  return formatted ?? "—";
+  return joinGroupRowLabelSegments(
+    formatted ?? (locationLabel ? null : "—"),
+    locationLabel,
+  );
 }
 
 export function formatProducerBatchPickupDetailLine(
