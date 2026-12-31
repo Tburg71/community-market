@@ -43,6 +43,7 @@ const BATCH_CREATE_FIELD_ORDER = [
   "maxUnitsPerPickupDay",
   "maxPickupDaysAhead",
   "pickupLocationId",
+  "locationIds",
   "pickupDate",
   "openAt",
   "closeAt",
@@ -174,6 +175,31 @@ export function BatchCreateForm({
     pickupLocationId,
     locations,
     rovingSharing,
+  ]);
+
+  useEffect(() => {
+    if (!rovingSharing || !selectedProduct || !showFoodStyleUi) return;
+    if (foodStyle !== "ready_now") return;
+    const presetLocationId = rovingLocationIds[0] ?? pickupLocationId;
+    const loc = locations.find((l) => l.id === presetLocationId);
+    if (!loc) return;
+    setPickupDate((current) => {
+      if (current.trim()) return current;
+      const nextDay = nextOpenPickupDateYmd({
+        now: new Date(),
+        usState: loc.usState,
+        pickupHours: loc.pickupHours,
+      });
+      return nextDay ?? current;
+    });
+  }, [
+    rovingSharing,
+    rovingLocationIds,
+    pickupLocationId,
+    selectedProduct,
+    showFoodStyleUi,
+    foodStyle,
+    locations,
   ]);
 
   useEffect(() => {
@@ -345,12 +371,17 @@ export function BatchCreateForm({
 
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
+      focusFirstFormFieldError(
+        formRef.current,
+        localErrors,
+        [...BATCH_CREATE_FIELD_ORDER],
+      );
       return;
     }
 
     setSubmitting(true);
 
-    if (rovingSharing && advancedOpen) {
+    if (rovingSharing) {
       const multiBody: Record<string, unknown> = {
         productId,
         mode,
@@ -405,6 +436,8 @@ export function BatchCreateForm({
       if (eventId) {
         router.push(`/producer/batches/group/${eventId}?created=1`);
         router.refresh();
+      } else {
+        setSubmitError("Batch group was created but the response was incomplete.");
       }
       return;
     }
@@ -472,6 +505,8 @@ export function BatchCreateForm({
     if (batchId) {
       router.push(`/producer/batches/${batchId}?created=1`);
       router.refresh();
+    } else {
+      setSubmitError("Batch was created but the response was incomplete.");
     }
   }
 
@@ -810,7 +845,7 @@ export function BatchCreateForm({
               </span>
             </label>
             {rovingSharing ? (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2" data-field="locationIds" tabIndex={-1}>
                 <p className="text-sm font-semibold">Pickup locations</p>
                 {locations.map((l) => (
                   <label
