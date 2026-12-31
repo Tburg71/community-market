@@ -1,10 +1,19 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BatchCreateForm } from "@/components/batch/batch-create-form";
 
+const push = vi.fn();
+const refresh = vi.fn();
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push, refresh }),
 }));
 
 const locations = [
@@ -20,6 +29,20 @@ const locations = [
   },
 ];
 
+const twoLocations = [
+  ...locations,
+  {
+    id: "loc2",
+    label: "Downtown",
+    city: "Springfield",
+    hoursLabel: "Sat 10–1",
+    usState: "IL",
+    pickupHours: [
+      { day_of_week: "saturday" as const, start_time: "10:00", end_time: "13:00" },
+    ],
+  },
+];
+
 const foodReadyProduct = {
   id: "prod_food",
   name: "Eggs",
@@ -30,6 +53,9 @@ const foodReadyProduct = {
 
 afterEach(() => {
   cleanup();
+  push.mockClear();
+  refresh.mockClear();
+  vi.unstubAllGlobals();
 });
 
 describe("BatchCreateForm food fulfillment", () => {
@@ -60,6 +86,56 @@ describe("BatchCreateForm food fulfillment", () => {
     await waitFor(() => {
       expect(qty.value).toBe("12");
     });
+  });
+
+  it("submits roving ready-now create to multi API even when Advanced is collapsed", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ creationEventId: "evt_roving" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <BatchCreateForm
+        products={[foodReadyProduct]}
+        locations={twoLocations}
+        initialProductId="prod_food"
+        initialAdvanced
+      />,
+    );
+
+    const pickupDate = screen.getByLabelText(/Pickup date/) as HTMLInputElement;
+    await waitFor(() => {
+      expect(pickupDate.value).not.toBe("");
+    });
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Shared capacity across multiple locations/i,
+      }),
+    );
+
+    const advanced = screen.getByText("Advanced").closest("details");
+    expect(advanced).toBeTruthy();
+    fireEvent.click(advanced!.querySelector("summary")!);
+
+    fireEvent.click(screen.getByRole("button", { name: /Create batch/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/batches/multi");
+    const body = JSON.parse(String(init.body)) as {
+      capacitySharing: boolean;
+      locationIds: string[];
+    };
+    expect(body.capacitySharing).toBe(true);
+    expect(body.locationIds.length).toBeGreaterThanOrEqual(2);
+    expect(push).toHaveBeenCalledWith(
+      "/producer/batches/group/evt_roving?created=1",
+    );
   });
 
   it("keeps livestock batch mode radio", () => {
