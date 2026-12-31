@@ -57,6 +57,12 @@ describe("canArchiveProducerBatch", () => {
     ).toBe(true);
   });
 
+  it("allows archive for cancelled batch with orders", () => {
+    expect(
+      canArchiveProducerBatch({ status: "cancelled", orderCount: 2, archivedAt: null }),
+    ).toBe(true);
+  });
+
   it("rejects archive when delete is allowed or already archived", () => {
     expect(
       canArchiveProducerBatch({ status: "scheduled", orderCount: 0, archivedAt: null }),
