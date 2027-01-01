@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/api/session-auth";
+import { loadCase3EligiblePickupDatesByAnchorBatchId } from "@/lib/batch/case3-eligible-pickup-dates-service";
+import { findCase3Pool } from "@/lib/batch/case3-pool";
 import {
   loadMtoEligiblePickupDatesByOfferingId,
   loadMtoEligiblePickupDatesByProduct,
 } from "@/lib/batch/mto-eligible-pickup-dates-service";
+import { prisma } from "@/lib/db";
 
 function parseQuantity(searchParams: URLSearchParams): number | null {
   const raw = searchParams.get("quantity");
@@ -82,9 +85,51 @@ export async function GET(request: Request) {
       : undefined;
 
   const offeringBatchId = searchParams.get("offeringBatchId");
-  if (offeringBatchId) {
+  const anchorBatchId = searchParams.get("anchorBatchId");
+  const batchIdParam = anchorBatchId ?? offeringBatchId;
+  if (batchIdParam) {
+    const batch = await prisma.batch.findUnique({
+      where: { id: batchIdParam },
+      select: { creationEventId: true },
+    });
+    const case3Pool = batch
+      ? await findCase3Pool(batch.creationEventId)
+      : null;
+    if (case3Pool) {
+      const case3Result = await loadCase3EligiblePickupDatesByAnchorBatchId(
+        batchIdParam,
+        quantity,
+      );
+      if (case3Result.kind === "not_found") {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      if (case3Result.kind === "validation") {
+        return NextResponse.json({ error: case3Result.message }, { status: 422 });
+      }
+      if (case3Result.kind === "not_accepting") {
+        return NextResponse.json(
+          { error: case3Result.message, code: "offering_not_accepting" },
+          { status: 422 },
+        );
+      }
+      if (case3Result.kind === "ok") {
+        return NextResponse.json({
+          offeringBatchId: case3Result.data.anchorBatchId,
+          quantity: case3Result.data.quantity,
+          earliestDate: case3Result.data.earliestDate,
+          horizonEndDate: case3Result.data.horizonEndDate,
+          maxPickupDaysAhead: case3Result.data.maxPickupDaysAhead,
+          defaultDate: case3Result.data.defaultDate,
+          eligibleDates: case3Result.data.eligibleDates,
+          disabledReasons: case3Result.data.disabledReasons,
+          case3ReadyNow: true,
+        });
+      }
+      return NextResponse.json({ error: "Unexpected error" }, { status: 500 });
+    }
+
     const result = await loadMtoEligiblePickupDatesByOfferingId(
-      offeringBatchId,
+      batchIdParam,
       quantity,
       undefined,
       eligibleOptions,

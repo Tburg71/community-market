@@ -71,8 +71,14 @@ export default async function BatchGroupPage({ params, searchParams }: PageProps
         </h1>
         {group.capacityPool?.productionQuantity != null ? (
           <p className="text-sm font-medium text-neutral-800">
-            Shared pool: {group.capacityPool.availableQuantity ?? 0} /{" "}
+            {group.capacityPool.memberPicksHandoffDate
+              ? "On hand"
+              : "Shared pool"}
+            : {group.capacityPool.availableQuantity ?? 0} /{" "}
             {group.capacityPool.productionQuantity} remaining
+            {group.capacityPool.memberPicksHandoffDate
+              ? " — members choose pickup day at checkout"
+              : null}
           </p>
         ) : null}
         <p className="text-sm text-neutral-600">

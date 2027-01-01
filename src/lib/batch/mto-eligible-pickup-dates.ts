@@ -39,6 +39,7 @@ export const MTO_DISABLED_NOT_PICKUP_DAY = "not_pickup_day";
 export const MTO_DISABLED_DAY_CAP_FULL = "day_cap_full";
 export const MTO_DISABLED_BEYOND_HORIZON = "beyond_horizon";
 export const MTO_DISABLED_OFFERING_STOCK = "offering_stock_insufficient";
+export const MTO_DISABLED_POOL_SOLD_OUT = "pool_sold_out";
 
 export function resolveMaxPickupDaysAhead(
   offeringMaxPickupDaysAhead: number | null,

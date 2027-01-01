@@ -5,6 +5,7 @@ import {
   BatchStatus,
   BidStatus,
   FeedbackStatus,
+  Prisma,
   PrismaClient,
   ProductChannelKind,
   FoodFulfillmentKind,
@@ -16,6 +17,7 @@ import {
 
 import {
   DEMO_BATCH_EVENT_ID,
+  DEMO_CASE3_EVENT_ID,
   DEMO_FEEDBACK_TITLE,
   DEMO_PICKUP_LABEL,
   DEMO_PRODUCER_SLUG,
@@ -226,6 +228,13 @@ const DEMO_PRODUCTS: DemoProductSpec[] = [
     channels: [ProductChannelKind.buy_now],
   },
   {
+    name: DEMO_PRODUCT_NAMES.jamOnHand,
+    grouping: ProductGrouping.food,
+    foodFulfillmentKind: FoodFulfillmentKind.ready_now,
+    priceCents: 1200,
+    channels: [ProductChannelKind.buy_now],
+  },
+  {
     name: DEMO_PRODUCT_NAMES.hens,
     grouping: ProductGrouping.livestock,
     priceCents: 4500,
@@ -303,6 +312,47 @@ async function ensureProduct(
   }
 
   return product;
+}
+
+async function ensureCase3JamListing(
+  productId: string,
+  pickupLocationId: string,
+) {
+  const times = demoBatchTimes();
+  const existing = await prisma.batch.findFirst({
+    where: { productId, creationEventId: DEMO_CASE3_EVENT_ID },
+  });
+  if (existing) {
+    return existing;
+  }
+
+  await prisma.batchCapacityPool.create({
+    data: {
+      creationEventId: DEMO_CASE3_EVENT_ID,
+      productionQuantity: 10,
+      availableQuantity: 10,
+      leadTimeDays: 0,
+      memberPicksHandoffDate: true,
+      listingOpenAt: times.openAt,
+      listingCloseAt: times.closeAt,
+    },
+  });
+
+  return prisma.batch.create({
+    data: {
+      productId,
+      creationEventId: DEMO_CASE3_EVENT_ID,
+      pickupLocationId,
+      mode: BatchMode.batch,
+      productionQuantity: null,
+      availableQuantity: null,
+      openAt: times.openAt,
+      closeAt: times.closeAt,
+      readyAt: times.readyAt,
+      effectivePickupWindow: Prisma.DbNull,
+      status: BatchStatus.open,
+    },
+  });
 }
 
 async function ensureBatchForProduct(
@@ -442,6 +492,11 @@ export async function seedDemoEnvironment() {
   const batches = [];
   for (const spec of DEMO_PRODUCTS) {
     const product = await ensureProduct(producer.id, spec);
+  if (spec.name === DEMO_PRODUCT_NAMES.jamOnHand) {
+      const batch = await ensureCase3JamListing(product.id, pickup.id);
+      batches.push({ spec, product, batch });
+      continue;
+    }
     const batch = await ensureBatchForProduct(
       product.id,
       pickup.id,
@@ -497,8 +552,8 @@ export async function assertDemoSeedInvariants() {
   if (producer.producerProfile?.slug !== DEMO_PRODUCER_SLUG) {
     throw new Error("Demo producer slug mismatch");
   }
-  if (producer.products.length !== 3) {
-    throw new Error(`Expected 3 demo products, got ${producer.products.length}`);
+  if (producer.products.length !== 4) {
+    throw new Error(`Expected 4 demo products, got ${producer.products.length}`);
   }
   const groupings = new Set(producer.products.map((p) => p.grouping));
   if (!groupings.has(ProductGrouping.food) || !groupings.has(ProductGrouping.livestock)) {
@@ -508,7 +563,14 @@ export async function assertDemoSeedInvariants() {
     p.batches.filter((b) => b.creationEventId === DEMO_BATCH_EVENT_ID),
   );
   if (demoBatches.length !== 3) {
-    throw new Error(`Expected 3 demo batches, got ${demoBatches.length}`);
+    throw new Error(`Expected 3 legacy demo batches, got ${demoBatches.length}`);
+  }
+
+  const case3Pool = await prisma.batchCapacityPool.findUnique({
+    where: { creationEventId: DEMO_CASE3_EVENT_ID },
+  });
+  if (!case3Pool?.memberPicksHandoffDate) {
+    throw new Error("Expected demo Case 3 capacity pool");
   }
 
   for (const product of producer.products) {

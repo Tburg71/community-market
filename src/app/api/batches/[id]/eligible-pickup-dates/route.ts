@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/api/session-auth";
+import { loadCase3EligiblePickupDatesByAnchorBatchId } from "@/lib/batch/case3-eligible-pickup-dates-service";
 import { loadMtoEligiblePickupDatesByOfferingId } from "@/lib/batch/mto-eligible-pickup-dates-service";
+import { findCase3Pool } from "@/lib/batch/case3-pool";
+import { prisma } from "@/lib/db";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -31,7 +34,17 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
-  const result = await loadMtoEligiblePickupDatesByOfferingId(id, quantity);
+  const batch = await prisma.batch.findUnique({
+    where: { id },
+    select: { creationEventId: true },
+  });
+  const case3Pool = batch
+    ? await findCase3Pool(batch.creationEventId)
+    : null;
+
+  const result = case3Pool
+  ? await loadCase3EligiblePickupDatesByAnchorBatchId(id, quantity)
+  : await loadMtoEligiblePickupDatesByOfferingId(id, quantity);
   if (result.kind === "not_found") {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -52,12 +65,16 @@ export async function GET(request: Request, context: RouteContext) {
     defaultDate,
     eligibleDates,
     disabledReasons,
-    offeringBatchId,
     earliestDate,
     horizonEndDate,
     maxPickupDaysAhead,
     quantity: qty,
   } = result.data;
+
+  const offeringBatchId =
+    "offeringBatchId" in result.data
+      ? result.data.offeringBatchId
+      : result.data.anchorBatchId;
 
   return NextResponse.json({
     offeringBatchId,

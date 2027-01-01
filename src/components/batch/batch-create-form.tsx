@@ -116,6 +116,8 @@ export function BatchCreateForm({
   const [rovingLocationIds, setRovingLocationIds] = useState<string[]>(() =>
     locations.slice(0, 2).map((l) => l.id),
   );
+  const [memberPicksHandoffAtCheckout, setMemberPicksHandoffAtCheckout] =
+    useState(false);
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.id === productId),
@@ -343,6 +345,12 @@ export function BatchCreateForm({
       }
     }
 
+    const case3ReadyNow =
+      showFoodStyleUi &&
+      foodStyle === "ready_now" &&
+      !rovingSharing &&
+      memberPicksHandoffAtCheckout;
+
     if (selectedLocation) {
       const scheduleErrors = isMto
         ? validateMtoOfferingListingClient({
@@ -351,15 +359,25 @@ export function BatchCreateForm({
             explicitCloseLocal,
             openAtLocal,
           })
-        : validateBatchCreateScheduleClient({
-            pickupDate,
-            pickupHours: selectedLocation.pickupHours,
-            usState: selectedLocation.usState,
-            closePattern: closePattern as BatchClosePattern,
-            explicitCloseLocal,
-            openAtLocal,
-            pickupWindowOverride,
-          });
+        : case3ReadyNow
+          ? validateMtoOfferingListingClient({
+              usState: selectedLocation.usState,
+              closePattern:
+                closePattern === "24h_before" || closePattern === "12h_before"
+                  ? "60d_after_open"
+                  : (closePattern as MtoClosePattern),
+              explicitCloseLocal,
+              openAtLocal,
+            })
+          : validateBatchCreateScheduleClient({
+              pickupDate,
+              pickupHours: selectedLocation.pickupHours,
+              usState: selectedLocation.usState,
+              closePattern: closePattern as BatchClosePattern,
+              explicitCloseLocal,
+              openAtLocal,
+              pickupWindowOverride,
+            });
       Object.assign(localErrors, scheduleErrors);
     }
 
@@ -451,7 +469,23 @@ export function BatchCreateForm({
 
     if (mode === "batch") {
       body.productionQuantity = Number(productionQuantity);
-      body.pickupDate = pickupDate;
+      if (case3ReadyNow) {
+        body.memberPicksHandoffDate = true;
+        if (maxPickupDaysAhead.trim() !== "") {
+          body.maxPickupDaysAhead = Number.parseInt(maxPickupDaysAhead, 10);
+        }
+        if (maxUnitsPerPickupDay.trim() !== "") {
+          body.maxUnitsPerPickupDay = Number.parseInt(maxUnitsPerPickupDay, 10);
+        }
+        if (
+          closePattern === "24h_before" ||
+          closePattern === "12h_before"
+        ) {
+          body.closePattern = "60d_after_open";
+        }
+      } else {
+        body.pickupDate = pickupDate;
+      }
     } else {
       body.leadTimeDays = Number.parseInt(leadTimeDays, 10);
       if (maxUnitsPerPickupDay.trim() !== "") {
@@ -598,7 +632,35 @@ export function BatchCreateForm({
             onChange={(e) => setProductionQuantity(e.target.value)}
             error={fieldErrors.productionQuantity}
           />
-          {showFoodStyleUi && foodStyle === "ready_now" ? (
+          {showFoodStyleUi && foodStyle === "ready_now" && !rovingSharing ? (
+            <label className="flex min-h-11 cursor-pointer items-start gap-2 rounded-md border border-neutral-200 bg-white p-3">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={memberPicksHandoffAtCheckout}
+                onChange={(e) => {
+                  setMemberPicksHandoffAtCheckout(e.target.checked);
+                  if (e.target.checked) {
+                    setClosePattern("60d_after_open");
+                  } else {
+                    setClosePattern("24h_before");
+                  }
+                }}
+              />
+              <span className="text-sm">
+                <span className="font-semibold">
+                  Buyers choose pickup day (on-hand quantity)
+                </span>
+                <span className="mt-1 block text-neutral-600">
+                  Members pick their pickup day at checkout. You set total
+                  on-hand quantity and how far ahead they may choose.
+                </span>
+              </span>
+            </label>
+          ) : null}
+          {showFoodStyleUi &&
+          foodStyle === "ready_now" &&
+          !memberPicksHandoffAtCheckout ? (
             <p className="text-sm text-neutral-600">
               On-hand inventory you are listing now. Buyers pick up on the date
               below.
@@ -674,7 +736,7 @@ export function BatchCreateForm({
         </div>
       ) : null}
 
-      {!isMto ? (
+      {!isMto && !(showFoodStyleUi && memberPicksHandoffAtCheckout) ? (
         <TextField
           label="Pickup date"
           name="pickupDate"
@@ -687,13 +749,38 @@ export function BatchCreateForm({
         />
       ) : null}
 
+      {showFoodStyleUi && foodStyle === "ready_now" && memberPicksHandoffAtCheckout ? (
+        <>
+          <TextField
+            label="How far ahead members may pick a day (optional)"
+            name="maxPickupDaysAhead"
+            inputMode="numeric"
+            value={maxPickupDaysAhead}
+            onChange={(e) => setMaxPickupDaysAhead(e.target.value)}
+            error={fieldErrors.maxPickupDaysAhead}
+          />
+          <TextField
+            label="Max orders per pickup day (optional)"
+            name="maxUnitsPerPickupDay"
+            inputMode="numeric"
+            value={maxUnitsPerPickupDay}
+            onChange={(e) => setMaxUnitsPerPickupDay(e.target.value)}
+            error={fieldErrors.maxUnitsPerPickupDay}
+          />
+          <p className="text-sm text-neutral-600">
+            Per-day max is optional — only limits how many orders can target the
+            same pickup day while stock remains.
+          </p>
+        </>
+      ) : null}
+
       {selectedLocation ? (
         <p className="text-sm text-neutral-600">
           Pickup hours: {selectedLocation.hoursLabel}
         </p>
       ) : null}
 
-      {!isMto ? (
+      {!isMto && !(showFoodStyleUi && memberPicksHandoffAtCheckout) ? (
       <>
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-semibold">Pickup window</legend>

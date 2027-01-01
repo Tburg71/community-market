@@ -126,7 +126,7 @@ export function CheckoutForm({
   const orderTotal = lineTotal + deliveryFee;
 
   const pickupSummaryLabel = useMemo(() => {
-    if (checkout?.isMtoOffering && pickupLocalDate) {
+    if ((checkout?.isMtoOffering || checkout?.isCase3ReadyNow) && pickupLocalDate) {
       const d = new Date(`${pickupLocalDate}T12:00:00.000Z`);
       return new Intl.DateTimeFormat("en-US", {
         weekday: "short",
@@ -163,7 +163,10 @@ export function CheckoutForm({
       return;
     }
 
-    if (checkout.isMtoOffering && !pickupLocalDate) {
+    if (
+      (checkout.isMtoOffering || checkout.isCase3ReadyNow) &&
+      !pickupLocalDate
+    ) {
       setSubmitError("Pick a pickup date to place this order.");
       return;
     }
@@ -177,7 +180,10 @@ export function CheckoutForm({
           batchId,
           productId,
           offeringBatchId: checkout.offeringBatchId ?? undefined,
-          pickupLocalDate: checkout.isMtoOffering ? pickupLocalDate : undefined,
+          pickupLocalDate:
+            checkout.isMtoOffering || checkout.isCase3ReadyNow
+              ? pickupLocalDate
+              : undefined,
           quantity,
           fulfillmentMethod: fulfillment,
           paymentPreference: payment,
@@ -292,6 +298,23 @@ export function CheckoutForm({
           </div>
         </div>
       </section>
+
+      {checkout.isCase3ReadyNow ? (
+        <section>
+          <h2 className="text-xs font-bold tracking-wide text-neutral-500">
+            PICKUP DAY
+          </h2>
+          <p className="mt-1 text-sm text-neutral-700">
+            This item is on hand now. You&apos;re choosing when to pick it up.
+          </p>
+          <MtoPickupDatePicker
+            offeringBatchId={batchId}
+            quantity={quantity}
+            selectedDate={pickupLocalDate}
+            onSelectedDateChange={setPickupLocalDate}
+          />
+        </section>
+      ) : null}
 
       {checkout.isMtoOffering && checkout.offeringBatchId ? (
         <MtoPickupDatePicker

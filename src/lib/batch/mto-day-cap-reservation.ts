@@ -342,7 +342,32 @@ export async function releaseMtoDayCapForOrderBatch(
     },
   });
 
-  if (!slice?.sourceOfferingBatchId) {
+  if (!slice) {
+    return;
+  }
+
+  if (slice.sourceOfferingBatchId == null) {
+    const case3Pool = await findMtoGroupDayCapPoolInTx(tx, slice.creationEventId);
+    if (!case3Pool || !slice.effectivePickupWindow) {
+      return;
+    }
+    const windowStartCase3 = pickupWindowStart(slice.effectivePickupWindow);
+    if (!windowStartCase3) {
+      return;
+    }
+    const pickupLocalDateCase3 = pickupLocalDateFromWindowStart(
+      windowStartCase3,
+      slice.pickupLocation.state,
+    );
+    const pickupLocalDateDbCase3 = new Date(
+      `${pickupLocalDateCase3}T00:00:00.000Z`,
+    );
+    await decrementMtoGroupDayCapCommittedUnits(
+      tx,
+      case3Pool,
+      pickupLocalDateDbCase3,
+      quantity,
+    );
     return;
   }
 

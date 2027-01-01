@@ -155,6 +155,11 @@ export async function createBatch(
   body: BatchCreateBody,
   options?: { creationEventId?: string },
 ): Promise<SerializedBatch> {
+  if (body.mode === "batch" && body.memberPicksHandoffDate === true) {
+    const { createCase3ReadyNowListing } = await import("./case3-batch-create");
+    return createCase3ReadyNowListing(producerId, body);
+  }
+
   const { product, location, pickupHours } = await loadProductAndLocation(
     producerId,
     body.productId,
@@ -543,6 +548,7 @@ export type BatchGroupSummary = {
     productionQuantity: number | null;
     availableQuantity: number | null;
     maxUnitsPerPickupDay: number | null;
+    memberPicksHandoffDate: boolean;
   } | null;
 };
 
@@ -610,6 +616,7 @@ export async function getProducerBatchGroup(
       productionQuantity: true,
       availableQuantity: true,
       maxUnitsPerPickupDay: true,
+      memberPicksHandoffDate: true,
     },
   });
 
@@ -625,6 +632,7 @@ export async function getProducerBatchGroup(
           productionQuantity: pool.productionQuantity,
           availableQuantity: pool.availableQuantity,
           maxUnitsPerPickupDay: pool.maxUnitsPerPickupDay,
+          memberPicksHandoffDate: pool.memberPicksHandoffDate,
         }
       : null,
   };
