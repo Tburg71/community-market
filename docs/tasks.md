@@ -1184,7 +1184,7 @@ Part 2 (Phases 6–10) follows in the next message.
 
 ## Phase 11: Food fulfillment + vendor cart (v1.17)
 
-**Build order:** complete **T11.1–T11.4** (food fulfillment) before **T11.5** (vendor cart VC-2). **T11.6–T11.7** may follow VC-2 in same or later PRs. Spec approval: founder 2026-12-29 (Library deltas merged to `docs/*`).
+**Build order:** complete **T11.1–T11.4** and **T11.8** (Case 3) before **T11.5** (vendor cart VC-2) when launch requires member-chosen handoff date for on-hand food. **T11.6–T11.7** may follow VC-2 in same or later PRs. Spec approval: founder 2026-12-29 (Library deltas merged to `docs/*`); Case 3 (T11.8) approved 2026-12-31 (Option B).
 
 ### T11.1 — Food fulfillment schema (`food_fulfillment_kind`)
 
@@ -1250,6 +1250,32 @@ Part 2 (Phases 6–10) follows in the next message.
 
 **Spec sections:** §5.22, §5.2  
 **Verification:** Food product with open MTO offering → create ready-now batch rejected.
+
+---
+
+### T11.8 — Ready now: member-chosen handoff date (Case 3)
+
+**Use case:** UC-P-05c, UC-B-05c, UC-B-04c, UC-SC-147, UC-SC-148, UC-SC-149, UC-SC-150  
+**Goal:** Support on-hand inventory (`ready_now`) with **`BatchCapacityPool`** and member **pickup local date** at checkout (M6), materialized per-date **`batch`** rows at commit — without a third `FoodFulfillmentKind`.
+
+**Depends on:** T11.1 (pool + product kind), T11.2–T11.4 (labels + strict one style). **Complete before T11.5** if vendor cart must carry Case 3 `pickup_local_date` on food lines at launch.
+
+**Acceptance criteria:**
+- [ ] Schema (if approved): `BatchCapacityPool.member_picks_handoff_date` boolean default false; migration committed; batch-mode validation at create.
+- [ ] P9 food **Case 3** sub-path: on-hand qty, location, listing close, optional `max_pickup_days_ahead`, **optional** `max_units_per_pickup_day` (no default); **no** pickup date at create; `lead_time_days = 0` on pool; does not replace Case 1 default preset.
+- [ ] API batch create / pool create rejects Case 3 when product `made_for_pickup` or strict one-style violated (UC-SC-146).
+- [ ] Eligible handoff dates API for Case 3 pools: horizon, DOW, `lead_time_days = 0`, pool qty, optional day cap; DST coverage.
+- [ ] Order create (+ vendor cart orchestrator hook if T11.5 in same release): lock pool FOR UPDATE; optional `MtoCapacityGroupDayCap`; decrement pool; find-or-create materialized **`batch`** row; reject when pool 0 or cap exceeded.
+- [ ] M5: single-card READY NOW pattern for Case 3; sticky **Buy now — choose pickup date**; sold out when pool = 0.
+- [ ] M6/M7: pickup date picker + Case 3 copy (on hand vs made-for-pickup); confirmation shows chosen handoff window.
+- [ ] P11/P12: materialized per-date rows visible; group header shows shared pool remaining.
+- [ ] Integration test: two concurrent orders deplete last pool unit (different pickup dates) — one success, one defined failure (UC-SC-149).
+- [ ] Integration test: optional per-day cap blocks date d while pool > 0 and other dates remain (UC-SC-150).
+- [ ] `demo-seed`: at least one Case 3 food SKU (e.g. jam on hand, pick your day).
+- [ ] `npm run build`, `npm run lint`, `npm run test` pass.
+
+**Spec sections:** §5.3, §5.22, §5.20, §6.5, §7.2–§7.3, `docs/ui.md` M5, M6, M7, P9, P11, P12  
+**Verification:** Create Case 3 listing → M5 one card → M6 pick date → order on materialized batch row → pool decrements; second buyer cannot oversell pool.
 
 ---
 
@@ -1324,8 +1350,8 @@ Part 2 (Phases 6–10) follows in the next message.
 | 8: Admin | T8.1–T8.7 | 1.5 wks |
 | 9: Feedback, Support, Skills, Anti-gaming | T9.1–T9.5 | 1 wk |
 | 10: Polish and launch | T10.1–T10.5 | 1 wk |
-| 11: Food fulfillment + vendor cart (v1.17) | T11.1–T11.7 | TBD |
-| **Total** | **53 tasks** | **~14.5 weeks + v1.17** |
+| 11: Food fulfillment + vendor cart (v1.17) | T11.1–T11.8 | TBD |
+| **Total** | **54 tasks** | **~14.5 weeks + v1.17** |
 
 The estimate has grown from earlier (9–12 weeks) due to the accumulated anti-gaming, admin, and settlement features. If time-to-launch is critical, tasks can be re-prioritized — see the note below.
 
