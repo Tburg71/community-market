@@ -1,4 +1,5 @@
 import { resolveEffectiveBatchAvailableQuantity } from "@/lib/batch/capacity-pool";
+import { findCase3Pool, isCase3AnchorBatch } from "@/lib/batch/case3-pool";
 import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { isMtoOfferingBatch } from "@/lib/batch/mto-slice";
@@ -38,6 +39,7 @@ function pickupEndTs(window: unknown): Date | null {
 
 export type CheckoutContextDto = {
   isMtoOffering: boolean;
+  isCase3ReadyNow: boolean;
   offeringBatchId: string | null;
   product: {
     id: string;
@@ -131,6 +133,10 @@ export async function loadCheckoutContext(
   );
 
   const isMtoOffering = isMtoOfferingBatch(batch);
+  const case3Pool = await findCase3Pool(batch.creationEventId);
+  const isCase3ReadyNow =
+    case3Pool != null &&
+    isCase3AnchorBatch(batch, true);
 
   const mtoDynamicCapacity = isMtoOffering
     ? await loadMtoOfferingDynamicCapacity(batch.id, checkoutNow)
@@ -157,7 +163,11 @@ export async function loadCheckoutContext(
     mtoDynamicCapacity?.maxSingleDayRemaining != null
       ? Math.min(99, mtoDynamicCapacity.maxSingleDayRemaining)
       : 99;
-  const maxQuantity = isMtoOffering ? mtoMaxQty : effectiveAvailableQuantity;
+  const maxQuantity = isMtoOffering
+    ? mtoMaxQty
+    : isCase3ReadyNow
+      ? (case3Pool?.availableQuantity ?? effectiveAvailableQuantity)
+      : effectiveAvailableQuantity;
   const displayAvailableQuantity = isMtoOffering
     ? (mtoDynamicCapacity?.totalRemaining ?? null)
     : effectiveAvailableQuantity;
@@ -173,6 +183,7 @@ export async function loadCheckoutContext(
 
   return {
     isMtoOffering,
+    isCase3ReadyNow,
     offeringBatchId: isMtoOffering ? batch.id : null,
     product: {
       id: product.id,
@@ -194,7 +205,7 @@ export async function loadCheckoutContext(
       availableQuantity: displayAvailableQuantity,
       pickupStart: start?.toISOString() ?? null,
       pickupEnd: end?.toISOString() ?? null,
-      pickupLabel: isMtoOffering
+      pickupLabel: isMtoOffering || isCase3ReadyNow
         ? "Choose pickup date below"
         : start
           ? new Intl.DateTimeFormat("en-US", {

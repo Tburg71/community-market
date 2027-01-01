@@ -100,6 +100,22 @@ export async function createMemberProductOrder(
     );
   }
 
+  const { loadCase3PoolForAnchorBatchId, isCase3AnchorBatchRow } = await import(
+    "./case3-order-commit"
+  );
+  if (isCase3AnchorBatchRow(batch)) {
+    const case3 = await loadCase3PoolForAnchorBatchId(batch.id);
+    if (case3) {
+      return createMemberCase3ReadyNowOrder(
+        memberId,
+        member,
+        body,
+        case3.anchor,
+        isTradeChannel,
+      );
+    }
+  }
+
   const product = batch.product;
   const producer = product.producer;
   if (!producer) {
@@ -486,6 +502,196 @@ async function createMemberMtoOfferingOrder(
       producerId: producer.id,
       productName: product.name,
       batchId: created.sliceBatchId,
+      purchaseKind,
+    }).catch((error) => {
+      console.error("bid closed by purchase notification failed", error);
+    });
+  }
+
+  return {
+    orderId: created.orderId,
+    summary: created.summary,
+  };
+}
+
+async function createMemberCase3ReadyNowOrder(
+  memberId: string,
+  member: { id: string; postalCode: string | null },
+  body: CreateProductOrderBody,
+  anchor: import("./case3-order-commit").Case3AnchorWithRelations,
+  isTradeChannel: boolean,
+) {
+  const {
+    lockAndValidateCase3AnchorInTx,
+    reserveCase3PoolAndMaterializeHandoff,
+  } = await import("./case3-order-commit");
+  const { requireMtoPickupLocalDate } = await import("./mto-order-commit");
+
+  const now = new Date();
+  const pickupLocalDate = requireMtoPickupLocalDate(body.pickupLocalDate);
+
+  const product = anchor.product;
+  const producer = product.producer;
+  if (!producer) {
+    throw new OrderServiceError("Producer not found", 404);
+  }
+
+  const acceptTrade =
+    product.channels.find((c) => c.channel === "trade")?.enabled ?? false;
+  const buyNowPriceCents = readBuyNowPriceCents(product.channels);
+
+  let unitPriceCents: number;
+  if (isTradeChannel) {
+    if (!acceptTrade) {
+      throw new OrderServiceError("Trade is not enabled for this product.", 409);
+    }
+    unitPriceCents = 0;
+  } else {
+    if (buyNowPriceCents === null) {
+      throw new OrderServiceError("Buy now is not enabled for this product.", 409);
+    }
+    unitPriceCents = buyNowPriceCents;
+    assertBuyNowPaymentAllowed(
+      body.paymentPreference,
+      acceptTrade,
+      body.memberNote,
+    );
+  }
+
+  const deliveryConfig = serializeDeliveryConfig(
+    producer.producerDeliveryConfig,
+  );
+  const effective = resolveEffectiveProductDelivery(product, deliveryConfig);
+
+  if (body.fulfillmentMethod === "delivery") {
+    if (!effective.deliveryAvailable) {
+      throw new OrderServiceError(ORDER_DELIVERY_ITEMS_MESSAGE, 422);
+    }
+    const eligibility = evaluateDeliveryEligibilityWithFee(
+      effective,
+      member.postalCode,
+    );
+    if (eligibility.kind !== "eligible") {
+      throw new OrderServiceError(ORDER_DELIVERY_ZIP_MESSAGE, 422);
+    }
+  }
+
+  const deliveryFeeCents =
+    body.fulfillmentMethod === "delivery"
+      ? (effective.deliveryFeeCents ?? 0)
+      : null;
+
+  let created: {
+    orderId: string;
+    summary: ReturnType<typeof serializeOrderSummary>;
+    auctionsClosedByPurchase: number;
+    handoffBatchId: string;
+  };
+
+  try {
+    created = await prisma.$transaction(async (tx) => {
+      const { anchor: lockedAnchor, listingCloseAt } =
+        await lockAndValidateCase3AnchorInTx(
+          tx,
+          anchor.id,
+          pickupLocalDate,
+          body.quantity,
+          now,
+        );
+
+      const handoffBatchId = await reserveCase3PoolAndMaterializeHandoff(
+        tx,
+        lockedAnchor,
+        pickupLocalDate,
+        body.quantity,
+        listingCloseAt,
+        now,
+      );
+
+      const handoffBatch = await tx.batch.findUnique({
+        where: { id: handoffBatchId },
+        include: { pickupLocation: true },
+      });
+      if (!handoffBatch) {
+        throw new OrderServiceError("Could not materialize pickup batch.", 500);
+      }
+
+      const existingActiveOrder = await tx.order.findFirst({
+        where: {
+          memberId,
+          batchId: handoffBatchId,
+          status: { in: ["ordered", "ready"] },
+        },
+        select: { id: true },
+      });
+      if (existingActiveOrder) {
+        throw new OrderServiceError(ORDER_DUPLICATE_BATCH_MESSAGE, 409);
+      }
+
+      let auctionsClosedByPurchase = 0;
+      if (isTradeChannel || body.saleChannel === "buy_now") {
+        const auctionCancel = await cancelOpenAuctionsOnBatch(tx, handoffBatchId, now);
+        auctionsClosedByPurchase = auctionCancel.auctionsCancelled;
+      }
+
+      const snapshot = buildPickupLocationSnapshot(
+        handoffBatch.pickupLocation,
+        handoffBatch,
+      );
+
+      const order = await tx.order.create({
+        data: {
+          memberId,
+          producerId: producer.id,
+          batchId: handoffBatchId,
+          paymentPreference: body.paymentPreference,
+          memberNote: body.memberNote?.trim() || null,
+          saleChannel: body.saleChannel,
+          fulfillmentMethod: body.fulfillmentMethod,
+          pickupLocationSnapshot: snapshot as Prisma.InputJsonValue,
+          deliveryFeeCents: deliveryFeeCents ?? null,
+        },
+      });
+
+      const item = await tx.orderItem.create({
+        data: {
+          orderId: order.id,
+          productId: product.id,
+          quantity: body.quantity,
+          unitPriceCents,
+        },
+      });
+
+      return {
+        orderId: order.id,
+        summary: serializeOrderSummary(order, [item]),
+        auctionsClosedByPurchase,
+        handoffBatchId,
+      };
+    });
+  } catch (error) {
+    if (error instanceof OrderServiceError) throw error;
+    if (error instanceof BatchStockError) {
+      throw new OrderServiceError(error.message, error.status);
+    }
+    throw error;
+  }
+
+  void dispatchOrderCreatedNotification({
+    orderId: created.orderId,
+    producerId: producer.id,
+    memberId,
+    batchId: created.handoffBatchId,
+  }).catch((error) => {
+    console.error("order created notification failed", error);
+  });
+
+  if (created.auctionsClosedByPurchase > 0) {
+    const purchaseKind = isTradeChannel ? "Trade" : "Buy Now";
+    void dispatchBidClosedByPurchaseNotification({
+      producerId: producer.id,
+      productName: product.name,
+      batchId: created.handoffBatchId,
       purchaseKind,
     }).catch((error) => {
       console.error("bid closed by purchase notification failed", error);

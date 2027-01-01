@@ -408,14 +408,18 @@ export function ProductDetailView({ productId }: { productId: string }) {
     buyMode === "batch" && selectedBatch?.hasActiveBid === true;
   const selectedOpenAuction = selectedBatch?.openAuction ?? null;
 
+  const case3Selected = selectedBatch?.memberPicksHandoffDate === true;
+
   const buyNowLabel =
     buyMode === "mto" && activeMtoOffering
       ? mtoEarliestPickup
         ? `Buy now — earliest pickup ${formatLocalPickupDate(mtoEarliestPickup)} · ${formatPrice(priceCents)}`
         : `Buy now — made to order · ${formatPrice(priceCents)}`
-      : selectedBatch
-        ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
-        : `Buy now — ${formatPrice(priceCents)}`;
+      : case3Selected
+        ? `Buy now — choose pickup date · ${formatPrice(priceCents)}`
+        : selectedBatch
+          ? `Buy now — ${selectedBatch.pickupLabel} · ${formatPrice(priceCents)}`
+          : `Buy now — ${formatPrice(priceCents)}`;
 
   const tradeLabel =
     buyMode === "mto"
@@ -640,7 +644,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
 
       <section>
         <h2 className="text-xs font-bold tracking-wide text-neutral-500">
-          AVAILABLE DATES
+          {detail.batches.some((b) => b.memberPicksHandoffDate)
+            ? "READY NOW"
+            : "AVAILABLE DATES"}
         </h2>
         {!hasOpenListing &&
         detail.batches.length === 0 &&
@@ -678,11 +684,33 @@ export function ProductDetailView({ productId }: { productId: string }) {
                 key={batch.id}
                 id={`batch-row-${batch.id}`}
                 className={`rounded-md border bg-white p-3 text-sm ${
-                  batch.id === selectedBatchId
-                    ? "border-primary ring-1 ring-primary"
-                    : "border-neutral-200"
+                  batch.memberPicksHandoffDate
+                    ? "border-primary"
+                    : batch.id === selectedBatchId
+                      ? "border-primary ring-1 ring-primary"
+                      : "border-neutral-200"
                 }`}
               >
+                {batch.memberPicksHandoffDate ? (
+                  <div className="w-full text-left">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-neutral-900">
+                        {batch.availableQuantity ?? 0} available — on hand now
+                      </span>
+                      <span className="text-neutral-700">
+                        {batch.orderingClosed
+                          ? "Ordering closed"
+                          : batch.soldOut
+                            ? "Sold out"
+                            : "Open"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-neutral-700">
+                      On hand now — choose your pickup day at checkout.
+                    </p>
+                    <p className="mt-1 text-neutral-600">{batch.locationLabel}</p>
+                  </div>
+                ) : (
                 <button
                   type="button"
                   className="w-full text-left"
@@ -720,6 +748,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
                   </p>
                 ) : null}
                 </button>
+                )}
                 {batch.soldOut && detail.canJoinQueue ? (
                   <button
                     type="button"

@@ -8,6 +8,11 @@ vi.mock("@/lib/batch/capacity-pool", () => ({
   ) => resolveEffectiveBatchAvailableQuantity(...args),
 }));
 
+vi.mock("@/lib/batch/case3-pool", () => ({
+  findCase3Pool: vi.fn().mockResolvedValue(null),
+  isCase3AnchorBatch: vi.fn().mockReturnValue(false),
+}));
+
 vi.mock("@/lib/batch/mto-eligible-pickup-dates-service", () => ({
   loadMtoOfferingDynamicCapacity: vi.fn(),
 }));

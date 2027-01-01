@@ -51,7 +51,16 @@ export async function resolveEffectiveBatchAvailableQuantity(
 
 export async function loadCapacityPoolsByCreationEventIds(
   creationEventIds: string[],
-): Promise<Map<string, { productionQuantity: number | null; availableQuantity: number | null }>> {
+): Promise<
+  Map<
+    string,
+    {
+      productionQuantity: number | null;
+      availableQuantity: number | null;
+      memberPicksHandoffDate: boolean;
+    }
+  >
+> {
   if (creationEventIds.length === 0) {
     return new Map();
   }
@@ -62,6 +71,7 @@ export async function loadCapacityPoolsByCreationEventIds(
       creationEventId: true,
       productionQuantity: true,
       availableQuantity: true,
+      memberPicksHandoffDate: true,
     },
   });
   return new Map(
@@ -70,6 +80,7 @@ export async function loadCapacityPoolsByCreationEventIds(
       {
         productionQuantity: p.productionQuantity,
         availableQuantity: p.availableQuantity,
+        memberPicksHandoffDate: p.memberPicksHandoffDate,
       },
     ]),
   );

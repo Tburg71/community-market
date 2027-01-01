@@ -1,6 +1,7 @@
 import type { BatchStatus } from "@prisma/client";
 
 import { loadCapacityPoolsByCreationEventIds } from "@/lib/batch/capacity-pool";
+import { isCase3MaterializedHandoffBatch } from "@/lib/batch/case3-pool";
 import { loadMtoOfferingDynamicCapacity } from "@/lib/batch/mto-eligible-pickup-dates-service";
 import { isBatchAcceptingOrders } from "@/lib/batch/order-acceptance";
 import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
@@ -60,6 +61,7 @@ export type ProductDetailBatch = {
   closeAt: string;
   hasActiveBid: boolean;
   openAuction: ProductDetailOpenAuction | null;
+  memberPicksHandoffDate?: boolean;
 };
 
 export type ProductDetailDto = {
@@ -281,7 +283,17 @@ export async function loadMemberProductDetail(
   ]);
 
   const batches: ProductDetailBatch[] = listingBatches
-    .filter((batch) => batch.mode === "batch")
+    .filter((batch) => {
+      if (batch.mode !== "batch") return false;
+      const pool = capacityPools.get(batch.creationEventId);
+      if (
+        pool?.memberPicksHandoffDate &&
+        isCase3MaterializedHandoffBatch(batch, true)
+      ) {
+        return false;
+      }
+      return true;
+    })
     .map((batch) => {
       const start = pickupWindowStart(batch.effectivePickupWindow);
       const end = pickupEndTs(batch.effectivePickupWindow);
@@ -298,6 +310,7 @@ export async function loadMemberProductDetail(
       const pool = capacityPools.get(batch.creationEventId);
       const availableQuantity =
         pool?.availableQuantity ?? batch.availableQuantity;
+      const case3Pool = pool?.memberPicksHandoffDate === true;
       const soldOut =
         acceptingOrders &&
         batch.mode === "batch" &&
@@ -309,13 +322,15 @@ export async function loadMemberProductDetail(
         availableQuantity,
         pickupStart: start?.toISOString() ?? null,
         pickupEnd: end?.toISOString() ?? null,
-        pickupLabel: start
-          ? new Intl.DateTimeFormat("en-US", {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-            }).format(start)
-          : "TBD",
+        pickupLabel: case3Pool
+          ? "Choose pickup day at checkout"
+          : start
+            ? new Intl.DateTimeFormat("en-US", {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+              }).format(start)
+            : "TBD",
         locationLabel:
           batch.pickupLocation.label ??
           batch.pickupLocation.streetAddress,
@@ -328,6 +343,7 @@ export async function loadMemberProductDetail(
         closeAt: batch.closeAt.toISOString(),
         hasActiveBid: activeBidBatchIds.has(batch.id),
         openAuction: openAuctionByBatchId.get(batch.id) ?? null,
+        memberPicksHandoffDate: case3Pool || undefined,
       };
     })
     .sort((a, b) => {

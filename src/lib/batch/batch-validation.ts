@@ -45,14 +45,31 @@ const batchCreateBodySchema = z
     pickupWindowOverride: pickupWindowOverrideSchema.optional().nullable(),
     openAt: z.string().datetime().optional().nullable(),
     notes: z.string().max(2000).optional().nullable(),
+    memberPicksHandoffDate: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.mode === "batch") {
-      if (!data.pickupDate) {
+      const case3 = data.memberPicksHandoffDate === true;
+      if (!case3 && !data.pickupDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "Pickup date is required for batch mode",
           path: ["pickupDate"],
+        });
+      }
+      if (case3 && data.pickupDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Pickup date is not set at creation when buyers choose pickup day at checkout.",
+          path: ["pickupDate"],
+        });
+      }
+      if (case3 && (data.productionQuantity == null || data.productionQuantity < 1)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "On-hand quantity is required for choose-date-at-checkout listings.",
+          path: ["productionQuantity"],
         });
       }
       if (
@@ -73,21 +90,35 @@ const batchCreateBodySchema = z
           path: ["leadTimeDays"],
         });
       }
-      if (data.maxUnitsPerPickupDay != null) {
+      if (!case3 && data.maxUnitsPerPickupDay != null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "Max units per pickup day applies to made-to-order only",
           path: ["maxUnitsPerPickupDay"],
         });
       }
-      if (data.maxPickupDaysAhead != null) {
+      if (!case3 && data.maxPickupDaysAhead != null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "Max pickup days ahead applies to made-to-order only",
           path: ["maxPickupDaysAhead"],
         });
       }
+      if (case3 && data.leadTimeDays != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Lead time applies to made-to-order offerings only",
+          path: ["leadTimeDays"],
+        });
+      }
     } else {
+      if (data.memberPicksHandoffDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Member handoff date applies to ready-now batch listings only",
+          path: ["memberPicksHandoffDate"],
+        });
+      }
       if (data.pickupDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
