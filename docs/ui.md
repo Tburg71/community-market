@@ -1097,6 +1097,14 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  │ [Queue for next batch]            │  │
 │  └───────────────────────────────────┘  │
 │                                         │
+│  READY NOW                              │  Case 3: single primary card
+│  ┌───────────────────────────────────┐  │
+│  │ 10 available — on hand now         │  │
+│  │ Pick your pickup day at checkout   │  │
+│  │ Tue–Sat · The farm stand           │  │
+│  └───────────────────────────────────┘  │
+│  [ Buy now — choose pickup date ]       │  Sticky CTA (no row selection)
+│                                         │
 │  No date works?  [Notify me instead]    │
 │                                         │
 │  ABOUT THIS PRODUCER                    │  Section
@@ -1116,7 +1124,9 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - **Open MTO offering (food):** **MADE FOR PICKUP** section — lead time, location/hours, optional units remaining if capped; sticky **Buy now** (optional "Earliest {date}") and **Add to cart** (v1.17 vendor cart, after food labels). No dated batch list for the offering.
 - **Open MTO offering (livestock / legacy copy):** **MADE TO ORDER** section — same behavior; livestock unchanged.
 - **Food `ready_now` / ready-now rows:** section **READY NOW**; copy stresses on-hand / when-ready handoff. **Livestock / legacy food dated batches:** **AVAILABLE DATES**.
-- **Default (available `batch` mode batches):** first available batch pre-selected; sticky CTA reflects selected date.
+- **Food `ready_now`, pool `member_picks_handoff_date` (Case 3):** one **primary card** with pool **N available**; helper **"On hand now — choose your pickup day at checkout."** Do **not** render N dated rows each showing the same pool count. Optional collapsed **"Upcoming handoff days"** (informational from `pickup_hours` + horizon only; not separate buy targets). Sticky CTA **"Buy now — choose pickup date"**; **no** batch row `aria-pressed` selection. Sold out when pool = 0.
+- **Case 3 vs MFP:** never show **MADE FOR PICKUP** on same product (strict one style).
+- **Default (available `batch` mode batches):** first available batch pre-selected; sticky CTA reflects selected date. **Not** Case 3 (no row selection).
 - **Capacity group (shared pool):** each buyable row shows the **same** group "N available" count; rows the same local day at different locations show distinct window/location lines. Optional informational callout when multiple same-day locations exist ("Other pickups this day: …").
 - **Food strict one style:** do not show both MADE FOR PICKUP and READY NOW from opposing listing types on one product after migration.
 - **Food products:** bid / place-bid UI **hidden** (livestock unchanged).
@@ -1138,6 +1148,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Tap "See all" skills → skills-wanted browse filtered by producer.
 - Quantity stepper: − / + buttons with current quantity between.
 - Tap "Buy now" → checkout (M6) single-item path, or **Add to cart** → M29 when vendor cart enabled.
+- **Case 3:** **Buy now** → M6 with `offeringBatchId` / anchor batch id + pool flag; no selected dated row.
 - **Add to cart** disabled when batch has active bid (same as buy now).
 
 **Accessibility**
@@ -1171,7 +1182,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 │  │ 8:00–11:00am · The farm stand     │  │
 │  └───────────────────────────────────┘  │
 │                                         │
-│  PICKUP DATE                            │  MTO offering checkout only
+│  PICKUP DATE                            │  MTO offering OR food ready_now Case 3
 │  Sat, Dec 21 · 8:00–11:00am             │  Selected date + window
 │  [ Choose a later date ]                │  Opens calendar/list; disabled
 │                                         │  days: before earliest, wrong DOW,
@@ -1216,7 +1227,9 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **States**
 - **MTO offering checkout:** pickup date section visible; default earliest eligible; picker updates order summary and sticky CTA pickup line.
-- **Default (`batch` mode):** pickup preselected if delivery not eligible; otherwise pickup also default (buyer chooses).
+- **Food ready now, Case 3:** pickup date section **visible** (same calendar/list component as MTO). Default = **earliest eligible** with `lead_time_days = 0`. Disabled days: past calendar days, non-pickup weekdays, beyond horizon, optional day-cap full, pool sold out. Order summary shows chosen handoff date + window. Copy header: **"Pickup day"**; helper: **"This item is on hand now. You're choosing when to pick it up."**
+- **Distinction from MTO:** no lead-time banner ("earliest in N days"); optional subtitle contrasts made-for-pickup products in vendor cart warning only.
+- **Default (`batch` mode, not Case 3):** pickup preselected if delivery not eligible; otherwise pickup also default (buyer chooses).
 - **Delivery eligible:** delivery radio available.
 - **Quantity > available:** + stepper disables at max; quantity adjusts automatically if max drops.
 - **Trade-only product:** payment radio shows only "Trade."
@@ -1230,6 +1243,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 - Payment preference radio.
 - Note textarea (required for trade — validation shows error if trade selected and note empty).
 - Place order → creates order, reserves stock (and MTO day cap when applicable), materializes slice batch when needed, notifies producer.
+- **Case 3:** place order → pool lock + optional day-cap lock + **materialize `batch` row** + order create (§5.3).
 
 **Copy notes**
 - Delivery fee line shows only when delivery is selected.
@@ -1280,6 +1294,7 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 
 **States**
 - **Success:** as shown.
+- **Case 3 ready now:** summary shows member-chosen pickup date/window. **What happens next** — inventory already exists; steps 1–3 unchanged (`ordered → ready → picked_up`). Wording: **"We'll text you when it's ready for pickup on [date]."** (no "being made for your day" language used for MFP).
 - **Same-day roving siblings:** when the order's batch belongs to a **capacity group** and other **open** group rows share the same **local pickup date** at different locations, show a **non-blocking warning** below the summary card (e.g. "You're ordering for {location A}. Same day, other pickups for this product: {B, C}."). Not a blocking dialog; **`member_note`** on checkout remains the coordination field. No v1 control to change pickup row after submit.
 - **Edge case (delivery):** "They'll contact you to arrange delivery."
 
@@ -1295,6 +1310,8 @@ Screens M23 is optional — noted as "if enabled" for v1.15. If the founder does
 **Purpose:** Hold multiple buy-now (or trade-only) lines for **one producer** before commit. Cart is **homogeneous** by `Product.grouping` (`food` **or** `livestock`).
 
 **Layout (summary):** producer header; line list (product, qty stepper, MTO date picker when applicable, roving row/location picker); subtotal; threshold discount teaser when rule active ("10% off $50+"); sticky **Checkout**. Separate **Trade cart** toggle or entry — no mixed buy-now + trade lines.
+
+**Case 3 (T11.8+):** `CartLine.pickup_local_date` **required** for Case 3 lines at checkout commit; orchestrator materializes one batch row per line before order insert (§5.23).
 
 **Actions:** edit qty/date/row; remove line; checkout → M30. Adding a line from another grouping → new cart session (API rejects mix).
 
@@ -2755,6 +2772,7 @@ Already drafted in the earlier wireframe example (State A). Summary:
 - Product select
 - **Food:** Fulfillment style **Ready now** | **Made for pickup** (read-only when product kind set); maps to mode. **Livestock / legacy:** Batch mode radio (Batch / Made to order) + immutability warning
 - **Food ready now:** quantity, pickup date default = next location open day, `open_ts` ≈ now, qty preset from `default_batch_quantity`
+- **Food ready now — Case 3 ("Buyers choose pickup day"):** sub-toggle or explicit step when `ready_now` — on-hand quantity (pool total); pickup location; listing close pattern; **how far ahead members may pick a day** (`max_pickup_days_ahead`, blank → system 60); **optional max orders per pickup day** (empty by default; fairness only); **pickup date hidden** at create; creates pool with `member_picks_handoff_date = true`, `lead_time_days = 0`. **Default (Case 1)** unchanged.
 - **Food made for pickup:** lead time required; optional max per pickup day; P10 week link de-emphasized
 - **Advanced** (collapsed): roving shared pool (ready now) or roving MTO shared daily cap (made for pickup)
 - Quantity (with contextual helper per mode)
@@ -2858,6 +2876,8 @@ Already drafted in the earlier wireframe example (State B). Summary:
 - **Picked up:** all orders picked up; no actions except view.
 - **Cancelled:** no actions; cancellation reason shown.
 - **Paused:** banner "This batch is paused. Buyers can't place new orders."
+- **Materialized Case 3 row:** header shows local pickup date; badge **Ready now**; quantity line **"From shared on-hand pool"** with link to P12 group header for **remaining pool** count (not duplicated per row — follow P12 group header rule).
+- **Anchor-only row** (if used): producer sees group-level pool on P12; P11 for anchor may show **"Members choose pickup day at checkout"** instead of a fixed pickup date.
 
 **Actions**
 - "Mark ready" → confirmation dialog → triggers ready state, notifies members.
@@ -2930,7 +2950,7 @@ Already drafted in the earlier wireframe example (State B). Summary:
 
 **Notes**
 - This screen is only reachable from the batch creation success flow (after P10), the **Batch groups** section on P7, or the **Group** chip on a product batch list row.
-- When **`BatchCapacityPool`** exists, show **shared remaining quantity beside the group badge/header only** — do **not** repeat the numeric cap on every batch row (rows show date, location label, status, orders; optional compact "Shared pool" text without duplicating numbers).
+- When **`BatchCapacityPool`** exists, show **shared remaining quantity beside the group badge/header only** — do **not** repeat the numeric cap on every batch row (rows show date, location label, status, orders; optional compact "Shared pool" text without duplicating numbers). **Case 3 groups:** header **"N / M remaining (on hand)"**; list materialized per-date rows as they gain orders (same as MTO slices appearing over time).
 - Lists only non-archived batches in the group.
 - Individual batches are tapped to go to P11.
 - **Group actions** section appears above the batch list (same retention rules as P11 per UC-P-26 / §5.3).

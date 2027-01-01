@@ -60,6 +60,8 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-B-40 | Member | Support | Report a problem (bug) | §7.25, §5.21 | Approved |
 | UC-B-41 | Member | Buy now | Select MTO pickup date at checkout | §7.3, §5.3 | Approved |
 | UC-B-42 | Member | Browse | View MTO offering on product detail | §7.2, §5.3 | Approved |
+| UC-B-04c | Member | Browse | View ready-now choose-date-at-checkout listing | §7.2, `docs/ui.md` M5 | Approved |
+| UC-B-05c | Member | Buy now | Buy ready-now on-hand with checkout handoff date | §7.3, §5.3, §11.2 | Approved |
 | UC-B-44 | Member | Cart | Manage vendor cart lines | §5.23, §7.2 | Approved |
 | UC-B-45 | Member | Cart | Vendor checkout (checkout group + N orders) | §5.23, §7.3 | Approved |
 | UC-B-46 | Member | Orders | View checkout group | §7.3a, §5.23 | Approved |
@@ -71,6 +73,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
 | UC-P-28 | Producer | Products | Stay within active product capacity limit | §5.12.1, §6.3, §6.4 | Approved |
 | UC-P-29 | Producer | Batches | Stay within per-product batch capacity limit | §5.12.1, §6.5 | Approved |
 | UC-P-05 | Producer | Batches | Create a single batch | §6.5, §5.3, §5.22 | Approved |
+| UC-P-05c | Producer | Batches | Create ready-now listing (member chooses handoff date) | §6.5, §5.3, §5.22 | Approved |
 | UC-P-30 | Producer | Products | Set food fulfillment kind on product | §5.22, §6.3 | Approved |
 | UC-P-31 | Producer | Settings | Configure cart threshold discount | §5.23 | Approved |
 | UC-P-06 | Producer | Batches | Create multiple batches (week or two) | §6.5, §5.3 | Approved |
@@ -211,7 +214,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   4. Size, price, trade-accepted label.
   5. Pickup section: city + ZIP only.
   6. Delivery section based on member ZIP and product delivery eligibility.
-  7. **Food `ready_now`:** **READY NOW** section with dated `batch` rows. **Food `made_for_pickup`:** **MADE FOR PICKUP** MTO offering (no dated list for offering). **Livestock / legacy food:** **AVAILABLE DATES** or **MADE TO ORDER** as today.
+  7. **Food `ready_now`:** **READY NOW** section — dated `batch` rows **or** Case 3 single-card when `member_picks_handoff_date` (A5). **Food `made_for_pickup`:** **MADE FOR PICKUP** MTO offering (no dated list for offering). **Livestock / legacy food:** **AVAILABLE DATES** or **MADE TO ORDER** as today.
   8. Up to 5 batch rows shown where applicable; expand/collapse. Sold-out → Queue. No listings → "Notify me."
   9. About producer section with top 3 skills + "See all."
   10. Sticky CTA reflects selection; **Add to cart** when vendor cart enabled (homogeneous grouping).
@@ -220,15 +223,27 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A2: All batches sold out → section shows "All open batches are sold out."
   - A3: Bid has active bids → buy-now and trade disabled (livestock); food products hide bid UI.
   - A4: Food product — no bid section shown.
+  - A5: Food `ready_now` + `member_picks_handoff_date` — **READY NOW** single-card pattern; no dated row list for purchase.
 - **Postconditions:** None.
 - **Traces to:** §7.2, §5.11, §5.22
 
+### UC-B-04c — View ready-now choose-date-at-checkout listing
+- **Actor:** Member
+- **Preconditions:** Product active; open Case 3 pool with availability.
+- **Main flow:**
+  1. Opens product detail (M5).
+  2. Sees one **READY NOW** primary card with pool count and **"Buy now — choose pickup date"** CTA (no row selection).
+- **Alternates:**
+  - A1: Pool sold out → card shows sold out; no buy CTA.
+- **Postconditions:** None.
+- **Traces to:** §7.2, `docs/ui.md` M5
+
 ### UC-B-05 — Buy product (pickup or delivery)
 - **Actor:** Member
-- **Preconditions:** Batch is open with availability; buy-now enabled; no active bids on batch.
+- **Preconditions:** Batch is open with availability **or** Case 3 pool open with availability; buy-now enabled; no active bids on batch.
 - **Main flow:**
   1. Selects quantity, taps "Buy now."
-  2. Checkout: quantity, fulfillment (Pickup / Delivery), payment preference, optional note.
+  2. Checkout: quantity, fulfillment (Pickup / Delivery), payment preference, optional note. **Case 3 (A6):** includes **pickup date** picker; commit materializes `batch` row.
   3. Delivery fee shown next to Delivery radio ("Delivery — $5.00" or "Delivery — Free"); total updates live.
   4. Confirms → order created, stock reserved, producer notified.
   5. Order detail shows QR codes + handles.
@@ -236,8 +251,22 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A1: Batch sold out between view and submit → error; retry.
   - A2: Delivery ZIP not eligible → only pickup offered.
   - A3: Payment = trade, note empty → validation error.
-- **Postconditions:** Order created with `sale_channel = buy_now`, `batch_id` set.
+- **Postconditions:** Order created with `sale_channel = buy_now`, `batch_id` set (materialized row id for Case 3).
 - **Traces to:** §7.3, §11.2
+
+### UC-B-05c — Buy ready-now on-hand with checkout handoff date
+- **Actor:** Member
+- **Preconditions:** Open Case 3 pool; `available_quantity ≥ qty`.
+- **Main flow:**
+  1. M5 → **Buy now**.
+  2. M6 → pick eligible pickup local date.
+  3. Confirm → pool decrement → materialized `batch` row → order `ordered`.
+- **Alternates:**
+  - A1: Pool race on last unit → one succeeds; other defined failure.
+  - A2: Optional per-day cap full for chosen date when cap set; other dates may remain eligible.
+  - A3: Pool 0 between view and submit → reject.
+- **Postconditions:** Order on materialized `batch` row; pool updated.
+- **Traces to:** §7.3, §5.3, §11.2
 
 ### UC-B-06 — Place a bid on a bid lot
 - **Actor:** Member
@@ -886,7 +915,19 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A5: **`made_to_order`:** pickup date provided at create → validation error (offering must not fix pickup at create).
   - A6: **`made_to_order`:** `lead_time_days` missing → validation error.
   - A7: **`made_to_order`:** listing `close_ts` not after `open_ts` → validation error.
+  - **Case 3 branch:** no pickup date at create; pool + `member_picks_handoff_date`; `lead_time_days = 0` on pool.
+  - **A8:** `member_picks_handoff_date` without pool qty → validation error.
+  - **A9:** Case 3 pool with `lead_time_days ≠ 0` → validation error.
 - **Postconditions:** Batch created.
+- **Traces to:** §6.5, §5.3, §5.22
+
+### UC-P-05c — Create ready-now listing (member chooses handoff date)
+- **Actor:** Producer
+- **Preconditions:** Product `food_fulfillment_kind = ready_now`; strict one style satisfied (UC-SC-146).
+- **Main flow:**
+  1. P9 Case 3 path — on-hand quantity, pickup location, listing close, optional horizon, optional per-day cap.
+  2. Save → pool with `member_picks_handoff_date = true` → listing open.
+- **Postconditions:** Capacity group buyable from M5 without dated row sprawl.
 - **Traces to:** §6.5, §5.3, §5.22
 
 ### UC-P-30 — Set food fulfillment kind on product
@@ -934,7 +975,7 @@ Every use case ID is stable and should be referenced from task tickets, test cas
   - A2: Mixed `batch` + `made_to_order` in one group → validation error at create.
   - A3: Mismatched MTO listing settings across locations in one roving group → validation error.
   - A4: Invalid preview rows skipped; zero valid → blocked.
-- **Postconditions:** Capacity group exists; members see separate buyable rows per location/date with shared "N left" when pool active.
+- **Postconditions:** Capacity group exists; members see separate buyable rows per location/date with shared "N left" when pool active (batch-mode roving **without** `member_picks_handoff_date` unchanged — M5 row pick). Case 3 uses P9, not P10 multi-row prerequisite.
 - **Traces to:** §6.5, §5.3
 
 ### UC-P-07 — Duplicate a batch
@@ -2798,6 +2839,31 @@ Each constraint use case describes what the system must **prevent**. These becom
 - **Expected behavior:** 422 with guidance.
 - **Traces to:** §5.22
 
+### UC-SC-147 — Materialize ready-now handoff batch row at commit
+- **Actor:** System
+- **Trigger:** Order create for pool `member_picks_handoff_date = true`
+- **Rule:** Idempotent find-or-create `batch` row per `(creation_event_id, location, pickup_local_date)`; `mode = batch`, `source_offering_batch_id` null.
+- **Expected behavior:** Stable `batch_id` on order; row schedule from location hours on `d`.
+- **Traces to:** §5.3
+
+### UC-SC-148 — Pool exhaustion blocks Case 3 orders
+- **Actor:** System
+- **Trigger:** `pool.available_quantity = 0`
+- **Expected behavior:** New orders rejected; eligible-dates empty (`pool_sold_out`).
+- **Traces to:** §5.3
+
+### UC-SC-149 — Concurrent last-unit Case 3 pool reservation
+- **Actor:** System
+- **Trigger:** Two commits for last unit, different pickup dates
+- **Expected behavior:** One success, one failure; pool never negative.
+- **Traces to:** §5.3, AGENTS.md concurrency
+
+### UC-SC-150 — Optional per-day cap on Case 3 pool (throttle only)
+- **Actor:** System
+- **Trigger:** Order exceeds `max_units_per_pickup_day` for date d but pool > 0
+- **Expected behavior:** `mto_pickup_day_capacity_exceeded` (or dedicated code); other dates still eligible.
+- **Traces to:** §5.3
+
 ---
 
 ## Summary
@@ -2818,7 +2884,8 @@ Each constraint use case describes what the system must **prevent**. These becom
 | MTO pickup scheduling | UC-SC-134 to UC-SC-137 | 4 |
 | Shared capacity groups | UC-SC-138 to UC-SC-141 | 4 |
 | Vendor cart / food fulfillment guards | UC-SC-142 to UC-SC-146 | 5 |
-| **Total** | | **145** |
+| Ready now Case 3 (pool + checkout handoff date) | UC-SC-147 to UC-SC-150 | 4 |
+| **Total** | | **149** |
 
 ---
 
@@ -2834,4 +2901,4 @@ Each constraint use case describes what the system must **prevent**. These becom
 
 **End of Part 2b: System Constraint Use Cases.**
 
-`docs/use-cases.md` v1.17: Part 1 (**113** actor use cases, incl. UC-P-30/31 food fulfillment + vendor cart) + Part 2 (**145** constraint use cases, incl. UC-SC-142–146 vendor cart / food guards) = **258 total use cases**.
+`docs/use-cases.md` v1.17: Part 1 (**116** actor use cases, incl. UC-P-30/31 food fulfillment + vendor cart + Case 3 UC-P-05c, UC-B-04c, UC-B-05c) + Part 2 (**149** constraint use cases, incl. UC-SC-142–150 vendor cart / food / Case 3 guards) = **265 total use cases**.
