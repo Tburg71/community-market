@@ -90,6 +90,39 @@ describe("summarizeAvailability", () => {
     ]);
     expect(summary.label).toBe("Available Soon");
   });
+
+  it("shows available for Case 3 pool stock when batch row quantity is null", () => {
+    const summary = summarizeAvailability([
+      {
+        status: "open",
+        mode: "batch",
+        availableQuantity: 8,
+        effectivePickupWindow: null,
+        sourceOfferingBatchId: null,
+        memberPicksHandoffDate: true,
+      },
+    ]);
+    expect(summary).toEqual({
+      kind: "available",
+      label: "Available now",
+      soonestPickupAt: null,
+    });
+  });
+
+  it("marks sold out when Case 3 pool quantity is zero", () => {
+    const summary = summarizeAvailability([
+      {
+        status: "open",
+        mode: "batch",
+        availableQuantity: 0,
+        effectivePickupWindow: null,
+        sourceOfferingBatchId: null,
+        memberPicksHandoffDate: true,
+      },
+    ]);
+    expect(summary.kind).toBe("sold_out");
+    expect(summary.label).toBe("Sold out");
+  });
 });
 
 describe("browseCardAvailabilitySuffix", () => {

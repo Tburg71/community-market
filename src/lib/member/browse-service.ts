@@ -2,6 +2,7 @@ import type { BatchStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { serializeDeliveryConfig } from "@/lib/delivery-config/serialize";
+import { loadCapacityPoolsByCreationEventIds } from "@/lib/batch/capacity-pool";
 import { memberBuyableBatchWhere } from "@/lib/batch/producer-batch-retention";
 import { buildBrowseCatalogItem, type BrowseCatalogItem } from "@/lib/member/browse-catalog";
 import {
@@ -125,6 +126,16 @@ export async function loadMemberBrowseCatalog(
     orderCounts.map((row) => [row.productId, row._count._all]),
   );
 
+  const creationEventIds = [
+    ...new Set(
+      pageRows.flatMap((product) =>
+        product.batches.map((batch) => batch.creationEventId),
+      ),
+    ),
+  ];
+  const capacityPoolsByCreationEventId =
+    await loadCapacityPoolsByCreationEventIds(creationEventIds);
+
   const products: BrowseCatalogItem[] = pageRows.map((product) => {
     const producer = producerMap.get(product.producerId);
     if (!producer) {
@@ -145,6 +156,7 @@ export async function loadMemberBrowseCatalog(
       },
       orderCount: orderCountMap.get(product.id) ?? 0,
       memberPostalCode: person.postalCode,
+      capacityPoolsByCreationEventId,
     });
   });
 

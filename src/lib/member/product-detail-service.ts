@@ -219,8 +219,13 @@ export async function loadMemberProductDetail(
   });
 
   const firstLocation = product.batches[0]?.pickupLocation;
+  const capacityPoolsByCreationEventId =
+    await loadCapacityPoolsByCreationEventIds([
+      ...new Set(product.batches.map((b) => b.creationEventId)),
+    ]);
   const catalogItem = buildBrowseCatalogItem({
     product,
+    capacityPoolsByCreationEventId,
     producer: {
       id: producer.id,
       displayName: producer.displayName,
@@ -278,9 +283,7 @@ export async function loadMemberProductDetail(
     }),
   );
 
-  const capacityPools = await loadCapacityPoolsByCreationEventIds([
-    ...new Set(listingBatches.map((b) => b.creationEventId)),
-  ]);
+  const capacityPools = capacityPoolsByCreationEventId;
 
   const batches: ProductDetailBatch[] = listingBatches
     .filter((batch) => {
