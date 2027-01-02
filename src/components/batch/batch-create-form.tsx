@@ -46,6 +46,7 @@ const BATCH_CREATE_FIELD_ORDER = [
   "locationIds",
   "pickupDate",
   "openAt",
+  "closePattern",
   "closeAt",
 ] as const;
 
@@ -135,6 +136,12 @@ export function BatchCreateForm({
   );
 
   const isMto = mode === "made_to_order";
+  const case3ReadyNow =
+    showFoodStyleUi &&
+    foodStyle === "ready_now" &&
+    !rovingSharing &&
+    memberPicksHandoffAtCheckout;
+  const usesListingCloseControls = isMto || case3ReadyNow;
 
   useEffect(() => {
     if (!selectedProduct) return;
@@ -277,14 +284,19 @@ export function BatchCreateForm({
   ]);
 
   const listingClosePreview = useMemo(() => {
-    if (!isMto || !selectedLocation) return null;
+    if (!usesListingCloseControls || !selectedLocation) return null;
     if (closePattern === "explicit" && !explicitCloseLocal.trim()) {
       return null;
     }
+    const listingClosePattern: MtoClosePattern =
+      case3ReadyNow &&
+      (closePattern === "24h_before" || closePattern === "12h_before")
+        ? "60d_after_open"
+        : (closePattern as MtoClosePattern);
     try {
       const schedule = computeMtoOfferingListingSchedule({
         usState: selectedLocation.usState,
-        closePattern: closePattern as MtoClosePattern,
+        closePattern: listingClosePattern,
         explicitCloseAt:
           closePattern === "explicit" && explicitCloseLocal
             ? new Date(explicitCloseLocal)
@@ -300,7 +312,8 @@ export function BatchCreateForm({
       return null;
     }
   }, [
-    isMto,
+    usesListingCloseControls,
+    case3ReadyNow,
     selectedLocation,
     closePattern,
     explicitCloseLocal,
@@ -344,12 +357,6 @@ export function BatchCreateForm({
         };
       }
     }
-
-    const case3ReadyNow =
-      showFoodStyleUi &&
-      foodStyle === "ready_now" &&
-      !rovingSharing &&
-      memberPicksHandoffAtCheckout;
 
     if (selectedLocation) {
       const scheduleErrors = isMto
@@ -851,17 +858,19 @@ export function BatchCreateForm({
 
       <div className="flex flex-col gap-2">
         <label htmlFor="closePattern" className="text-sm font-semibold">
-          {isMto ? "Listing closes" : "Orders close"}
+          {usesListingCloseControls ? "Listing closes" : "Orders close"}
         </label>
         <select
           id="closePattern"
-          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3"
+          data-field="closePattern"
+          aria-invalid={fieldErrors.closePattern ? true : undefined}
+          className="min-h-11 rounded-md border border-neutral-200 bg-white px-3 aria-invalid:border-red-600"
           value={closePattern}
           onChange={(e) =>
             setClosePattern(e.target.value as BatchClosePattern | MtoClosePattern)
           }
         >
-          {isMto ? (
+          {usesListingCloseControls ? (
             <>
               <option value="7d_after_open">7 days after listing opens</option>
               <option value="30d_after_open">30 days after listing opens</option>
@@ -877,7 +886,12 @@ export function BatchCreateForm({
             </>
           )}
         </select>
-        {isMto && listingClosePreview ? (
+        {fieldErrors.closePattern ? (
+          <p className="text-sm text-red-700" role="alert">
+            {fieldErrors.closePattern}
+          </p>
+        ) : null}
+        {usesListingCloseControls && listingClosePreview ? (
           <p className="text-sm text-neutral-600">
             Orders stop about {listingClosePreview}.
           </p>

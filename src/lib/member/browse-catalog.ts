@@ -82,15 +82,20 @@ export type AvailabilitySummary =
   | { kind: "sold_out"; label: string; soonestPickupAt: string | null }
   | { kind: "no_batches"; label: string; soonestPickupAt: null };
 
+export type BrowseAvailabilityBatch = Pick<
+  Batch,
+  | "status"
+  | "availableQuantity"
+  | "mode"
+  | "effectivePickupWindow"
+  | "sourceOfferingBatchId"
+> & {
+  /** When true, treat like MTO for date labeling (no fixed pickup window). */
+  memberPicksHandoffDate?: boolean;
+};
+
 export function summarizeAvailability(
-  batches: Pick<
-    Batch,
-    | "status"
-    | "availableQuantity"
-    | "mode"
-    | "effectivePickupWindow"
-    | "sourceOfferingBatchId"
-  >[],
+  batches: BrowseAvailabilityBatch[],
 ): AvailabilitySummary {
   const relevant = batches
     .filter((b) => b.status === "open" || b.status === "scheduled")
@@ -138,7 +143,7 @@ export function summarizeAvailability(
 
   const dateLabel = soonest.pickupAt
     ? formatAvailabilityDate(soonest.pickupAt)
-    : isMtoOfferingBatch(soonest.batch)
+    : isMtoOfferingBatch(soonest.batch) || soonest.batch.memberPicksHandoffDate
       ? "now"
       : "Soon";
   return {
@@ -183,6 +188,11 @@ export type BrowseCatalogItem = {
   };
 };
 
+type BrowseCapacityPool = {
+  availableQuantity: number | null;
+  memberPicksHandoffDate: boolean;
+};
+
 export function buildBrowseCatalogItem(input: {
   product: Product & {
     channels: ProductChannel[];
@@ -191,6 +201,7 @@ export function buildBrowseCatalogItem(input: {
       pickupLocation?: { city: string; postalCode: string };
     })[];
   };
+  capacityPoolsByCreationEventId?: Map<string, BrowseCapacityPool>;
   producer: {
     id: string;
     displayName: string;
@@ -225,6 +236,22 @@ export function buildBrowseCatalogItem(input: {
   const sortedBatches = sortBatchesByPickup(input.product.batches);
   const availabilitySuffix = browseCardAvailabilitySuffix(sortedBatches);
   const firstBatchLocation = sortedBatches[0]?.pickupLocation ?? null;
+  const batchesForAvailability: BrowseAvailabilityBatch[] = sortedBatches.map(
+    (batch) => {
+      const pool = input.capacityPoolsByCreationEventId?.get(
+        batch.creationEventId,
+      );
+      return {
+        status: batch.status,
+        availableQuantity:
+          pool?.availableQuantity ?? batch.availableQuantity,
+        mode: batch.mode,
+        effectivePickupWindow: batch.effectivePickupWindow,
+        sourceOfferingBatchId: batch.sourceOfferingBatchId,
+        memberPicksHandoffDate: pool?.memberPicksHandoffDate || undefined,
+      };
+    },
+  );
 
   return {
     id: input.product.id,
@@ -241,7 +268,7 @@ export function buildBrowseCatalogItem(input: {
     createdAt: input.product.createdAt.toISOString(),
     orderCount: input.orderCount,
     thumbnailUrl: thumbnail?.url ?? null,
-    availability: summarizeAvailability(sortedBatches),
+    availability: summarizeAvailability(batchesForAvailability),
     delivery,
     effectiveDelivery: effective,
     availabilitySuffix,

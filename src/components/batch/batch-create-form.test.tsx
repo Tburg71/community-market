@@ -104,10 +104,13 @@ describe("BatchCreateForm food fulfillment", () => {
       />,
     );
 
-    const pickupDate = screen.getByLabelText(/Pickup date/) as HTMLInputElement;
+    const qty = screen.getByLabelText(/Quantity/) as HTMLInputElement;
     await waitFor(() => {
-      expect(pickupDate.value).not.toBe("");
+      expect(qty.value).toBe("12");
     });
+
+    const pickupDateInput = screen.getByLabelText(/Pickup date/) as HTMLInputElement;
+    fireEvent.change(pickupDateInput, { target: { value: "2027-06-26" } });
 
     fireEvent.click(
       screen.getByRole("checkbox", {
@@ -115,11 +118,11 @@ describe("BatchCreateForm food fulfillment", () => {
       }),
     );
 
-    const advanced = screen.getByText("Advanced").closest("details");
-    expect(advanced).toBeTruthy();
-    fireEvent.click(advanced!.querySelector("summary")!);
-
-    fireEvent.click(screen.getByRole("button", { name: /Create batch/i }));
+    const form = screen
+      .getByRole("button", { name: /Create batch/i })
+      .closest("form");
+    expect(form).toBeTruthy();
+    fireEvent.submit(form!);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
@@ -135,6 +138,55 @@ describe("BatchCreateForm food fulfillment", () => {
     expect(body.locationIds.length).toBeGreaterThanOrEqual(2);
     expect(push).toHaveBeenCalledWith(
       "/producer/batches/group/evt_roving?created=1",
+    );
+  });
+
+  it("submits Case 3 ready-now create with listing close to single-batch API", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ batch: { id: "batch_case3" } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <BatchCreateForm
+        products={[foodReadyProduct]}
+        locations={locations}
+        initialProductId="prod_food"
+      />,
+    );
+
+    const qty = screen.getByLabelText(/Quantity/) as HTMLInputElement;
+    await waitFor(() => {
+      expect(qty.value).toBe("12");
+    });
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Buyers choose pickup day/i,
+      }),
+    );
+
+    expect(screen.getByLabelText(/Listing closes/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Create batch/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/batches");
+    const body = JSON.parse(String(init.body)) as {
+      memberPicksHandoffDate?: boolean;
+      closePattern: string;
+      pickupDate?: string;
+    };
+    expect(body.memberPicksHandoffDate).toBe(true);
+    expect(body.closePattern).toBe("60d_after_open");
+    expect(body.pickupDate).toBeUndefined();
+    expect(push).toHaveBeenCalledWith(
+      "/producer/batches/batch_case3?created=1",
     );
   });
 

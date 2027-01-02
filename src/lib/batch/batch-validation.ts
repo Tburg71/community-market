@@ -72,7 +72,19 @@ const batchCreateBodySchema = z
           path: ["productionQuantity"],
         });
       }
-      if (
+      if (case3) {
+        const listingPatterns = MTO_LISTING_CLOSE_PATTERNS as readonly string[];
+        const pickupDerivedAlias =
+          data.closePattern === "24h_before" ||
+          data.closePattern === "12h_before";
+        if (!listingPatterns.includes(data.closePattern) && !pickupDerivedAlias) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: MTO_LISTING_CLOSE_PATTERN_INVALID_MESSAGE,
+            path: ["closePattern"],
+          });
+        }
+      } else if (
         data.closePattern !== "24h_before" &&
         data.closePattern !== "12h_before" &&
         data.closePattern !== "explicit"

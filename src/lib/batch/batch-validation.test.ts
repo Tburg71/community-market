@@ -80,6 +80,18 @@ describe("parseBatchCreateBody — MTO offering (UC-P-05 A5–A7)", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("accepts Case 3 ready-now with listing close pattern and no pickup date", () => {
+    const result = parseBatchCreateBody({
+      productId: "p1",
+      pickupLocationId: "l1",
+      mode: "batch",
+      productionQuantity: 10,
+      memberPicksHandoffDate: true,
+      closePattern: "60d_after_open",
+    });
+    expect(result.ok).toBe(true);
+  });
+
   it("validates max_units_per_pickup_day > 0 when set", () => {
     const result = parseBatchCreateBody({
       ...mtoBase,
